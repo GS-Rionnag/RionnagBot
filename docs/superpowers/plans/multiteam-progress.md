@@ -67,7 +67,7 @@ Lane 1 notes for later lanes (differences from the plan):
 - [ ] 2.1  - [ ] 2.2  - [ ] 2.3  - [ ] 2.4  - [ ] 2.5
 
 ## Lane 3: Sidecar
-- [x] 3.1  - [x] 3.2  - [x] 3.3  - [ ] 3.4
+- [x] 3.1  - [x] 3.2  - [x] 3.3  - [x] 3.4
 
 - 3.1 done: new sidecar settings, `sidecar/link.py`, `/wake` on the search server, guild arguments
   removed, supervisor passes `LINK_SECRET`, `NODE_LINK_PORT` and `SIDECAR_PORT` to both children.
@@ -76,6 +76,8 @@ Lane 1 notes for later lanes (differences from the plan):
   are attempted once; failure codes are in sidecar/README.md. Next: 3.3. Nothing half-finished.
 - 3.3 done: `sidecar/dms.py` stores accepted DMs and wakes `dm`; messages by others under the
   advert are counted and wake `advert`. Next: 3.4. Nothing half-finished.
+- 3.4 done: the fallback uses the OpenAI Responses API (`openai` 3.x, default `gpt-6-luna`), and a
+  post with unusable answers is given up after three. Next: lane review. Nothing half-finished.
 
 ## Lane 4: Scrims, link and advert board
 - [ ] 4.1  - [ ] 4.2  - [ ] 4.3  - [ ] 4.4  - [ ] 4.5

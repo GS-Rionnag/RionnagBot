@@ -15,7 +15,7 @@ from .collector import AdvertActivity, Collector
 from .config import load_settings
 from .dms import DirectMessages
 from .extraction import Extractor
-from .fallback import Codex
+from .fallback import configured_fallback
 from .instance import SingleInstance
 from .link import Link
 from .outbox import Outbox
@@ -92,10 +92,7 @@ async def run(args, settings):
                 return
 
             collector = Collector(store, settings.sources)
-            fallback = (
-                Codex(settings.codex_executable, settings.codex_model) if settings.llm_enabled else None
-            )
-            extractor = Extractor(store, fallback)
+            extractor = Extractor(store, configured_fallback(settings) if settings.sources else None)
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http:
                 link = Link(settings.link_secret, settings.node_link_port, http)
                 gateway = Gateway(

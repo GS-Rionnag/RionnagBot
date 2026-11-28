@@ -126,10 +126,14 @@ Deleting a message that is already gone counts as `done`.
 
 Collection reads only the channels in `SCRIM_SOURCE_CHANNEL_IDS` and skips the assistant's own
 posts. It replays the last 24 hours and any older retained posts with active offers. On reconnect
-it catches up from the stored cursor and checks the retained posts for edits and deletes. The
-parser runs independently of the Codex fallback, which takes batches of up to 12 unresolved posts
-and uses gpt-5.5 at medium effort by default. Missing rank, date or zone evidence rules out an
-offer. `SCRIM_LLM_ENABLED=false` disables provider calls.
+it catches up from the stored cursor and checks the retained posts for edits and deletes.
+
+The parser runs independently of the OpenAI fallback, which sends batches of up to 12 unresolved
+posts, with links, mentions, IDs and token-like text redacted, to `OPENAI_MODEL` (`gpt-6-luna`
+by default) with `OPENAI_API_KEY`, asking for strict structured output. Each offer returned must
+match rank and time evidence in its post. A provider that does not answer is retried after a
+minute; a post revision whose answers are unusable is given up after three. There is no daily
+call limit. `SCRIM_LLM_ENABLED=false`, or an empty key, means only the parser runs.
 
 ## Rivals search
 
