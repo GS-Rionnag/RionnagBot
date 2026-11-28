@@ -9,6 +9,8 @@ import { loadConfig, resolvePaths, type Config } from './config.ts';
 import { openDatabase, type Db } from './db/index.ts';
 import { acquireLock, legacyServiceActive, type Lock } from './instance.ts';
 import { createLogger, type Logger } from './log.ts';
+import { createPickSigner, type PickSigner } from './rivals/picks.ts';
+import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
 import { buildModules } from './servers/index.ts';
 import { createMembershipChecker, restFetchMember, type MembershipChecker } from './web/membership.ts';
 
@@ -16,6 +18,8 @@ export interface Services {
 	config: Config;
 	db: Db;
 	membership: MembershipChecker;
+	rivals: RivalsSearch;
+	picks: PickSigner;
 	log: Logger;
 	shutdown(): Promise<void>;
 }
@@ -87,6 +91,8 @@ async function start(options: StartOptions) {
 			config,
 			db,
 			membership,
+			rivals: createRivalsSearch({ port: config.sidecarPort, log }),
+			picks: createPickSigner(),
 			log,
 			async shutdown() {
 				services = undefined;
