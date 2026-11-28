@@ -96,7 +96,7 @@ app is on or off without becoming a second bot connection. It reads the token fr
 | `inventory` | Read-only: every channel with its category, message count, threads and last activity; every role with its member count. No message content is saved. `--cap` limits counting per channel (default 5000). |
 | `plan` | Read-only: the new layout as a tree and the numbered list of every change, with a hash. |
 | `apply --confirm <hash>` | Re-reads the server, recomputes the plan and runs it only if its hash is the reviewed one. Saves the old layout (`before-*.json`), IDs it created (`created.json`) and an ID-only mapping (`mapping-*.json`). |
-| `reset-roles [--site] [--confirm <hash>]` | The final pass. Without `--confirm` it only shows the list. It refuses to run while the layout has pending changes. |
+| `reset-roles [--confirm <hash>]` | The final role and member site-data reset. A preview makes no changes. Confirmation requires the app to be stopped and the layout to be current. |
 
 Rules the tool keeps:
 
@@ -107,13 +107,17 @@ Rules the tool keeps:
   `@everyone` gains View Channel last, after every channel has its new permissions.
 - Planning again after a run lists only what is left; a run that stopped half-way never
   creates a role or channel twice.
-- `reset-roles` lists the exact member and role IDs in the private `role-reset-details.json`.
-  It keeps the protected Rionnag role and managed roles, and skips the server owner and bot
-  accounts. It deletes `finalDeleteRoles` only when no channel permission uses them and neither
-  the owner nor any bot holds them. Each member's removed roles are saved in `role-reset-*.json`
-  before the change, so they can be given back by hand. `--site` also resets the website for
-  everyone but the owner: applications (and their review posts) and scrim joins are deleted,
-  and upcoming confirmed scrims they are in are cancelled. Logins, profiles and weekly times stay.
+- `reset-roles` lists the member and role IDs and the site data manifest in the private
+  `role-reset-details.json`. The owner keeps the protected Rionnag role. Managed roles and bot
+  accounts are excluded. The tool deletes `finalDeleteRoles` only after removing them from
+  members, when no channel permission or bot uses them. It records each member's reviewed
+  removals in `role-reset-*.json` before sending them.
+- The same confirmation wipes member site data for everyone, including the owner, from the new
+  site database. Stop the app and sidecar through the supervisor before taking the final preview.
+  The app stays locked out during confirmation. A changed site manifest requires a fresh preview.
+  The site wipe commits before Discord role changes. If Discord stops the run partway through,
+  preview and approve the remaining work. The bot cleans up tracked review posts and DMs after
+  restart. Resolve any externally posted adverts by hand before discarding their booking records.
 
 ## Layout
 

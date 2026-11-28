@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { openDatabase } from '../src/lib/server/db/index.ts';
-import { acquireLock } from '../src/lib/server/instance.ts';
+import { acquireLock, siteLockName } from '../src/lib/server/instance.ts';
 import {
 	getServices,
 	startServices as start,
@@ -72,6 +72,18 @@ describe('startServices', () => {
 		const bot = fakeBot();
 		await startServices({ dev: true, env: env(true), startBot: bot.start });
 		expect(bot.start).not.toHaveBeenCalled();
+	});
+
+	test('refuses to start even with the bot off while the site reset holds the database lease', async () => {
+		const path = join(root, 'data/servers/rionnag/esports.sqlite3');
+		const held = await acquireLock(siteLockName(path));
+		expect(held).not.toBeNull();
+		try {
+			await expect(startServices({ dev: true, env: env(false) })).rejects.toThrow(/site database.*reset/i);
+			expect(existsSync(path)).toBe(false);
+		} finally {
+			await held?.release();
+		}
 	});
 
 	test('connects once, and shutdown releases everything', async () => {

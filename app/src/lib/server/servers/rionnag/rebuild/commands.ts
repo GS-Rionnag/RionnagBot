@@ -6,21 +6,14 @@
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { openDatabase } from '../../../db/index.ts';
+import { acquireLock, siteLockName } from '../../../instance.ts';
 import type { Logger } from '../../../log.ts';
 import { applyChanges } from './apply.ts';
 import { buildInventory, fetchActivity, formatInventory } from './inventory.ts';
 import { loadLayout, proposeLayout, type LayoutSpec, type Target } from './layout.ts';
 import { describeChange, formatTarget, planChanges, planHash, type Change } from './plan.ts';
-import {
-	applyRoleReset,
-	applySiteReset,
-	formatRoleReset,
-	planRoleReset,
-	planSiteReset,
-	type MemberReset,
-	type SiteReset
-} from './reset.ts';
+import { applyRoleReset, formatRoleReset, planRoleReset, type MemberReset } from './reset.ts';
+import { applySiteReset, planSiteReset, type SiteReset } from './site-reset.ts';
 import { fetchSnapshot, type Rest, type Snapshot } from './snapshot.ts';
 
 export interface RebuildDeps {
@@ -190,8 +183,22 @@ export async function applyCommand(deps: RebuildDeps, confirm: string | undefine
 
 export async function resetRolesCommand(
 	deps: RebuildDeps,
-	options: { confirm?: string; site: boolean }
+	options: { confirm?: string }
 ): Promise<Outcome> {
+	if (!options.confirm) return runRoleReset(deps);
+	const lease = await acquireLock(siteLockName(deps.databasePath));
+	if (!lease) {
+		deps.print('Refused: stop the app before confirming the role and website reset.');
+		return 1;
+	}
+	try {
+		return await runRoleReset(deps, options.confirm);
+	} finally {
+		await lease.release();
+	}
+}
+
+async function runRoleReset(deps: RebuildDeps, approval?: string): Promise<Outcome> {
 	const { print, log, outDir } = deps;
 	const plan = await computePlan(deps, true);
 	const pending = plan.errors.length > 0 || plan.changes.length > 0;
@@ -203,8 +210,8 @@ export async function resetRolesCommand(
 			plan.snapshot.roles.some((role) => role.id === id)
 		);
 	}
-	const site = readSite(deps, plan.snapshot.guild.ownerId);
-	const reviewed = { guild: plan.snapshot.guild.id, owner: plan.snapshot.guild.ownerId, roles, site: options.site ? site : null };
+	const site = readSite(deps);
+	const reviewed = { guild: plan.snapshot.guild.id, owner: plan.snapshot.guild.ownerId, roles, site };
 	const hash = planHash(reviewed);
 	const details = writePrivate(outDir, 'role-reset-details.json', JSON.stringify({ hash, ...reviewed }, null, '\t'));
 	const lines = [
@@ -212,14 +219,12 @@ export async function resetRolesCommand(
 			? 'ROLE RESET PREVIEW (cannot run yet: it is the very last step)'
 			: 'ROLE RESET (the final pass)',
 		formatRoleReset(roles, plan.snapshot),
-		`Review the exact member and role IDs in ${details}.`,
+		`Review the member and role IDs and the website reset manifest in ${details}.`,
 		site
-			? `Website: ${site.applications} applications and ${site.votes} scrim joins belong to people other ` +
-				`than the owner, and ${site.cancelledScrims} upcoming confirmed scrims include them. ` +
-				(options.site
-					? 'With --site these are reset; logins, profiles and weekly times stay.'
-					: 'They are left alone unless --site is given (the owner must approve that).')
-			: 'Website: there is no site database yet, so nothing there to reset.'
+			? 'Website: wipe all logins, profiles, availability, applications, votes, bookings and notifications ' +
+				`for everyone, including the owner. ${site.counts.members} members, ${site.counts.applications} applications, ` +
+				`${site.counts.host_votes} votes and ${site.counts.scrim_sessions} bookings.`
+			: 'Website: no site database exists.'
 	];
 	if (roles.errors.length) {
 		lines.push('', 'CANNOT RUN until these are fixed:', ...roles.errors.map((e) => `  - ${e}`));
@@ -235,7 +240,22 @@ export async function resetRolesCommand(
 	writePrivate(outDir, 'role-reset-plan.txt', text);
 	print(text);
 	if (pending || roles.errors.length) return 1;
-	if (confirm(options.confirm, hash, print, `reset-roles${options.site ? ' --site' : ''}`)) {
+	if (confirm(approval, hash, print, 'reset-roles')) {
+		if (site) {
+			const db = new Database(deps.databasePath, { fileMustExist: true });
+			try {
+				db.pragma('busy_timeout = 5000');
+				db.pragma('foreign_keys = ON');
+				if (!applySiteReset(db, site)) {
+					print('Refused: the website changed during confirmation. Preview the reset again.');
+					return 1;
+				}
+			} finally {
+				db.close();
+			}
+			print('Website: all member site data was reset.');
+		}
+
 		const when = stamp(deps);
 		const removed: MemberReset[] = [];
 		await applyRoleReset(deps.rest, deps.guildId, roles, {
@@ -246,28 +266,19 @@ export async function resetRolesCommand(
 				writePrivate(outDir, `role-reset-${when}.json`, JSON.stringify(removed, null, '\t'));
 			}
 		});
-		if (options.site && site) {
-			const db = openDatabase(deps.databasePath);
-			try {
-				const done = applySiteReset(db, plan.snapshot.guild.ownerId);
-				print(`Website: reset ${done.applications} applications and ${done.votes} scrim joins; cancelled ${done.cancelledScrims} scrims.`);
-			} finally {
-				db.close();
-			}
-		}
 		print(`Done. Removed roles are listed in role-reset-${when}.json.`);
 		return 0;
 	}
-	return options.confirm ? 1 : 0;
+	return approval ? 1 : 0;
 }
 
 /** Reads the site database without creating or upgrading it. */
-function readSite(deps: RebuildDeps, ownerId: string): SiteReset | null {
+function readSite(deps: RebuildDeps): SiteReset | null {
 	if (!existsSync(deps.databasePath)) return null;
 	const db = new Database(deps.databasePath, { readonly: true, fileMustExist: true });
 	try {
 		db.pragma('busy_timeout = 5000');
-		return planSiteReset(db, ownerId);
+		return db.transaction(() => planSiteReset(db))();
 	} finally {
 		db.close();
 	}

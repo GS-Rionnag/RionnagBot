@@ -5,7 +5,7 @@
  *   npm run rebuild -- inventory [--cap 5000]       read-only list of channels and roles
  *   npm run rebuild -- plan                         the full list of changes; changes nothing
  *   npm run rebuild -- apply --confirm <hash>       runs exactly the reviewed plan
- *   npm run rebuild -- reset-roles [--site] [--confirm <hash>]   final pass, G8 only
+ *   npm run rebuild -- reset-roles [--confirm <hash>]            final pass, G8 only
  *
  * Options: --env <file> (default esports.env), --layout <file> (default
  * config/rionnag-layout.json). Private output: data/servers/rionnag/rebuild/.
@@ -27,7 +27,7 @@ import {
 import { LayoutError } from '../src/lib/server/servers/rionnag/rebuild/layout.ts';
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = 'Usage: npm run rebuild -- inventory | plan | apply --confirm <hash> | reset-roles [--site] [--confirm <hash>]';
+const USAGE = 'Usage: npm run rebuild -- inventory | plan | apply --confirm <hash> | reset-roles [--confirm <hash>]';
 
 async function main(): Promise<Outcome | 2> {
 	const { values, positionals } = parseArgs({
@@ -35,8 +35,7 @@ async function main(): Promise<Outcome | 2> {
 			env: { type: 'string' },
 			layout: { type: 'string' },
 			cap: { type: 'string', default: '5000' },
-			confirm: { type: 'string' },
-			site: { type: 'boolean', default: false }
+			confirm: { type: 'string' }
 		},
 		allowPositionals: true
 	});
@@ -62,7 +61,7 @@ async function main(): Promise<Outcome | 2> {
 		case 'apply':
 			return applyCommand(deps, values.confirm);
 		case 'reset-roles':
-			return resetRolesCommand(deps, { confirm: values.confirm, site: values.site });
+			return resetRolesCommand(deps, { confirm: values.confirm });
 		default:
 			console.error(USAGE);
 			return 2;

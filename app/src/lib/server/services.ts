@@ -7,7 +7,7 @@ import { startBot as connectBot, type BotHandle } from './bot/bot.ts';
 import { buildRegistry, loadServers } from './bot/registry.ts';
 import { loadConfig, resolvePaths, type Config } from './config.ts';
 import { openDatabase, type Db } from './db/index.ts';
-import { acquireLock, GATEWAY_LOCK, legacyServiceActive, type Lock } from './instance.ts';
+import { acquireLock, GATEWAY_LOCK, legacyServiceActive, siteLockName, type Lock } from './instance.ts';
 import { createLogger, type Logger } from './log.ts';
 import { createPickSigner, type PickSigner } from './rivals/picks.ts';
 import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
@@ -72,13 +72,16 @@ async function start(options: StartOptions) {
 		envFile: env.ESPORTS_ENV_FILE ?? fallback.envFile,
 		rootDir: env.ESPORTS_ROOT ?? fallback.rootDir
 	});
-	const db = openDatabase(config.databasePath);
+	const siteLock = await acquireLock(siteLockName(config.databasePath));
+	if (!siteLock) throw new Error('The site database is already in use by the app or a rebuild reset.');
+	let opened: Db | undefined;
 	let lock: Lock | null = null;
 	let bot: Pick<BotHandle, 'stop'> | undefined;
 	let stopDepartureChecks: (() => void) | undefined;
 	let runtime: Runtime | undefined;
 	const changed = () => runtime?.poke();
 	try {
+		const db = opened = openDatabase(config.databasePath);
 		const rest = new REST({ version: '10', timeout: 8_000, retries: 1 }).setToken(
 			config.discordToken.reveal()
 		);
@@ -126,11 +129,16 @@ async function start(options: StartOptions) {
 				await bot?.stop();
 				db.close();
 				await lock?.release();
+				await siteLock.release();
 			}
 		};
 	} catch (error) {
-		db.close();
+		stopDepartureChecks?.();
+		await runtime?.stop();
+		await bot?.stop();
+		opened?.close();
 		await lock?.release();
+		await siteLock.release();
 		throw error;
 	}
 }

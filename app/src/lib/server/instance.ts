@@ -2,13 +2,21 @@
  * Guards that keep one connection per bot identity. Also used by the supervisor,
  * so this runs under plain Node.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 /** Must match rionnag/instance.py. The app ID cannot select a different gateway lock. */
 export const GATEWAY_LOCK = 'rionnag-discord-gateway';
+
+/** The app and destructive rebuild commands are mutually exclusive on the same database. */
+export function siteLockName(databasePath: string): string {
+	const path = resolve(databasePath);
+	const key = process.platform === 'win32' ? path.toLowerCase() : path;
+	return `rionnag-site-${createHash('sha256').update(key).digest('hex').slice(0, 32)}`;
+}
 
 /** A named pipe (Windows) or abstract socket (Linux): released by the OS when its owner dies. */
 export function pipePath(name: string): string {
