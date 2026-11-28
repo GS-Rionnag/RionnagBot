@@ -116,7 +116,7 @@ describe('server registry', () => {
 	test('the real modules register only their own commands', async () => {
 		const servers = loadServers(buildRegistry(config), realModules());
 		const names = servers.map((s) => s.module.commands.map((c) => c.definition.name));
-		expect(names).toEqual([['site', 'promote'], []]);
+		expect(names).toEqual([['site', 'promote'], ['uwuify']]);
 		expect(servers.map((s) => s.module.components.map((c) => c.name))).toEqual([['review'], []]);
 		const interaction = command(RIONNAG, 'site');
 		expect(await route(servers, interaction)).toBe('handled');
@@ -124,6 +124,12 @@ describe('server registry', () => {
 			content: expect.stringContaining('https://esports.example'),
 			flags: MessageFlags.Ephemeral
 		});
+	});
+
+	test('only The Third Eye reads messages, and only Rionnag watches members', () => {
+		const [rionnag, third] = realModules();
+		expect(Object.keys(rionnag.events)).toEqual(['guildMemberRemove']);
+		expect(Object.keys(third.events)).toEqual(['messageCreate']);
 	});
 
 	test('does nothing when someone joins: no gate, role or message', () => {

@@ -1,0 +1,387 @@
+{
+	"smileys": [
+		"(\u1d58\u02b7\u1d58)",
+		"(\u1d58\ufecc\u1d58)",
+		"(\u25e1 \u03c9 \u25e1)",
+		"(\u25e1 \ua4b3 \u25e1)",
+		"(\u25e1 w \u25e1)",
+		"(\u25e1 \u1220 \u25e1)",
+		"(\u02d8\u03c9\u02d8)",
+		"(\u2445\u02d8\ua4b3\u02d8)",
+		"(\u02d8\u1d55\u02d8)",
+		"(\u02d8\u1220\u02d8)",
+		"(\u02d8\u00b3\u02d8)",
+		"(\u02d8\u03b5\u02d8)",
+		"(\u02d8\u02d8\u02d8)",
+		"( \u1d1c \u03c9 \u1d1c )",
+		"(\u201e\u1d55\u1d17\u1d55\u201e)",
+		"(\u3145\ua20d \u02d8 \ua20d)",
+		"(\u2445\u02d8\ua4b3\u02d8)",
+		"( \uff61\u1d58 \u1d55 \u1d58 \uff61)",
+		"( \u1d58 \ua4b3 \u1d58 \u273c)",
+		"( \u02d8\u1d17\u02d8 )",
+		"(\u1d55\u1d17 \u1d55\u204e)",
+		"*:\uff65\uff9f\u2727(\ua20d\u1d17\ua20d)\u2727\uff65\uff9f:*",
+		"*\u02da*(\ua20d \u03c9 \ua20d).\u208a\u0323\u0307.",
+		"(\u3002U \u03c9 U\u3002)",
+		"(U \u1d55 U\u2741)",
+		"(U \ufe4f U)",
+		"(\u25e6\u1d55 \u02d8 \u1d55\u25e6)",
+		"\u10e6(U\ua4b3U\u10e6)",
+		"\u2665(\u3002U \u03c9 U\u3002)",
+		"\u2013 \u0317\u0300 (\u1d55\ua4b3\u1d55) \u0316\u0301-",
+		"( \u0361U \u03c9 \u0361U )",
+		"( \u0361o \u1d55 \u0361o )",
+		"( \u0361o \ua4b3 \u0361o )",
+		"( \u02ca.\u1d17\u02cb )",
+		"(\u1d1c\u203f\u1d1c\u273f)",
+		"~(\u02d8\u25be\u02d8~)",
+		"(\uff61\u1d1c\u203f\u203f\u1d1c\uff61)",
+		"uwu",
+		"owo"
+	],
+	"transform": [
+		[
+			"",
+			""
+		],
+		[
+			"a",
+			"a-a"
+		],
+		[
+			"u",
+			"u-u"
+		],
+		[
+			"er",
+			"e-ew"
+		],
+		[
+			"her",
+			"h-hew"
+		],
+		[
+			"ever",
+			"e-eva"
+		],
+		[
+			"hello everyone",
+			"h-hewwo evewyone"
+		],
+		[
+			"Hello World!",
+			"H-Hewwo Wowwd! (\u1d58\u02b7\u1d58)"
+		],
+		[
+			"You are great. Really? Yes!",
+			"Y-Yoyu awe gweat. (\u1d58\u02b7\u1d58) Weawwy? (\u1d58\ufecc\u1d58) Y-Yes! (\u25e1 \u03c9 \u25e1)"
+		],
+		[
+			"water better never ever longer",
+			"w-wata betta neva eva w-wonga"
+		],
+		[
+			"BIGGER Teacher Her errrr",
+			"B-BIGGa Teacha Hew ewwww"
+		],
+		[
+			"ruler error mirror terror",
+			"w-wyuwa ewwow miwwow tewwow"
+		],
+		[
+			"UUU uuu Uranus",
+			"U-UyUyU uyuyu Uwanyus"
+		],
+		[
+			"double  space   here",
+			"d-doyubwe   space     hewe"
+		],
+		[
+			" leading",
+			"  w-weading"
+		],
+		[
+			"trailing ",
+			"t-twaiwing  "
+		],
+		[
+			"   ",
+			"       "
+		],
+		[
+			"tabs\there\nnew lines\r\nand",
+			"t-tabs\thewe\nnew wines\r\na-and"
+		],
+		[
+			"no\u00a0break\u2003em\u3000space\u2028separator",
+			"n-no\u00a0bweak\u2003em\u3000space\u2028s-sepawatow"
+		],
+		[
+			"file\u001cseparator\u0085next",
+			"f-fiwe\u001csepawatow\u0085next"
+		],
+		[
+			"\ufeffbyte order mark",
+			"\ufeff-\ufeffbyte owda mawk"
+		],
+		[
+			"line.\nnext!",
+			"w-wine.\nnext! (\u1d58\u02b7\u1d58)"
+		],
+		[
+			"wait... what?! no!!",
+			"w-wait... (\u1d58\u02b7\u1d58) what?! (\u1d58\ufecc\u1d58) no!! (\u25e1 \u03c9 \u25e1)"
+		],
+		[
+			"one two three four five six seven eight nine ten eleven twelve thirteen",
+			"o-one two thwee foyuw f-five six seven eight n-nine ten eweven twewve t-thiwteen"
+		],
+		[
+			"\u00fcber M\u00fcller sp\u00e4ter hunter",
+			"\u00fc-\u00fcba M\u00fcwwa sp\u00e4ta hyunta"
+		],
+		[
+			"na\u00efve caf\u00e9 r\u00e9sum\u00e9",
+			"n-na\u00efve caf\u00e9 w\u00e9syum\u00e9"
+		],
+		[
+			"cafe\u0301er e\u0301ver",
+			"c-cafe\u0301ew e\u0301vew"
+		],
+		[
+			"\ud83d\ude00er \ud83d\ude00 smile!",
+			"\ud83d\ude00-\ud83d\ude00ew \ud83d\ude00 smiwe! (\u1d58\u02b7\u1d58)"
+		],
+		[
+			"\ud835\udcd7ello \ud835\udd4cnder",
+			"\ud835\udcd7-\ud835\udcd7ewwo \ud835\udd4cnda"
+		],
+		[
+			"\u65e5\u672c\u8a9eer\u3002 \u03a9megaer",
+			"\u65e5-\u65e5\u672c\u8a9ea\u3002 \u03a9megaa"
+		],
+		[
+			"\u0130stanbul \u017fer \u212aeeper",
+			"\u0130-\u0130stanbyuw \u017few \u212aeepa"
+		],
+		[
+			"numbers 123er 4er 42er",
+			"n-nyumbews 123a 4ew 42a"
+		],
+		[
+			"under_score_er word-er x\u200ber",
+			"u-undew_scowe_a wowd-ew x\u200bew"
+		],
+		[
+			"https://example.com/hello later",
+			"h-https://exampwe.com/hewwo wata"
+		],
+		[
+			"<@123456789012345678> hello <#987654321098765432>",
+			"<-<@123456789012345678> hewwo <#987654321098765432>"
+		],
+		[
+			":emoji: <:custom:123456789012345678> ```code block```",
+			":-:emoji: <:cyustom:123456789012345678> ```code bwock```"
+		],
+		[
+			"**bold** _under_ ||spoiler||",
+			"*-**bowd** _yundew_ ||spoiwa||"
+		],
+		[
+			"Is this real? Absolutely. Look!",
+			"I-Is this weaw? (\u1d58\u02b7\u1d58) Absowyutewy. (\u1d58\ufecc\u1d58) W-Wook! (\u25e1 \u03c9 \u25e1)"
+		],
+		[
+			"a. b? c! d",
+			"a-a. (\u1d58\u02b7\u1d58) b? (\u1d58\ufecc\u1d58) c! (\u25e1 \u03c9 \u25e1) d"
+		],
+		[
+			"ALL CAPS SHOUTING, RIGHT?",
+			"A-AWW CAPS SHOyUTING, WIGHT? (\u1d58\u02b7\u1d58)"
+		]
+	],
+	"onlyUrls": [
+		[
+			"",
+			false
+		],
+		[
+			"   ",
+			false
+		],
+		[
+			"hello",
+			false
+		],
+		[
+			"https://example.com/hello?x=1&y=2",
+			true
+		],
+		[
+			"  http://example.com  ",
+			true
+		],
+		[
+			"<https://example.com>",
+			true
+		],
+		[
+			"www.example.com/path",
+			true
+		],
+		[
+			"https://example.com\nhttps://example.org",
+			true
+		],
+		[
+			"HTTPS://EXAMPLE.COM",
+			true
+		],
+		[
+			"WWW.Example.com",
+			true
+		],
+		[
+			"hello https://example.com",
+			false
+		],
+		[
+			"https://example.com hello",
+			false
+		],
+		[
+			"ftp://example.com",
+			false
+		],
+		[
+			"example.com",
+			false
+		],
+		[
+			"<www.example.com>",
+			true
+		],
+		[
+			"<<https://example.com>>",
+			false
+		],
+		[
+			"<https://example.com",
+			false
+		],
+		[
+			"https://a.com,https://b.com",
+			true
+		],
+		[
+			"http://",
+			false
+		],
+		[
+			"www.",
+			false
+		],
+		[
+			"www.x",
+			true
+		],
+		[
+			"https://:80",
+			false
+		],
+		[
+			"https://@",
+			false
+		],
+		[
+			"https://@:/",
+			false
+		],
+		[
+			"https://user@host",
+			true
+		],
+		[
+			"https://user:@host:9/x",
+			true
+		],
+		[
+			"https://[::1]/",
+			true
+		],
+		[
+			"https://[::1]:80",
+			true
+		],
+		[
+			"https://[::1",
+			false
+		],
+		[
+			"https://]/",
+			false
+		],
+		[
+			"https://[abc]/",
+			false
+		],
+		[
+			"https://[v1.fe]/",
+			true
+		],
+		[
+			"http://?q=1",
+			false
+		],
+		[
+			"http://#x",
+			false
+		],
+		[
+			"http:///path",
+			false
+		],
+		[
+			"www.?x",
+			true
+		],
+		[
+			"https://a.com\u00a0https://b.com",
+			true
+		],
+		[
+			"<https://a.com> <https://b.com>",
+			true
+		],
+		[
+			"https://a<b.com",
+			false
+		],
+		[
+			"https://exa mple.com",
+			false
+		],
+		[
+			"https://a:b:c/",
+			true
+		],
+		[
+			"http://[::1]x",
+			false
+		],
+		[
+			"http://x[::1]",
+			false
+		],
+		[
+			"www.[::1]",
+			false
+		],
+		[
+			"https://\u4f8b\u3048.jp/\u30d1\u30b9",
+			true
+		]
+	]
+}
