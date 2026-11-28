@@ -16,6 +16,11 @@ half-finished. The coordinator records lane launches, merges and owner decisions
   deleted rionnag/servers/*/AGENTS.md; README, CHANGELOG and docs mention scrim_collector and bot.py;
   CI lost its Python lint (ruff) step with pyproject.toml, consider adding ruff to sidecar checks.
 
+- 2026-11-28: lane 1 merged into rework (4766a99); app verify green on the merge. Live service
+  stopped through the supervisor (owner-authorized) because it locked app/node_modules. It stays
+  stopped until lane 7. Launched lane 2 (Sonnet 5.5 high, mt/teams) and lane 3 (Sonnet 5.5 high,
+  mt/sidecar) from the merge.
+
 ## Lane 0: Python and docs cleanup
 - [x] 0.1  - [x] 0.2
 - Lane 0 (mt/cleanup): complete. 0.1 and 0.2 done (retired Python bot, scrim_collector, root tests, pyproject/requirements, Third Eye docs and Python scripts removed; tests.yml now app + sidecar only); sidecar 35 tests and `npm run verify` (518 tests) green at aa2ec01. Next: lane 1 owns app/src. Nothing half-finished.
