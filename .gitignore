@@ -23,3 +23,10 @@ data/
 data_backups/
 permission_backups/
 scrim_collector/*.log
+
+# Node app (app/)
+node_modules/
+app/.svelte-kit/
+app/.runtime/
+*.env
+.superpowers/
