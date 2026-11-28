@@ -8,6 +8,8 @@ import { dirname, resolve } from 'node:path';
 import { inspect, parseEnv } from 'node:util';
 
 export const RIONNAG_GUILD_ID = '1554260744327929987';
+/** Holds the shared scrim advert and the assistant's DM contacts. It is never a team. */
+export const SCRIM_POST_GUILD_ID = '1238065957885448303';
 
 export class ConfigError extends Error {
 	override name = 'ConfigError';

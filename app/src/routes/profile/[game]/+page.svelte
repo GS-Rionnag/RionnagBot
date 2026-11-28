@@ -4,6 +4,7 @@
 	import { tick, untrack } from 'svelte';
 	import AccountPicker from '#lib/components/AccountPicker.svelte';
 	import AvailabilityGrid from '#lib/components/AvailabilityGrid.svelte';
+	import DeleteAccount from '#lib/components/DeleteAccount.svelte';
 	import RoleCards from '#lib/components/RoleCards.svelte';
 	import TimeZonePicker from '#lib/components/TimeZonePicker.svelte';
 	import type { PageProps, SubmitFunction } from './$types';
@@ -194,6 +195,8 @@
 		</div>
 	</div>
 </form>
+
+<DeleteAccount />
 
 <style>
 	.step {

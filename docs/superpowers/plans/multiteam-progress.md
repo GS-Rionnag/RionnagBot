@@ -70,7 +70,59 @@ Lane 1 notes for later lanes (differences from the plan):
   docs/ still describe the single-server design.
 
 ## Lane 2: Teams and site
-- [ ] 2.1  - [ ] 2.2  - [ ] 2.3  - [ ] 2.4  - [ ] 2.5
+- [x] 2.1  - [x] 2.2  - [x] 2.3  - [x] 2.4  - [x] 2.5  - [x] lane complete
+
+- 2.1 done: `lib/ranks.ts` (RANKS, rankIndex, isRankRange) and `features/teams/store.ts`. Next: 2.2.
+  Nothing half-finished.
+- 2.2 done: `/setup` (features/teams: setup, permissions, REST port `discord.ts`, role apply in
+  `sync.ts`, hook lists, team-log poster), wired into services. Next: 2.3 (member and guild events,
+  lifecycle). Nothing half-finished.
+- 2.3 done: role sync both ways (member events, last-Manager restore), departures, startup
+  reconcile, bot-removal lifecycle with 30-day purge, `onMemberRemoved` hook. Next: 2.4. Nothing
+  half-finished.
+- 2.4 done: open Discord sign-in, about page, invite links, team switcher, `requireTeam` guard and a
+  placeholder `/team/[guild]/scrims` page (lane 4 replaces it). Next: 2.5. Nothing half-finished.
+- 2.5 done: team settings, `/account` (leave team, delete account; delete button on the profile page
+  too), plus fixes so unseen-member events and half-set-up teams change nothing. `npm run verify`
+  passes (576 tests). Next: lane 4. Nothing half-finished.
+
+Lane 2 notes for later lanes:
+- `getServices().teams` (`createTeams`): `store`, `hooks`, `sync`, `setup`, `lifecycle`, `poster`,
+  `discord`, `changeRange()`, `start()`. Register hooks in `services.ts` right after `createTeams`, so
+  website actions fire them even with the bot off. No migration was added.
+- Hooks (awaited, errors logged): `onTeamInactive(guildId)`, `onTeamRangeChanged(guildId)` (site and
+  setup) and a third one, `onMemberRemoved(guildId, userId)`.
+- Lane 4: before `onTeamInactive`, lane 2 has cancelled future sessions and deleted the team's
+  votes; advert items and outreach are untouched. `removeMember` deletes votes but leaves
+  `session_players`: withdraw them and tell Managers from `onMemberRemoved` (on account deletion the
+  rows are deleted right after the hook). Nobody is DMed about a cancellation yet.
+- Lane 5: end the team's forum relays from `onTeamInactive`; their rows are untouched.
+- A team is out of the server when `inactive_since` is set, whatever `status` says: a blocked team
+  stays `blocked`. Block and unblock with `store.setBlocked`. `features/scrims/notify/plan.ts` still
+  filters on `status <> 'inactive'` and should filter on `inactive_since IS NULL`.
+- `#team-log` lines: `store.log(guildId, text)`; write people as `<@id>`, nothing is pinged.
+- Team pages call `requireTeam(teams.store, locals, params.guild, 'manager'?)` from `web/guard.ts`
+  in every load and action.
+- Feed offers may hold a bare rank such as `Diamond`; `RANKS` has only divisions, so overlap code
+  must expand it.
+- Gone: `web/membership.ts`, `Services.membership`, `StartOptions.fetchMember` (tests pass
+  `teamDiscord`), `locals.unverified`.
+
+Lane 2 choices where the spec was silent or the plan differed (coordinator: check with the owner):
+- A team role given by hand to someone off the team does not add them (joining is by invite only);
+  `#team-log` says so.
+- A member update is only followed when the member's earlier roles are known. All team members are
+  fetched when the bot connects and after `/setup`.
+- `/setup` also requires of the bot: View Channels, Send Messages, Send Messages in Threads, Read
+  Message History, Embed Links, Attach Files, Add Reactions.
+- A blocked team whose server removed the bot keeps its bare row after 30 days, so the block stays.
+- Account search needs a team or a saved profile, since anyone may now sign in.
+- The "Sign in" link shows in browsers that have signed in to a team before (a cookie).
+
+For lane 7: enable the Server Members privileged intent; the bot invite needs Manage Roles, Manage
+Channels, Manage Webhooks, Manage Threads, Create Invite, the posting permissions above and Manage
+Messages (uwuify). Check live that forum creation works without Community turned on; setup reports
+it if not.
 
 ## Lane 3: Sidecar
 - [x] 3.1  - [x] 3.2  - [x] 3.3  - [x] 3.4  - [x] lane complete

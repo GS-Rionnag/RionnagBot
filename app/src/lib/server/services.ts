@@ -5,19 +5,20 @@
 import { REST } from 'discord.js';
 import { startBot as connectBot, type BotHandle } from './bot/bot.ts';
 import { loadFeatures } from './bot/features.ts';
-import { loadConfig, resolvePaths, RIONNAG_GUILD_ID, type Config } from './config.ts';
+import { loadConfig, resolvePaths, type Config } from './config.ts';
 import { openDatabase, type Db } from './db/index.ts';
 import { buildFeatures } from './features/index.ts';
+import { restTeamDiscord, type TeamDiscord } from './features/teams/discord.ts';
+import { createTeams, type Teams } from './features/teams/index.ts';
 import { acquireLock, GATEWAY_LOCK, legacyServiceActive, siteLockName, type Lock } from './instance.ts';
 import { createLogger, type Logger } from './log.ts';
 import { createPickSigner, type PickSigner } from './rivals/picks.ts';
 import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
-import { createMembershipChecker, restFetchMember, type MembershipChecker } from './web/membership.ts';
 
 export interface Services {
 	config: Config;
 	db: Db;
-	membership: MembershipChecker;
+	teams: Teams;
 	rivals: RivalsSearch;
 	picks: PickSigner;
 	log: Logger;
@@ -41,8 +42,8 @@ export interface StartOptions {
 	env?: Record<string, string | undefined>;
 	startBot?: StartBot;
 	acquireGatewayLock?: () => Promise<Lock | null>;
-	/** Is this Discord user in the server the site is limited to? Defaults to asking Discord. */
-	fetchMember?: (discordId: string) => Promise<boolean>;
+	/** What teams do in Discord. Defaults to the REST API with the bot token. */
+	teamDiscord?: TeamDiscord;
 	log?: Logger;
 }
 
@@ -67,14 +68,15 @@ async function start(options: StartOptions) {
 	let opened: Db | undefined;
 	let lock: Lock | null = null;
 	let bot: Pick<BotHandle, 'stop'> | undefined;
+	let stopRounds: (() => Promise<void>) | undefined;
 	try {
 		const db = opened = openDatabase(config.databasePath);
 		const rest = new REST({ version: '10', timeout: 8_000, retries: 1 }).setToken(
 			config.discordToken.reveal()
 		);
-		// Sign-in stays limited to the RIONNAG server until team invite links replace it.
-		const fetchMember = options.fetchMember ?? restFetchMember(rest, RIONNAG_GUILD_ID);
-		const membership = createMembershipChecker({ fetchMember, log });
+		const teamDiscord = options.teamDiscord ?? restTeamDiscord(rest, config.clientId);
+		const teamLog = options.log ?? createLogger('teams');
+		const teams = createTeams({ db, discord: teamDiscord, log: teamLog });
 
 		if (config.botEnabled && !dev) {
 			if (legacyServiceActive(config.rootDir)) {
@@ -85,8 +87,11 @@ async function start(options: StartOptions) {
 			lock = await (options.acquireGatewayLock?.() ?? acquireLock(GATEWAY_LOCK));
 			if (!lock) throw new Error('Another instance of this bot is already running.');
 			const botLog = createLogger('bot');
-			const features = loadFeatures(buildFeatures({ db, log: botLog }));
+			const features = loadFeatures(
+				buildFeatures({ db, log: botLog, teams, publicOrigin: config.publicOrigin })
+			);
 			bot = await startBot({ config, features, log: botLog });
+			stopRounds = teams.start();
 		} else {
 			log.info(dev ? 'Dev server: bot stays offline' : 'BOT_ENABLED is false: bot stays offline');
 		}
@@ -94,13 +99,14 @@ async function start(options: StartOptions) {
 		services = {
 			config,
 			db,
-			membership,
+			teams,
 			rivals: createRivalsSearch({ port: config.sidecarPort, log }),
 			picks: createPickSigner(),
 			log,
 			async shutdown() {
 				services = undefined;
 				starting = undefined;
+				await stopRounds?.();
 				await bot?.stop();
 				db.close();
 				await lock?.release();

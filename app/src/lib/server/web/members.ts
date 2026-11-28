@@ -18,6 +18,14 @@ export function upsertMember(db: Db, identity: Identity, nowS: number): void {
 	).run({ ...identity, now: nowS });
 }
 
+/**
+ * Deletes everything the site holds about a person: profiles, sign-ins, memberships and votes
+ * all go with this row. Take them off their teams first, so Discord roles follow.
+ */
+export function deleteMember(db: Db, discordId: string): void {
+	db.prepare('DELETE FROM members WHERE discord_id=?').run(discordId);
+}
+
 export function getMember(db: Db, discordId: string): Member | null {
 	const row = db
 		.prepare(
