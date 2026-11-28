@@ -1,23 +1,25 @@
-import { DiscordAPIError, Events, MessageFlags, Routes, type Interaction } from 'discord.js';
+/** One bot for every server: global commands, feature-owned components and event listeners. */
+import {
+	ApplicationCommandOptionType,
+	DiscordAPIError,
+	Events,
+	GatewayIntentBits,
+	MessageFlags,
+	Partials,
+	Routes,
+	type Interaction
+} from 'discord.js';
 import { describe, expect, test, vi } from 'vitest';
 import { createClient, startBot } from '../src/lib/server/bot/bot.ts';
 import { restCommandApi, syncCommands, type CommandApi } from '../src/lib/server/bot/commands.ts';
-import { buildRegistry, componentId, loadServers } from '../src/lib/server/bot/registry.ts';
-import { bindGuildEvents, routeInteraction } from '../src/lib/server/bot/router.ts';
-import type { ServerModule } from '../src/lib/server/bot/types.ts';
+import { componentId, loadFeatures } from '../src/lib/server/bot/features.ts';
+import { bindFeatureEvents, routeInteraction } from '../src/lib/server/bot/router.ts';
+import type { Feature } from '../src/lib/server/bot/types.ts';
 import { Secret, type Config } from '../src/lib/server/config.ts';
-import type { Db } from '../src/lib/server/db/index.ts';
-import { buildModules } from '../src/lib/server/servers/index.ts';
-import { fakeDiscord } from './discord-fake.ts';
 import { silentLogger } from './helpers.ts';
 
-/** These tests never reach a handler that stores anything. */
-const noDatabase = {} as Db;
-const realModules = () =>
-	buildModules(config, noDatabase, silentLogger, { discord: fakeDiscord(), changed: () => {} });
-const RIONNAG = '1554260744327929987';
-const THIRD = '1549838808680374293';
-const UNKNOWN = '123456789012345678';
+const GUILD = '200000000000000001';
+const OTHER_GUILD = '200000000000000002';
 const config: Config = {
 	rootDir: '/tmp/x',
 	dataDir: '/tmp/x/data',
@@ -32,51 +34,49 @@ const config: Config = {
 	port: 8100,
 	sidecarPort: 8101,
 	commandSync: 'upsert',
-	guilds: { rionnag: RIONNAG, thirdEye: THIRD },
-	reviewChannels: {},
+	ownerDiscordId: null,
 	dmRecipients: []
 };
 
 function fixtures() {
 	const calls = {
-		alpha: vi.fn(),
-		uwu: vi.fn(),
-		review: vi.fn(),
-		join: vi.fn(),
-		leave: vi.fn(),
-		message: vi.fn()
+		uwuCommand: vi.fn(),
+		adminCommand: vi.fn(),
+		uwuButton: vi.fn(),
+		teamButton: vi.fn(),
+		teamMessage: vi.fn(),
+		uwuMessage: vi.fn(),
+		join: vi.fn()
 	};
-	const modules: ServerModule[] = [
+	const features: Feature[] = [
 		{
-			key: 'rionnag',
-			intents: [],
-			commands: [{ definition: { name: 'alpha', description: 'a' }, execute: calls.alpha }],
-			components: [{ name: 'review', execute: calls.review }],
-			events: { guildMemberAdd: calls.join, guildMemberRemove: calls.leave }
+			key: 'uwuify',
+			intents: [GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+			commands: [{ definition: { name: 'uwuify', description: 'u' }, execute: calls.uwuCommand }],
+			components: [{ name: 'x', execute: calls.uwuButton }],
+			events: { messageCreate: calls.uwuMessage }
 		},
 		{
-			key: 'third_eye',
-			intents: [],
-			commands: [{ definition: { name: 'uwuify', description: 'u' }, execute: calls.uwu }],
-			components: [],
-			events: { messageCreate: calls.message }
+			key: 'teams',
+			intents: [GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages],
+			partials: [Partials.GuildMember],
+			commands: [
+				{
+					definition: { name: 'admin', description: 'a', dm_permission: true },
+					execute: calls.adminCommand
+				}
+			],
+			components: [{ name: 'x', execute: calls.teamButton }],
+			events: { messageCreate: calls.teamMessage, guildMemberAdd: calls.join }
 		}
 	];
-	return { calls, modules, servers: loadServers(buildRegistry(config), modules) };
+	return { calls, features, loaded: loadFeatures(features) };
 }
 
-function fakeApi() {
+function command(guildId: string | null, commandName: string, commandGuildId: string | null = null) {
 	return {
-		upsert: vi.fn<CommandApi['upsert']>().mockResolvedValue(undefined),
-		replaceGuild: vi.fn<CommandApi['replaceGuild']>().mockResolvedValue(undefined),
-		replaceGlobal: vi.fn<CommandApi['replaceGlobal']>().mockResolvedValue(undefined)
-	};
-}
-
-const base = { replied: false, deferred: false };
-function command(guildId: string | null, commandName: string, commandGuildId = guildId) {
-	return {
-		...base,
+		replied: false,
+		deferred: false,
 		guildId,
 		commandName,
 		commandGuildId,
@@ -89,7 +89,8 @@ function command(guildId: string | null, commandName: string, commandGuildId = g
 }
 function component(guildId: string | null, customId: string, modal = false) {
 	return {
-		...base,
+		replied: false,
+		deferred: false,
 		guildId,
 		customId,
 		reply: vi.fn(),
@@ -100,265 +101,277 @@ function component(guildId: string | null, customId: string, modal = false) {
 	};
 }
 const asInteraction = (value: object) => value as unknown as Interaction;
-const route = (servers: ReturnType<typeof fixtures>['servers'], value: object) =>
-	routeInteraction(servers, asInteraction(value), silentLogger);
+const route = (loaded: ReturnType<typeof fixtures>['loaded'], value: object) =>
+	routeInteraction(asInteraction(value), loaded, silentLogger);
+const privately = (content: string | RegExp) => ({
+	content: typeof content === 'string' ? content : expect.stringMatching(content),
+	flags: MessageFlags.Ephemeral
+});
+const settle = () => new Promise((done) => setImmediate(done));
 
-describe('server registry', () => {
-	test('declares both servers with separate data folders', () => {
-		const profiles = buildRegistry(config);
-		expect(profiles.map((p) => [p.key, p.guildId])).toEqual([
-			['rionnag', RIONNAG],
-			['third_eye', THIRD]
-		]);
-		expect(profiles[1].dataDir.replaceAll('\\', '/')).toMatch(/data\/servers\/third_eye$/);
+describe('loading features', () => {
+	test('rejects repeated features, commands and components', () => {
+		const { features } = fixtures();
+		const [uwu, teams] = features;
+		expect(() => loadFeatures([uwu, uwu])).toThrow(/uwuify/);
+		expect(() => loadFeatures([uwu, { ...teams, commands: uwu.commands }])).toThrow(
+			/Duplicate command: uwuify/
+		);
+		expect(() =>
+			loadFeatures([{ ...uwu, components: [...uwu.components, ...uwu.components] }])
+		).toThrow(/Duplicate component: uwuify:x/);
+		expect(() =>
+			loadFeatures([{ ...uwu, components: [{ name: 'a:b', execute: vi.fn() }] }])
+		).toThrow(/":"/);
 	});
 
-	test('the real modules register only their own commands', async () => {
-		const servers = loadServers(buildRegistry(config), realModules());
-		const names = servers.map((s) => s.module.commands.map((c) => c.definition.name));
-		expect(names).toEqual([['site', 'promote'], ['uwuify']]);
-		expect(servers.map((s) => s.module.components.map((c) => c.name))).toEqual([['review'], []]);
-		const interaction = command(RIONNAG, 'site');
-		expect(await route(servers, interaction)).toBe('handled');
-		expect(interaction.reply).toHaveBeenCalledWith({
-			content: expect.stringContaining('https://esports.example'),
-			flags: MessageFlags.Ephemeral
-		});
-	});
-
-	test('only The Third Eye reads messages, and only Rionnag watches members', () => {
-		const [rionnag, third] = realModules();
-		expect(Object.keys(rionnag.events)).toEqual(['guildMemberRemove']);
-		expect(Object.keys(third.events)).toEqual(['messageCreate']);
-	});
-
-	test('does nothing when someone joins: no gate, role or message', () => {
-		for (const module of realModules()) expect(module.events.guildMemberAdd).toBeUndefined();
-	});
-
-	test('rejects duplicate, missing or unknown server definitions', () => {
-		const { modules } = fixtures();
-		const [first, second] = buildRegistry(config);
-		expect(() => loadServers([first, first], modules)).toThrow();
-		expect(() => loadServers([first, { ...second, guildId: first.guildId }], modules)).toThrow();
-		expect(() => loadServers([first, second], [modules[0]])).toThrow();
-		expect(() => loadServers([first], modules)).toThrow();
-		const doubled = { ...modules[0], commands: [...modules[0].commands, ...modules[0].commands] };
-		expect(() => loadServers([first, second], [doubled, modules[1]])).toThrow(/alpha/);
-	});
-
-	test('builds component ids that carry their server', () => {
-		expect(componentId('rionnag', 'review', 'accept', '42')).toBe('rionnag:review:accept:42');
-		expect(() => componentId('rionnag', 'review', 'a:b')).toThrow();
-		expect(() => componentId('rionnag', 'review', 'x'.repeat(100))).toThrow();
+	test('builds component ids that name their feature', () => {
+		expect(componentId('conversations', 'close', '42')).toBe('conversations:close:42');
+		expect(() => componentId('teams', 'review', 'a:b')).toThrow();
+		expect(() => componentId('teams', 'a:b')).toThrow();
+		expect(() => componentId('teams', 'review', 'x'.repeat(100))).toThrow();
 	});
 });
 
 describe('interaction routing', () => {
-	test('runs a command only in the server that owns it', async () => {
-		const { servers, calls } = fixtures();
-		expect(await route(servers, command(RIONNAG, 'alpha'))).toBe('handled');
-		expect(await route(servers, command(THIRD, 'uwuify'))).toBe('handled');
-		for (const wrong of [
-			command(THIRD, 'alpha'),
-			command(RIONNAG, 'uwuify'),
-			command(UNKNOWN, 'alpha'),
-			command(null, 'alpha'),
-			command(RIONNAG, 'alpha', null),
-			command(RIONNAG, 'alpha', THIRD)
-		]) {
-			expect(await route(servers, wrong)).toBe('ignored');
-			expect(wrong.reply).not.toHaveBeenCalled();
+	test('runs a global command in any server', async () => {
+		const { loaded, calls } = fixtures();
+		for (const guild of [GUILD, OTHER_GUILD]) {
+			expect(await route(loaded, command(guild, 'uwuify'))).toBe('handled');
 		}
-		expect(calls.alpha).toHaveBeenCalledTimes(1);
-		expect(calls.uwu).toHaveBeenCalledTimes(1);
+		expect(calls.uwuCommand).toHaveBeenCalledTimes(2);
 	});
 
-	test('checks the server on every component and modal', async () => {
-		const { servers, calls } = fixtures();
-		const id = componentId('rionnag', 'review', 'accept', '42');
-		expect(await route(servers, component(RIONNAG, id))).toBe('handled');
-		expect(await route(servers, component(RIONNAG, id, true))).toBe('handled');
-		expect(calls.review).toHaveBeenLastCalledWith(expect.anything(), ['accept', '42']);
-		for (const wrong of [
-			component(THIRD, id),
-			component(UNKNOWN, id),
-			component(null, id),
-			component(RIONNAG, 'third_eye:review'),
-			component(RIONNAG, 'old-bot-button'),
-			component(RIONNAG, 'rionnag:unknown')
-		]) {
-			expect(await route(servers, wrong)).toBe('ignored');
+	test('rejects a command in DMs unless its definition allows them', async () => {
+		const { loaded, calls } = fixtures();
+		const refused = command(null, 'uwuify');
+		expect(await route(loaded, refused)).toBe('handled');
+		expect(refused.reply).toHaveBeenCalledWith(privately(/server/i));
+		expect(calls.uwuCommand).not.toHaveBeenCalled();
+		await route(loaded, command(null, 'admin'));
+		expect(calls.adminCommand).toHaveBeenCalledTimes(1);
+	});
+
+	test('does not run a command left over from the old design', async () => {
+		const { loaded, calls } = fixtures();
+		for (const old of [command(GUILD, 'promote', GUILD), command(GUILD, 'uwuify', GUILD)]) {
+			expect(await route(loaded, old)).toBe('handled');
+			expect(old.reply).toHaveBeenCalledWith(privately(/no longer available/i));
 		}
-		expect(calls.review).toHaveBeenCalledTimes(2);
+		expect(calls.uwuCommand).not.toHaveBeenCalled();
+	});
+
+	test('sends a component only to the feature it names, in servers and DMs', async () => {
+		const { loaded, calls } = fixtures();
+		expect(await route(loaded, component(GUILD, componentId('uwuify', 'x', '7')))).toBe('handled');
+		expect(calls.uwuButton).toHaveBeenCalledWith(expect.anything(), ['7']);
+		expect(calls.teamButton).not.toHaveBeenCalled();
+		await route(loaded, component(null, 'teams:x', true));
+		expect(calls.teamButton).toHaveBeenCalledWith(expect.anything(), []);
+		expect(calls.uwuButton).toHaveBeenCalledTimes(1);
+	});
+
+	test.each([
+		'rionnag:review:accept:42',
+		'scrims:x',
+		'uwuify:unknown',
+		'old-bot-button'
+	])('says that the button %s is no longer active', async (customId) => {
+		const { loaded, calls } = fixtures();
+		const interaction = component(GUILD, customId);
+		expect(await route(loaded, interaction)).toBe('handled');
+		expect(interaction.reply).toHaveBeenCalledWith(privately('This button is no longer active.'));
+		expect(calls.uwuButton).not.toHaveBeenCalled();
+		expect(calls.teamButton).not.toHaveBeenCalled();
 	});
 
 	test('answers privately when a handler fails', async () => {
-		const { servers, calls } = fixtures();
-		calls.alpha.mockRejectedValueOnce(new Error('boom'));
-		const interaction = command(RIONNAG, 'alpha');
-		expect(await route(servers, interaction)).toBe('handled');
-		expect(interaction.reply).toHaveBeenCalledWith({
-			content: expect.stringMatching(/something went wrong/i),
-			flags: MessageFlags.Ephemeral
-		});
-		calls.alpha.mockRejectedValueOnce(new Error('boom'));
-		const deferred = { ...command(RIONNAG, 'alpha'), deferred: true };
+		const { loaded, calls } = fixtures();
+		calls.uwuCommand.mockRejectedValueOnce(new Error('boom'));
+		const interaction = command(GUILD, 'uwuify');
+		expect(await route(loaded, interaction)).toBe('handled');
+		expect(interaction.reply).toHaveBeenCalledWith(privately(/something went wrong/i));
+		calls.uwuCommand.mockRejectedValueOnce(new Error('boom'));
+		const deferred = { ...command(GUILD, 'uwuify'), deferred: true };
 		deferred.followUp.mockRejectedValueOnce(new Error('also gone'));
-		expect(await route(servers, deferred)).toBe('handled');
+		expect(await route(loaded, deferred)).toBe('handled');
 		expect(deferred.followUp).toHaveBeenCalled();
+	});
+
+	test('leaves other interactions, such as autocomplete, to event listeners', async () => {
+		const { loaded } = fixtures();
+		const other = {
+			isChatInputCommand: () => false,
+			isMessageComponent: () => false,
+			isModalSubmit: () => false
+		};
+		expect(await route(loaded, other)).toBe('ignored');
 	});
 });
 
 describe('gateway events', () => {
-	test('deliver only to the module of the event guild', async () => {
-		const { servers, calls } = fixtures();
-		const client = createClient(servers);
-		bindGuildEvents(client, servers, silentLogger);
-		const emit = (event: string, payload: object) => client.emit(event, payload as never);
-		for (const guild of [THIRD, UNKNOWN]) {
-			emit(Events.GuildMemberAdd, { guild: { id: guild } });
-			emit(Events.GuildMemberRemove, { guild: { id: guild } });
-		}
-		for (const guildId of [RIONNAG, UNKNOWN, null]) emit(Events.MessageCreate, { guildId });
-		await new Promise((done) => setImmediate(done));
-		expect(calls.join).not.toHaveBeenCalled();
-		expect(calls.leave).not.toHaveBeenCalled();
-		expect(calls.message).not.toHaveBeenCalled();
-		emit(Events.GuildMemberAdd, { guild: { id: RIONNAG } });
-		emit(Events.GuildMemberRemove, { guild: { id: RIONNAG } });
-		emit(Events.MessageCreate, { guildId: THIRD });
-		await new Promise((done) => setImmediate(done));
-		expect(calls.join).toHaveBeenCalledTimes(1);
-		expect(calls.leave).toHaveBeenCalledTimes(1);
-		expect(calls.message).toHaveBeenCalledTimes(1);
-		await client.destroy();
-	});
-
-	test('a failing listener does not crash the process', async () => {
-		const { servers, calls } = fixtures();
-		calls.join.mockImplementationOnce(() => {
+	test('reach every feature that listens, and one failure does not stop the others', async () => {
+		const { loaded, calls } = fixtures();
+		const log = { ...silentLogger, error: vi.fn() };
+		const client = createClient(loaded);
+		bindFeatureEvents(client, loaded, log);
+		calls.uwuMessage.mockImplementationOnce(() => {
 			throw new Error('listener failed');
 		});
-		const log = { ...silentLogger, error: vi.fn() };
-		const client = createClient(servers);
-		bindGuildEvents(client, servers, log);
-		client.emit(Events.GuildMemberAdd, { guild: { id: RIONNAG } } as never);
-		await new Promise((done) => setImmediate(done));
-		expect(log.error).toHaveBeenCalled();
+		client.emit(Events.MessageCreate, { guildId: GUILD } as never);
+		client.emit(Events.GuildMemberAdd, { id: '1' } as never);
+		await settle();
+		expect(calls.uwuMessage).toHaveBeenCalledTimes(1);
+		expect(calls.teamMessage).toHaveBeenCalledTimes(1);
+		expect(calls.join).toHaveBeenCalledTimes(1);
+		expect(log.error).toHaveBeenCalledWith(
+			expect.stringContaining('uwuify messageCreate'),
+			expect.any(Error)
+		);
 		await client.destroy();
 	});
 });
 
+function fakeApi(guildCommands: Record<string, string[]> = {}) {
+	const guilds = new Map(Object.entries(guildCommands));
+	return {
+		guilds,
+		upsert: vi.fn<CommandApi['upsert']>().mockResolvedValue(undefined),
+		replace: vi.fn<CommandApi['replace']>().mockResolvedValue(undefined),
+		clearGuild: vi.fn<CommandApi['clearGuild']>(async (guildId) => {
+			guilds.delete(guildId);
+		})
+	};
+}
+
 describe('command sync', () => {
-	test('upsert adds only to configured servers and never touches globals', async () => {
-		const { servers } = fixtures();
+	test('registers every feature’s commands globally, and none to a server', async () => {
+		const { loaded } = fixtures();
 		const api = fakeApi();
-		await syncCommands(api, servers, 'upsert', silentLogger);
-		expect(api.upsert.mock.calls.map(([guild, body]) => [guild, body.name])).toEqual([
-			[RIONNAG, 'alpha'],
-			[THIRD, 'uwuify']
+		await syncCommands(api, loaded, 'upsert', silentLogger, [GUILD]);
+		expect(api.upsert.mock.calls.map(([body]) => [body.name, body.dm_permission])).toEqual([
+			['uwuify', false],
+			['admin', true]
 		]);
-		expect(api.replaceGuild).not.toHaveBeenCalled();
-		expect(api.replaceGlobal).not.toHaveBeenCalled();
+		expect(api.replace).not.toHaveBeenCalled();
+		expect(api.clearGuild).not.toHaveBeenCalled();
 	});
 
-	test('upsert leaves a server with no commands completely alone', async () => {
-		const api = fakeApi();
-		const [rionnag, third] = realModules();
-		const servers = loadServers(buildRegistry(config), [rionnag, { ...third, commands: [] }]);
-		await syncCommands(api, servers, 'upsert', silentLogger);
-		expect(new Set(api.upsert.mock.calls.map(([guild]) => guild))).toEqual(new Set([RIONNAG]));
-	});
-
-	test('replace sets each server list exactly and clears global commands', async () => {
-		const { servers } = fixtures();
-		const api = fakeApi();
-		await syncCommands(api, servers, 'replace', silentLogger);
-		expect(api.replaceGuild.mock.calls.map(([guild]) => guild)).toEqual([RIONNAG, THIRD]);
-		expect(api.replaceGlobal).toHaveBeenCalledWith([]);
+	test('replace sets the global list exactly and removes old server commands', async () => {
+		const { loaded } = fixtures();
+		const api = fakeApi({ [GUILD]: ['site', 'promote'], [OTHER_GUILD]: ['uwuify'] });
+		await syncCommands(api, loaded, 'replace', silentLogger, [GUILD, OTHER_GUILD]);
+		expect(api.replace).toHaveBeenCalledTimes(1);
+		expect(api.replace.mock.calls[0][0].map((body) => body.name)).toEqual(['uwuify', 'admin']);
+		expect(api.guilds.size).toBe(0);
 		expect(api.upsert).not.toHaveBeenCalled();
 	});
 
-	test('off calls nothing', async () => {
-		const { servers } = fixtures();
-		const api = fakeApi();
-		await syncCommands(api, servers, 'off', silentLogger);
-		for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
+	test('keeps old server commands when the global list could not be saved', async () => {
+		const { loaded } = fixtures();
+		const api = fakeApi({ [GUILD]: ['site'] });
+		api.replace.mockRejectedValueOnce(new Error('unavailable'));
+		await syncCommands(api, loaded, 'replace', silentLogger, [GUILD]);
+		expect(api.clearGuild).not.toHaveBeenCalled();
 	});
 
-	test('one unavailable server does not stop the other', async () => {
-		const { servers } = fixtures();
+	test('one server that cannot be cleared does not stop the others', async () => {
+		const { loaded } = fixtures();
+		const api = fakeApi({ [OTHER_GUILD]: ['site'] });
+		api.clearGuild.mockRejectedValueOnce(new Error('Missing Access'));
+		await syncCommands(api, loaded, 'replace', silentLogger, [GUILD, OTHER_GUILD]);
+		expect(api.clearGuild).toHaveBeenCalledTimes(2);
+	});
+
+	test('off calls nothing', async () => {
+		const { loaded } = fixtures();
+		const api = fakeApi();
+		await syncCommands(api, loaded, 'off', silentLogger, [GUILD]);
+		for (const call of [api.upsert, api.replace, api.clearGuild]) expect(call).not.toHaveBeenCalled();
+	});
+
+	test('one rejected command does not stop the next', async () => {
+		const { loaded } = fixtures();
 		const api = fakeApi();
 		api.upsert.mockRejectedValueOnce(
-			new DiscordAPIError({ code: 50001, message: 'Missing Access' }, 50001, 403, 'POST', '', {
+			new DiscordAPIError({ code: 50035, message: 'Invalid Form Body' }, 50035, 400, 'POST', '', {
 				body: undefined,
 				files: undefined
 			})
 		);
-		await syncCommands(api, servers, 'upsert', silentLogger);
+		await syncCommands(api, loaded, 'upsert', silentLogger, []);
 		expect(api.upsert).toHaveBeenCalledTimes(2);
 	});
 
-	test('uses guild routes for guild commands', async () => {
+	test('uses the application command routes', async () => {
 		const rest = { post: vi.fn(), put: vi.fn() };
 		const api = restCommandApi(rest, config.clientId);
-		const body = { name: 'alpha', description: 'a' };
-		await api.upsert(RIONNAG, body);
-		await api.replaceGuild(THIRD, [body]);
-		await api.replaceGlobal([]);
-		expect(rest.post).toHaveBeenCalledWith(
-			Routes.applicationGuildCommands(config.clientId, RIONNAG),
-			{ body }
-		);
+		const body = {
+			name: 'alpha',
+			description: 'a',
+			options: [{ type: ApplicationCommandOptionType.User as const, name: 'u', description: 'u' }]
+		};
+		await api.upsert(body);
+		await api.replace([body]);
+		await api.clearGuild(GUILD);
+		expect(rest.post).toHaveBeenCalledWith(Routes.applicationCommands(config.clientId), { body });
 		expect(rest.put.mock.calls).toEqual([
-			[Routes.applicationGuildCommands(config.clientId, THIRD), { body: [body] }],
-			[Routes.applicationCommands(config.clientId), { body: [] }]
+			[Routes.applicationCommands(config.clientId), { body: [body] }],
+			[Routes.applicationGuildCommands(config.clientId, GUILD), { body: [] }]
 		]);
 	});
 });
 
 describe('bot client', () => {
-	test('wires routing and sync without enabling unconfigured servers', async () => {
-		const { servers, calls } = fixtures();
-		const api = fakeApi();
-		const client = createClient(servers);
+	test('asks for the union of the features’ intents and partials', async () => {
+		const { loaded } = fixtures();
+		const client = createClient(loaded);
+		expect(client.options.intents.bitfield).toBe(
+			GatewayIntentBits.Guilds | GatewayIntentBits.GuildMembers |
+				GatewayIntentBits.GuildMessages | GatewayIntentBits.MessageContent
+		);
+		expect(client.options.partials).toEqual([Partials.GuildMember]);
+		expect(client.options.allowedMentions).toEqual({ parse: [] });
+		await client.destroy();
+	});
+
+	test('wires routing, events and global command sync', async () => {
+		const { loaded, calls } = fixtures();
+		const api = fakeApi({ [GUILD]: ['site'] });
+		const client = createClient(loaded);
 		const login = vi.spyOn(client, 'login').mockResolvedValue('fake-token');
 		const identity = vi.spyOn(client.rest, 'get').mockResolvedValue({ id: config.clientId });
-		const bot = await startBot({ config, servers, log: silentLogger, client, api });
+		const bot = await startBot({
+			config: { ...config, commandSync: 'replace' }, features: loaded, log: silentLogger, client, api
+		});
 		expect(identity).toHaveBeenCalledWith(Routes.oauth2CurrentApplication());
 		expect(identity.mock.invocationCallOrder[0]).toBeLessThan(login.mock.invocationCallOrder[0]);
 		expect(login).toHaveBeenCalledWith('fake-token');
-		expect(client.options.allowedMentions).toEqual({ parse: [] });
+		expect(api.replace).not.toHaveBeenCalled();
 
-		client.emit(Events.GuildCreate, { id: UNKNOWN } as never);
-		await new Promise((done) => setImmediate(done));
-		expect(api.upsert).not.toHaveBeenCalled();
-
-		client.emit(Events.GuildCreate, { id: THIRD } as never);
-		await new Promise((done) => setImmediate(done));
-		expect(api.upsert.mock.calls.map(([guild]) => guild)).toEqual([THIRD]);
-
-		api.upsert.mockClear();
+		client.guilds.cache.set(GUILD, {} as never);
 		client.emit(Events.ClientReady, { application: { id: config.clientId } } as never);
-		await new Promise((done) => setImmediate(done));
-		expect(api.upsert.mock.calls.map(([guild]) => guild)).toEqual([RIONNAG, THIRD]);
+		await settle();
+		expect(api.replace).toHaveBeenCalledTimes(1);
+		expect(api.clearGuild.mock.calls).toEqual([[GUILD]]);
 
-		client.emit(Events.InteractionCreate, asInteraction(command(THIRD, 'alpha')));
-		client.emit(Events.InteractionCreate, asInteraction(command(RIONNAG, 'alpha')));
-		await new Promise((done) => setImmediate(done));
-		expect(calls.alpha).toHaveBeenCalledTimes(1);
+		client.emit(Events.InteractionCreate, asInteraction(command(GUILD, 'uwuify')));
+		client.emit(Events.MessageCreate, { guildId: GUILD } as never);
+		await settle();
+		expect(calls.uwuCommand).toHaveBeenCalledTimes(1);
+		expect(calls.uwuMessage).toHaveBeenCalledTimes(1);
 		await bot.stop();
 	});
 
 	test('refuses the gateway when the client ID belongs to another application', async () => {
-		const { servers } = fixtures();
+		const { loaded } = fixtures();
 		const api = fakeApi();
-		const client = createClient(servers);
+		const client = createClient(loaded);
 		const login = vi.spyOn(client, 'login').mockResolvedValue('fake-token');
 		vi.spyOn(client.rest, 'get').mockResolvedValue({ id: '999999999999999999' });
-		await expect(startBot({ config, servers, log: silentLogger, client, api }))
-			.rejects.toThrow('DISCORD_CLIENT_ID');
+		await expect(
+			startBot({ config, features: loaded, log: silentLogger, client, api })
+		).rejects.toThrow('DISCORD_CLIENT_ID');
 		expect(login).not.toHaveBeenCalled();
 		expect(api.upsert).not.toHaveBeenCalled();
 		await client.destroy();

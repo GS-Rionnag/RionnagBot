@@ -8,7 +8,6 @@ import { dirname, resolve } from 'node:path';
 import { inspect, parseEnv } from 'node:util';
 
 export const RIONNAG_GUILD_ID = '1554260744327929987';
-const THIRD_EYE_GUILD_ID = '1549838808680374293';
 
 export class ConfigError extends Error {
 	override name = 'ConfigError';
@@ -56,9 +55,8 @@ export interface Config {
 	port: number;
 	sidecarPort: number;
 	commandSync: CommandSync;
-	guilds: { rionnag: string; thirdEye: string };
-	/** Staff review channel by game key. A game without one gets no review posts. */
-	reviewChannels: Record<string, string>;
+	/** The owner's Discord account. Owner features stay off without it. */
+	ownerDiscordId: string | null;
 	dmRecipients: DmRecipients;
 }
 
@@ -166,18 +164,6 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		return secure && bare ? url.origin : fail(problem);
 	};
 
-	const reviewChannels = () => {
-		const suffix = '_REVIEW_CHANNEL_ID';
-		return Object.fromEntries(
-			Object.keys(values)
-				.filter((key) => key.endsWith(suffix) && get(key))
-				.map((key) => [
-					key.slice(0, -suffix.length).toLowerCase().replaceAll('_', '-'),
-					snowflake(key)
-				])
-		);
-	};
-
 	const dmRecipients = (): DmRecipients => {
 		const text = get('DM_RECIPIENTS').toLowerCase();
 		if (!text || text === 'off') return [];
@@ -194,15 +180,7 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 	const webPort = port('PORT', 8100);
 	const sidecarPort = port('SIDECAR_PORT', 8101);
 	if (sidecarPort === webPort) fail('SIDECAR_PORT must differ from PORT');
-	const guilds = {
-		rionnag: snowflake('RIONNAG_GUILD_ID', RIONNAG_GUILD_ID),
-		thirdEye: snowflake('THIRD_EYE_GUILD_ID', THIRD_EYE_GUILD_ID)
-	};
-	if (guilds.rionnag === THIRD_EYE_GUILD_ID) fail('RIONNAG_GUILD_ID cannot target The Third Eye');
-	if (guilds.thirdEye === RIONNAG_GUILD_ID) fail('THIRD_EYE_GUILD_ID cannot target RIONNAG');
-	if (guilds.rionnag === guilds.thirdEye) {
-		fail('THIRD_EYE_GUILD_ID must differ from RIONNAG_GUILD_ID');
-	}
+	const ownerDiscordId = get('OWNER_DISCORD_ID') ? snowflake('OWNER_DISCORD_ID') : null;
 	const dataDir = resolve(rootDir, get('DATA_DIR') || 'data');
 
 	return {
@@ -219,8 +197,7 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		port: webPort,
 		sidecarPort,
 		commandSync: oneOf('COMMAND_SYNC', ['upsert', 'replace', 'off'], 'upsert'),
-		guilds,
-		reviewChannels: reviewChannels(),
+		ownerDiscordId,
 		dmRecipients: dmRecipients()
 	};
 }

@@ -26,7 +26,7 @@ export interface Child {
 export function childSpecs(
 	appDir: string,
 	envFile: string,
-	sidecar?: Pick<Config, 'databasePath' | 'sidecarPort' | 'guilds'>
+	sidecar?: Pick<Config, 'databasePath' | 'sidecarPort'>
 ): ChildSpec[] {
 	const specs: ChildSpec[] = [
 		{
@@ -46,9 +46,7 @@ export function childSpecs(
 			args: [
 				'-m', 'sidecar',
 				'--database', sidecar.databasePath,
-				'--port', String(sidecar.sidecarPort),
-				'--rionnag-guild', sidecar.guilds.rionnag,
-				'--third-eye-guild', sidecar.guilds.thirdEye
+				'--port', String(sidecar.sidecarPort)
 			],
 			cwd: root,
 			ipc: false
