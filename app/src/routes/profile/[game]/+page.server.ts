@@ -8,6 +8,7 @@ import {
 	saveSignup,
 	type Profile
 } from '#lib/server/profiles/store.ts';
+import { acceptOwnerApplications } from '#lib/server/servers/rionnag/review/store.ts';
 import { getServices } from '#lib/server/services.ts';
 import { requireMember } from '#lib/server/web/guard.ts';
 import { listTimeZones } from '#lib/time.ts';
@@ -49,7 +50,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
 export const actions: Actions = {
 	default: async ({ locals, params, request }) => {
 		const { user, game } = context(locals, params.game);
-		const { db, membership, picks } = getServices();
+		const { db, membership, picks, guildOwner, changed } = getServices();
 		const refuse = (status: number, errors: SignupErrors, stale = false) =>
 			fail(status, { errors, stale });
 
@@ -86,7 +87,16 @@ export const actions: Actions = {
 			},
 			Math.floor(Date.now() / 1000)
 		);
-		if (result.ok) redirect(303, `/dashboard?saved=${result.outcome}`);
+		if (result.ok) {
+			let outcome: string = result.outcome;
+			// The server owner's own application needs no review.
+			if (outcome === 'applied' && (await guildOwner(true)) === user.discordId) {
+				acceptOwnerApplications(db, user.discordId, Math.floor(Date.now() / 1000));
+				outcome = 'accepted';
+			}
+			changed();
+			redirect(303, `/dashboard?saved=${outcome}`);
+		}
 		if (result.reason === 'account_taken') {
 			return refuse(409, {
 				account: 'Another member already uses that account. If it is yours, ask a manager for help.'

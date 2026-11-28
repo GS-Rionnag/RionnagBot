@@ -17,6 +17,7 @@ import {
 } from '../src/lib/server/servers/rionnag/departures.ts';
 import { upsertMember } from '../src/lib/server/web/members.ts';
 import { createSession } from '../src/lib/server/web/sessions.ts';
+import { fakeDiscord } from './discord-fake.ts';
 import { silentLogger } from './helpers.ts';
 
 const RIONNAG = '1554260744327929987';
@@ -130,7 +131,9 @@ describe('the leave event', () => {
 
 	test('asks for member events and acts only for the Rionnag server', async () => {
 		signedUp(LEAVER);
-		const servers = loadServers(buildRegistry(config), buildModules(config, db, silentLogger));
+		const changed = vi.fn();
+		const modules = buildModules(config, db, silentLogger, { discord: fakeDiscord(), changed });
+		const servers = loadServers(buildRegistry(config), modules);
 		expect(servers[0].module.intents).toContain(GatewayIntentBits.GuildMembers);
 		expect(servers[1].module.intents).not.toContain(GatewayIntentBits.GuildMembers);
 		const client = createClient(servers);
@@ -143,8 +146,11 @@ describe('the leave event', () => {
 		await leave(THIRD);
 		await leave('123456789012345678');
 		expect(known()).toEqual([LEAVER]);
+		expect(changed).not.toHaveBeenCalled();
 		await leave(RIONNAG);
 		expect(known()).toEqual([]);
+		// The bot is woken to delete the departed member's review post.
+		expect(changed).toHaveBeenCalledTimes(1);
 		await client.destroy();
 	});
 });

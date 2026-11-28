@@ -45,6 +45,7 @@ export const actions: Actions = {
 			if (cancelBooking(db, session, now) !== 'ok') {
 				return fail(409, { session, message: 'That scrim has already ended or been cancelled.' });
 			}
+			getServices().changed();
 			redirect(303, '/owner/scrims#bookings');
 		}
 
@@ -71,6 +72,7 @@ export const actions: Actions = {
 			return fail(409, { start, message: 'The available adverts changed. Review the options and try again.' });
 		}
 		if (result !== 'ok') return fail(409, { start, message: 'The lineup changed. Review it and try again.' });
+		getServices().changed();
 		redirect(303, '/owner/scrims#bookings');
 	}
 };

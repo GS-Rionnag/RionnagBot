@@ -13,7 +13,9 @@ import { createPickSigner, type PickSigner } from './rivals/picks.ts';
 import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
 import { buildModules } from './servers/index.ts';
 import { watchDepartures } from './servers/rionnag/departures.ts';
+import { restDiscord, type RionnagDiscord } from './servers/rionnag/discord.ts';
 import { createGuildOwner, restFetchOwner, type GuildOwner } from './servers/rionnag/owner.ts';
+import { startRionnagRuntime, type Runtime } from './servers/rionnag/runtime.ts';
 import { createMembershipChecker, restFetchMember, type MembershipChecker } from './web/membership.ts';
 
 export interface Services {
@@ -24,6 +26,8 @@ export interface Services {
 	rivals: RivalsSearch;
 	picks: PickSigner;
 	log: Logger;
+	/** Tells the bot that stored data changed. Does nothing while the bot is off. */
+	changed(): void;
 	shutdown(): Promise<void>;
 }
 
@@ -48,6 +52,8 @@ export interface StartOptions {
 	/** Is this Discord user in the Rionnag server? Defaults to asking Discord. */
 	fetchMember?: (discordId: string) => Promise<boolean>;
 	fetchOwner?: () => Promise<string>;
+	/** What the bot does on Discord in the Rionnag server. Defaults to the REST API. */
+	discord?: RionnagDiscord;
 	log?: Logger;
 }
 
@@ -71,12 +77,18 @@ async function start(options: StartOptions) {
 	let lock: Lock | null = null;
 	let bot: Pick<BotHandle, 'stop'> | undefined;
 	let stopDepartureChecks: (() => void) | undefined;
+	let runtime: Runtime | undefined;
+	const changed = () => runtime?.poke();
 	try {
 		const rest = new REST({ version: '10', timeout: 8_000, retries: 1 }).setToken(
 			config.discordToken.reveal()
 		);
 		const fetchMember = options.fetchMember ?? restFetchMember(rest, config.guilds.rionnag);
 		const membership = createMembershipChecker({ fetchMember, log });
+		const guildOwner = createGuildOwner(
+			options.fetchOwner ?? restFetchOwner(rest, config.guilds.rionnag),
+			log
+		);
 
 		if (config.botEnabled && !dev) {
 			if (legacyServiceActive(config.rootDir)) {
@@ -87,9 +99,12 @@ async function start(options: StartOptions) {
 			lock = await acquireLock(botLockName(config.clientId));
 			if (!lock) throw new Error('Another instance of this bot is already running.');
 			const botLog = createLogger('bot');
-			const servers = loadServers(buildRegistry(config), buildModules(config, db, botLog));
+			const discord = options.discord ?? restDiscord(rest, config.guilds.rionnag);
+			const modules = buildModules(config, db, botLog, { discord, changed });
+			const servers = loadServers(buildRegistry(config), modules);
 			bot = await startBot({ config, servers, log: botLog });
 			stopDepartureChecks = watchDepartures(db, fetchMember, log);
+			runtime = startRionnagRuntime({ db, discord, config, guildOwner, log: botLog });
 		} else {
 			log.info(dev ? 'Dev server: bot stays offline' : 'BOT_ENABLED is false: bot stays offline');
 		}
@@ -98,14 +113,17 @@ async function start(options: StartOptions) {
 			config,
 			db,
 			membership,
-			guildOwner: createGuildOwner(options.fetchOwner ?? restFetchOwner(rest, config.guilds.rionnag), log),
+			guildOwner,
 			rivals: createRivalsSearch({ port: config.sidecarPort, log }),
 			picks: createPickSigner(),
 			log,
+			changed,
 			async shutdown() {
 				services = undefined;
 				starting = undefined;
 				stopDepartureChecks?.();
+				// Let the current pass finish before the database closes.
+				await runtime?.stop();
 				await bot?.stop();
 				db.close();
 				await lock?.release();

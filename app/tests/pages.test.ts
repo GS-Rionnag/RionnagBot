@@ -49,6 +49,8 @@ beforeEach(() => {
 	);
 	// Discord and the sidecar are replaced: nothing here leaves the machine.
 	services.membership = vi.fn(async () => 'member' as const);
+	services.guildOwner = vi.fn(async () => '100000000000000099');
+	services.changed = vi.fn();
 	services.rivals = vi.fn(async () => ({ ok: true as const, players: [account] }));
 });
 
@@ -208,6 +210,21 @@ describe('dashboard', () => {
 });
 
 describe('profile page', () => {
+	test('wakes the bot after a saved sign-up', async () => {
+		expect(await submit()).toEqual({ redirect: '/dashboard?saved=applied' });
+		expect(services.changed).toHaveBeenCalledTimes(1);
+		expect(getApplication(services.db, ME, GAME)?.status).toBe('pending');
+	});
+
+	test('accepts the server owner at once, checking ownership afresh', async () => {
+		services.guildOwner = vi.fn(async () => ME);
+		expect(await submit()).toEqual({ redirect: '/dashboard?saved=accepted' });
+		expect(services.guildOwner).toHaveBeenCalledWith(true);
+		expect(getApplication(services.db, ME, GAME)?.status).toBe('accepted');
+		expect((await openDashboard(signedIn, '?saved=accepted')).value)
+			.toMatchObject({ notice: expect.stringMatching(/accepted/i) });
+	});
+
 	test('is only for confirmed members and known games', async () => {
 		expect(await openProfile(signedOut)).toEqual({ redirect: '/' });
 		expect(await openProfile(unverified)).toEqual({ error: 503 });

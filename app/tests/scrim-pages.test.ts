@@ -15,13 +15,15 @@ vi.mock('../src/lib/server/services.ts', () => ({ getServices: vi.fn() }));
 let db: Db;
 const guildOwner = vi.fn();
 const membership = vi.fn();
+const changed = vi.fn();
 beforeEach(() => {
 	db = openDatabase(':memory:');
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(new Date(NOW * 1000));
 	guildOwner.mockReset().mockResolvedValue(OWNER);
 	membership.mockReset().mockResolvedValue('member');
-	vi.mocked(getServices).mockReturnValue({ db, guildOwner, membership } as unknown as Services);
+	changed.mockReset();
+	vi.mocked(getServices).mockReturnValue({ db, guildOwner, membership, changed } as unknown as Services);
 });
 afterEach(() => {
 	vi.useRealTimers();
@@ -93,6 +95,8 @@ test('joining and leaving act on the current member with a fresh membership chec
 	});
 	await post(scrimActions.default, id, '/scrims', { ...args, intent: 'leave' });
 	expect(db.prepare('SELECT count(*) FROM host_votes').pluck().get()).toBe(0);
+	// Only the two changes that were saved wake the bot.
+	expect(changed).toHaveBeenCalledTimes(2);
 });
 
 test('an owner lookup is scoped to the current RIONNAG guild and fresh checks fail closed', async () => {
@@ -132,6 +136,8 @@ test('owner actions reject non-owners, stale owners and missing cancellation con
 	expect(await open(ownerPage, OWNER, '/owner/scrims')).toMatchObject({
 		bookings: [{ id: 1, status: 'cancelled', advertStatus: 'cancelled' }]
 	});
+	// The confirmation and the cancellation.
+	expect(changed).toHaveBeenCalledTimes(2);
 });
 
 test('manual confirmation appears on the dashboard and the member can withdraw', async () => {
@@ -146,8 +152,10 @@ test('manual confirmation appears on the dashboard and the member can withdraw',
 	expect(await open(dashboard, player, '/dashboard')).toMatchObject({
 		bookings: [{ id: 1, role: 'vanguard', playerStatus: 'playing' }]
 	});
+	changed.mockClear();
 	expect(await post(scrimActions.default, player, '/scrims', { intent: 'withdraw', session: '1' }))
 		.toEqual({ redirect: '/scrims#my-scrims' });
+	expect(changed).toHaveBeenCalledTimes(1);
 	expect(await open(dashboard, player, '/dashboard')).toMatchObject({
 		bookings: [{ id: 1, playerStatus: 'withdrawn' }]
 	});

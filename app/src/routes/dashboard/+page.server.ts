@@ -10,7 +10,8 @@ import type { PageServerLoad } from './$types';
 /** Only our own wording is ever shown, never text from the address bar. */
 const NOTICES: Record<string, string> = {
 	applied: 'Application sent! A manager will review it in Discord.',
-	updated: 'Your changes are saved.'
+	updated: 'Your changes are saved.',
+	accepted: 'Your application is accepted. As the server owner, you need no review.'
 };
 
 const roleLabel = (game: Game, key: string) =>

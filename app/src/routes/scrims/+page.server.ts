@@ -34,7 +34,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 export const actions: Actions = {
 	default: async ({ locals, request, url }) => {
 		const { discordId } = requireMember(locals);
-		const { db, membership } = getServices();
+		const { db, membership, changed } = getServices();
 		const form = await request.formData();
 		const intent = form.get('intent');
 		const start = integer(form.get('start'));
@@ -54,6 +54,7 @@ export const actions: Actions = {
 		if (result === 'invalid_time') return fail(400, { start: null, message: 'That time is outside the upcoming schedule.' });
 		if (result === 'booked') return fail(409, { start, message: 'The owner already confirmed this time.' });
 		if (result !== 'ok') return fail(409, { start: null, message: 'That booking is no longer available to withdraw from.' });
+		changed();
 
 		const query = new URLSearchParams();
 		if (url.searchParams.get('view') === 'all') query.set('view', 'all');

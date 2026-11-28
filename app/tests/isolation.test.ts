@@ -8,10 +8,13 @@ import type { ServerModule } from '../src/lib/server/bot/types.ts';
 import { Secret, type Config } from '../src/lib/server/config.ts';
 import type { Db } from '../src/lib/server/db/index.ts';
 import { buildModules } from '../src/lib/server/servers/index.ts';
+import { fakeDiscord } from './discord-fake.ts';
 import { silentLogger } from './helpers.ts';
 
 /** These tests never reach a handler that stores anything. */
 const noDatabase = {} as Db;
+const realModules = () =>
+	buildModules(config, noDatabase, silentLogger, { discord: fakeDiscord(), changed: () => {} });
 const RIONNAG = '1554260744327929987';
 const THIRD = '1549838808680374293';
 const UNKNOWN = '123456789012345678';
@@ -111,15 +114,20 @@ describe('server registry', () => {
 	});
 
 	test('the real modules register only their own commands', async () => {
-		const servers = loadServers(buildRegistry(config), buildModules(config, noDatabase, silentLogger));
+		const servers = loadServers(buildRegistry(config), realModules());
 		const names = servers.map((s) => s.module.commands.map((c) => c.definition.name));
-		expect(names).toEqual([['site'], []]);
+		expect(names).toEqual([['site', 'promote'], []]);
+		expect(servers.map((s) => s.module.components.map((c) => c.name))).toEqual([['review'], []]);
 		const interaction = command(RIONNAG, 'site');
 		expect(await route(servers, interaction)).toBe('handled');
 		expect(interaction.reply).toHaveBeenCalledWith({
 			content: expect.stringContaining('https://esports.example'),
 			flags: MessageFlags.Ephemeral
 		});
+	});
+
+	test('does nothing when someone joins: no gate, role or message', () => {
+		for (const module of realModules()) expect(module.events.guildMemberAdd).toBeUndefined();
 	});
 
 	test('rejects duplicate, missing or unknown server definitions', () => {
@@ -251,9 +259,10 @@ describe('command sync', () => {
 
 	test('upsert leaves a server with no commands completely alone', async () => {
 		const api = fakeApi();
-		const servers = loadServers(buildRegistry(config), buildModules(config, noDatabase, silentLogger));
+		const [rionnag, third] = realModules();
+		const servers = loadServers(buildRegistry(config), [rionnag, { ...third, commands: [] }]);
 		await syncCommands(api, servers, 'upsert', silentLogger);
-		expect(api.upsert.mock.calls.map(([guild]) => guild)).toEqual([RIONNAG]);
+		expect(new Set(api.upsert.mock.calls.map(([guild]) => guild))).toEqual(new Set([RIONNAG]));
 	});
 
 	test('replace sets each server list exactly and clears global commands', async () => {

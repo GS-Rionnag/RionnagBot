@@ -11,7 +11,9 @@ import {
 	type StartOptions
 } from '../src/lib/server/services.ts';
 import { upsertMember } from '../src/lib/server/web/members.ts';
+import { fakeDiscord, REVIEWS } from './discord-fake.ts';
 import { silentLogger } from './helpers.ts';
+import { addPlayer, OWNER } from './scrim-fixtures.ts';
 
 const startServices = (options: StartOptions) => start({ log: silentLogger, ...options });
 
@@ -33,7 +35,7 @@ afterEach(async () => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-function env(botEnabled: boolean) {
+function env(botEnabled: boolean, ...extra: string[]) {
 	const envFile = join(root, 'app', 'esports.env');
 	writeFileSync(
 		envFile,
@@ -42,7 +44,8 @@ function env(botEnabled: boolean) {
 			'DISCORD_TOKEN=fake-token',
 			`DISCORD_CLIENT_ID=${clientId}`,
 			'DISCORD_CLIENT_SECRET=fake-secret',
-			'PUBLIC_ORIGIN=http://localhost:8100'
+			'PUBLIC_ORIGIN=http://localhost:8100',
+			...extra
 		].join('\n')
 	);
 	return { ESPORTS_ENV_FILE: envFile, ESPORTS_ROOT: root };
@@ -128,6 +131,29 @@ describe('startServices', () => {
 		const members = () => getServices().db.prepare('SELECT COUNT(*) FROM members').pluck().get();
 		await vi.waitFor(() => expect(members()).toBe(0));
 		expect(fetchMember).toHaveBeenCalledWith('100000000000000001');
+	});
+
+	test('does the Discord work only while the bot is on, waking for web changes', async () => {
+		const discord = fakeDiscord();
+		const fetchOwner = async () => OWNER;
+		const review = `MARVEL_RIVALS_REVIEW_CHANNEL_ID=${REVIEWS}`;
+		await startServices({ dev: false, env: env(false, review), discord, fetchOwner });
+		addPlayer(getServices().db, 1, { status: 'pending' });
+		getServices().changed();
+		await getServices().shutdown();
+		expect(discord.post).not.toHaveBeenCalled();
+
+		const bot = fakeBot();
+		await startServices({
+			dev: false, env: env(true, review), startBot: bot.start, discord, fetchOwner,
+			fetchMember: async () => true
+		});
+		await vi.waitFor(() => expect(discord.post).toHaveBeenCalledTimes(1));
+		addPlayer(getServices().db, 2, { status: 'pending' });
+		getServices().changed();
+		await vi.waitFor(() => expect(discord.post).toHaveBeenCalledTimes(2));
+		await getServices().shutdown();
+		expect(bot.stop).toHaveBeenCalled();
 	});
 
 	test('releases the lock if the login fails', async () => {
