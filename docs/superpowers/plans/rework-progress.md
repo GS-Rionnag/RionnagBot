@@ -17,8 +17,8 @@ Each group appends its section when it finishes. Newest at the bottom.
 | G2 Python sidecar | done, owner tested | T3 chat, 2026-11-28 | Steps 7–12 |
 | G3 Website: accounts and profile | done, owner tested | T3 chat, 2026-11-28 | Steps 13–18 |
 | G4 Scrims and dashboards | done, owner tested | T3 chat, 2026-11-28 | Steps 19–24 |
-| G5 Discord bot features | done 2026-11-28, awaiting owner test | T3 chat, 2026-11-28 | Steps 25–30 |
-| G6 Server rebuild tooling | not started | | |
+| G5 Discord bot features | done, owner tested | T3 chat, 2026-11-28 | Steps 25–30 |
+| G6 Server rebuild tooling | done 2026-11-28, awaiting owner review of the dry run | T3 chat, 2026-11-28 | Steps 31–35 |
 | G7 Independent review | not started | | |
 | G8 Switch-over | not started | | |
 
@@ -488,3 +488,103 @@ Both were raised at the end of G5 and the owner took the recommendation. Built i
   accumulated. The new database holds test sign-ups from G3–G5; removing them needs the owner's
   authorization. Migration 4 has run once the owner starts this version, so older code will
   refuse that database. Update AGENTS.md and the server docs.
+
+## G6 Server rebuild tooling (2026-11-28)
+
+Plan: [2026-11-28-g6-rebuild.md](2026-11-28-g6-rebuild.md). Tool and rules:
+[app README, Server rebuild](../../../app/README.md#server-rebuild-rionnag-only). Branch `rework`,
+committed locally, **not pushed**. The coordinating chat relayed that the owner finished testing G5.
+
+### Done
+
+- [x] 31. `npm run rebuild -- inventory`: read-only, every channel with category, messages,
+  threads and last activity; every role with members. Saved to `data/servers/rionnag/rebuild/`.
+- [x] 32. `config/rionnag-layout.json` plus the proposal: every existing channel gets exactly one
+  place; unnamed ones go to a hidden Archive with plain names; six permission presets.
+- [x] 33. `plan` (dry run with a hash) and `apply --confirm <hash>` (re-reads the server, runs only
+  the reviewed list, saves the old layout and an ID-only mapping, resumes safely).
+- [x] 34. `reset-roles`: preview at any time; runs only after the layout is applied, with its own
+  hash. Leaves the owner, bot accounts and managed roles; deletes `finalDeleteRoles`. `--site`
+  resets the website for everyone but the owner.
+- [x] 35. Live dry run on RIONNAG (read-only, nothing changed): inventory, plan (31 changes, hash
+  `919f67d4db37`) and the role reset preview. **Waiting for the owner's approval.**
+
+### Verified here
+
+- `rtk proxy npm.cmd run verify` in `app/`: lint and type check clean, 496 tests in 31 files pass
+  (47 new), build works.
+- The tests run every plan against an in-memory server: applying a plan and planning again gives
+  no changes; a run stopped part-way resumes without creating anything twice; no channel is ever
+  deleted; a stale hash is refused with nothing sent; the role reset leaves the owner, bots and
+  managed roles alone and refuses while the layout is pending.
+- Live, read-only, through the bot's REST API (no gateway connection): `inventory`, `plan` and the
+  `reset-roles` preview. No write was sent to Discord. `.env` was only read for its token, by the
+  same rule the app uses; no `esports.env` exists yet.
+
+### Not verified
+
+- `apply` and `reset-roles --confirm` against real Discord: they wait for the owner's approval.
+- The Linux CI job (nothing was pushed).
+
+### What the live inventory showed
+
+- 25 members, 24 channels, 8 roles. The old ticket channels are already gone; Applications is
+  empty. Most channels are quiet; the main chat has 462 messages.
+- The bot has Administrator and also holds the top `Rionnag` role (with the owner), so it can
+  manage every role below it. It cannot rename `Rionnag` itself, which is already a plain name.
+- `@everyone` has no View Channel today; Visitors get access through their role.
+- A decorated role `(ﾐⓛᆽⓛﾐ)✧` (1556089403221344368) grants **Administrator** to one member who
+  is not the owner.
+- `server-hub` (1569527931896856625) has a channel type (20) the tool does not manage; it is
+  left exactly as it is. Once `@everyone` can view channels it becomes visible to everyone.
+- `gs-mods` is a forum with two posts.
+
+### The proposed layout (owner to approve)
+
+- **Information** (everyone reads, managers post): welcome, rules, announcements (new), changelog
+  (the GitHub webhook channel; webhooks keep working after a rename or move).
+- **Community** (everyone chats): general, introductions, highlights-and-clips, media, Lounge.
+- **Marvel Rivals** (everyone reads, roster chats): discussion, team-chat (new, roster only),
+  gs-mods (read-only forum), Scrim voice (everyone, as Visitors had).
+- **Staff** (managers): staff-chat (new), applications (new, the review channel), bot-testing,
+  Bot Testing voice.
+- **Archive** (owner and bot only): old-tryouts, old-scrim-controls, old-scrim-logs,
+  old-host-scrims, old-scrim-opportunities.
+- Roles: `Marvel Rivals` becomes `Marvel Rivals Team`; Tryout is shown separately. Colours stay.
+  `@everyone` gains View Channel. The final pass deletes Visitor and `(ﾐⓛᆽⓛﾐ)✧`.
+- Every old category is reused, so nothing is deleted at all.
+
+### Decisions made on the owner's behalf
+
+- The tool uses REST only, never the gateway, so it is not a second bot connection and can run
+  with the app on or off. `loadBotAccess` reads only the token (from `esports.env`, or from the
+  repository `.env` when `esports.env` does not exist).
+- Permissions are replaced, not merged: each channel gets exactly its preset, which drops old
+  per-member entries. `@everyone` gains View Channel only after every channel is set.
+- Every real run needs `--confirm <hash>` of the reviewed list and recomputes it first.
+- The role reset deletes roles only when no channel permission uses them, and saves each
+  member's removed roles first so they can be restored by hand.
+- The proposed names, presets, new channels (announcements, team-chat, staff-chat, applications)
+  and the Archive names above.
+- Proposal for accepted site applications (below) is behind `--site`, off unless given.
+
+### Questions for the owner
+
+1. Approve the layout and its 31 changes (or ask for changes). Apply now or in G8?
+2. Accepted site applications at the role reset: recommended `--site` (everyone but the owner goes
+   back to "not sent"; profiles and times stay so they resend in one step; their review posts are
+   deleted; upcoming confirmed scrims with them are cancelled). Alternatives: delete all their
+   site data, or leave the site alone (they would stay accepted without a role).
+3. Delete the `(ﾐⓛᆽⓛﾐ)✧` Administrator role in the final pass (recommended), or keep it?
+
+### Notes for later groups
+
+- **G7.** The rebuild code is `src/lib/server/servers/rionnag/rebuild/` and `tools/rebuild.ts`;
+  tests are `tests/rebuild-*.ts` with an in-memory server in `tests/rebuild-fake.ts`.
+- **G8.** Order: `npm run rebuild -- plan`, owner review, `apply --confirm <hash>`, `plan` again
+  (must say nothing to change), then set `MARVEL_RIVALS_REVIEW_CHANNEL_ID` to the new
+  `applications` channel (its ID is in `data/servers/rionnag/rebuild/created.json` as
+  `new:channel:applications`), then `reset-roles` (with `--site` only if the owner approved),
+  review, `reset-roles --confirm <hash>`, as the very last step. If the layout was already applied
+  earlier, `plan` must still show nothing to change. The hash changes when anyone joins or leaves,
+  so review and confirm close together. Rollback for the layout is manual from `before-*.json`.
