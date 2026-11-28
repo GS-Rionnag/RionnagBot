@@ -16,7 +16,7 @@ Mentions never ping. Attachments are reuploaded; long text is attached without t
 URL-only messages, bots, webhooks, polls, stickers and unsupported message/channel types
 are left untouched. Messages with text alongside a URL still transform.
 
-Only locked user IDs are stored in data/servers/third_eye/locks.sqlite3. Message bodies,
-attachment URLs and webhook tokens are not persisted. Webhook tokens remain in memory.
-See [shared operations](../../operations.md) for service controls and one-time migration.
-The existing Windows service runs this module with Rionnag through one connection.
+The Node module stores only locked user IDs in `data/servers/third_eye/uwu-locks.sqlite3`.
+The first run copies existing locks from the legacy `locks.sqlite3` once, leaving that file in
+place. Webhook tokens remain in memory. The shared Node app runs this module alongside RIONNAG
+through one connection. See [shared operations](../../operations.md) for service controls.

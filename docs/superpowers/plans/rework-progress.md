@@ -21,7 +21,7 @@ Each group appends its section when it finishes. Newest at the bottom.
 | G6 Server rebuild tooling | done, owner tested | T3 chat, 2026-11-28 | Steps 31–35. Approved layout applied live. Role reset pending. |
 | G7 Independent review | done, owner tested | T3 chat, 2026-11-28 | Steps 36–38. Launch findings below. |
 | G7b Review fixes | done, owner tested | T3 chat, 2026-11-28 | Steps 38a–38d. Owner confirmation relayed to G8. |
-| G8 Switch-over | in progress | T3 chat, 2026-11-28 | Steps 39–45. Live actions require the recorded owner approvals. |
+| G8 Switch-over | live cutover complete, publication pending | T3 chat, 2026-11-28 | Steps 39–45. Owner review and approval required before merge and push. |
 
 ## G1 Foundations (2026-11-28)
 
@@ -802,21 +802,32 @@ The first commit includes the coordinating chat's orchestration edit.
 
 - **39, offline checks passed.** App lint, types, 519 tests and production build passed. All 34
   sidecar tests and repository-wide Ruff passed. The owner elected to test on the configured guilds
-  after approving step 41. Live tests are pending.
+  after approving step 41. The owner confirmed local sign-in and reported no issues in the live
+  testing before pausing for the reset.
 - **40, complete.** The legacy sign-in launcher was moved out of the Startup folder. The legacy
   supervisor, bot and collector were already offline. The old Python environment was left alone.
 - **41, complete.** The owner approved startup. The sign-in launcher was installed and the new
   supervisor started with the site on localhost. The gateway connected, and Discord confirmed two
   RIONNAG guild commands, one Third Eye guild command and zero global commands. The site and sidecar
-  health endpoint returned HTTP 200. Future startups use command upsert. DMs, collector login and
-  advert sending are disabled. During the owner test, Discord rejected the localhost OAuth callback;
-  adding the exact redirect in the Developer Portal and repeating the test is pending.
+  health endpoint returned HTTP 200. Future startups use command upsert. The owner saved the local
+  and public callback URLs and confirmed local Discord sign-in. Live Rivals search worked. The
+  owner approved collector login, which connected and populated the feed after a supervised restart.
+  DMs and advert sending are disabled.
 - **42, complete.** The live REST inventory was saved privately and the dry run found zero layout
-  changes. The layout applied and approved in G6 is current.
-- **44, preflight.** The `uploader` tunnel runs under the NSSM-managed `CloudflaredTunnel` Windows
-  service, using a service-specific config. A separate T3 cloudflared process is also running. Use
-  the service's configured ingress file and restart that service after approval. Record the actual
-  DNS and restart results here after the change.
-- **45, preflight.** The public audit now compares credentials from the sidecar and app env files,
-  checks webhook and runtime-file patterns and scans each distinct Git blob once. Re-run the audit
-  against the final index and history before publication review and approval.
+  changes. The layout applied and approved in G6 is current. Live permissions allowed newcomers
+  to chat and use Scrim voice and matched the intended Staff, Archive and review audiences.
+- **43, complete.** The owner paused live testing and approved the stopped-app reset preview.
+  Discord verified that the reviewed roles were removed, the retired Visitor role was deleted and
+  the owner retained Rionnag. All member site tables were empty and the collector feed remained.
+  The app and collector restarted and the tracked Discord cleanup queue drained.
+- **44, complete.** The owner approved DNS and ingress for the `uploader` tunnel. It runs under
+  the NSSM-managed `CloudflaredTunnel` Windows service with a service-specific config. The
+  validated rule was added to that config and the service restarted after Windows elevation. The
+  public site returned HTTP 200 through Cloudflare and the owner confirmed public Discord sign-in.
+  The owner then separately approved the all-member DM setting, and the app restarted with it.
+  Advert sending remains disabled.
+- **45, documentation complete.** Shared and guild documentation now describes the Node
+  deployment, the live site and the retired Python runtime. The public audit compares credentials
+  from the sidecar and app env files and checks webhook and runtime-file patterns. Publication
+  requires the final audit, the owner's review of the rebuild metadata, and approval to merge and
+  push.

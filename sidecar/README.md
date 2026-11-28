@@ -43,7 +43,8 @@ before starting the new supervisor, and use stop/start after changing which chil
 runs or which shared database, ports or guilds they use.
 
 Use [sidecar.env.example](sidecar.env.example) to configure the private file when the owner
-approves a live account connection. Keep `ADVERT_SEND_ENABLED=false` for all testing.
+approves a live account connection. Keep `ADVERT_SEND_ENABLED=false` until the owner separately
+approves outbound delivery.
 The user session has its own switch, `DISCORD_USER_SESSION_ENABLED`. The account token
 stays in the sidecar config and is excluded from the extraction subprocess environment.
 

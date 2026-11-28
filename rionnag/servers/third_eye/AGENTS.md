@@ -1,13 +1,11 @@
 # The Third Eye only
 
-Scope: guild 1549838808680374293. This server has independent entertainment features;
-Rionnag onboarding, role resets, managers, forms and scrim rules do not apply here.
-Read docs/servers/third_eye/README.md. Keep commands/events in cogs, pure text rules in
-text.py and lock persistence in storage.py. Never persist message bodies or webhook tokens.
+These instructions cover `app/src/lib/server/servers/third_eye/` and its legacy Python
+reference. Read `docs/servers/third_eye/README.md` before changing behavior. Keep all RIONNAG
+onboarding, roles, reviews and scrims outside this module.
 
-Preserve /uwuify as a member-only-argument toggle requiring Manage Messages. Keep the
-message-author name/avatar webhook behavior, URL-only bypass, attachment preservation,
-no-ping policy, failure rollback and server guards. State belongs in
- data/servers/third_eye/locks.sqlite3 (ignored); migration is one-time and must not reapply
-old lock rows after someone is unlocked. This module runs in the installed shared service;
-never start the retired standalone trollbot client.
+Preserve `/uwuify member` as a persistent toggle requiring Manage Messages. Keep the original
+author's display name and avatar, URL-only bypass, attachment preservation, no-ping policy,
+safe failure behavior and guild checks. Store user lock IDs only in ignored
+`data/servers/third_eye/uwu-locks.sqlite3`. The legacy migration runs once. Keep original
+message content and webhook tokens out of storage and logs. Use the shared supervisor.

@@ -1,7 +1,6 @@
 # RIONNAG eSports app
 
-The new website (esports.rionnag.net) and Discord bot in one Node process. It is being
-built on the `rework` branch and has not replaced the Python bot yet. See the
+The RIONNAG eSports website and shared Discord bot run in one Node process. See the
 [design](../docs/superpowers/specs/2026-11-28-rework-design.md) and the
 [progress log](../docs/superpowers/plans/rework-progress.md).
 
@@ -15,8 +14,10 @@ Copy-Item esports.env.example esports.env   # then fill it in
 npm run verify                              # lint, types, tests, build
 ```
 
-`esports.env` is ignored by Git. In the Discord Developer Portal add the redirect
-`<PUBLIC_ORIGIN>/auth/callback` to the application's OAuth2 settings.
+`esports.env` is ignored by Git. In the Discord Developer Portal add the exact redirect
+`<PUBLIC_ORIGIN>/auth/callback` to the application's OAuth2 settings. Use
+`https://esports.rionnag.net/auth/callback` in production and
+`http://localhost:8100/auth/callback` for local testing at that origin.
 
 ## Run
 
@@ -30,7 +31,7 @@ npm run service -- stop
 ```
 
 Add `--env other.env` to `npm start` or `npm run service` for a separate setup.
-`npm run service -- install` adds the Windows sign-in entry; do that only at switch-over.
+`npm run service -- install` adds the Windows sign-in entry and starts the supervisor.
 
 The supervisor logs to `app/.runtime/logs/service.log`, restarts a crashed process after
 15 seconds, and ends only the processes it started.
@@ -80,8 +81,9 @@ Messages and Manage Webhooks.
 
 ## One connection per bot
 
-The bot connects only when `BOT_ENABLED=true`. It refuses to start while the old Python
-service reports itself running, or while another copy of this app holds the same bot.
+The bot connects when `BOT_ENABLED=true`. The Node and legacy launchers share a gateway lock,
+and the Node bot verifies its application ID before login. Use the installed supervisor for
+live operation.
 
 ## Server rebuild (RIONNAG only)
 

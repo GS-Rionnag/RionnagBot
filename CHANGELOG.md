@@ -1,5 +1,13 @@
 # Change timeline
 
+## 2026-11-28 - live site and Discord cutover
+
+- Deploy the Node site and single Discord gateway with the supervised Python sidecar.
+- Retire legacy command registrations and start the approved RIONNAG layout with fresh site
+  member data. Preserve the collector feed and The Third Eye's lock migration.
+- Serve the site through Cloudflare with Discord OAuth, and enable RIONNAG member DMs.
+- Document the new Windows supervisor, guild permissions, and publication checks.
+
 ## 2026-11-28 - cutover preparation
 
 - Extend the public-source audit to the sidecar credentials, Discord webhook URLs, and private
