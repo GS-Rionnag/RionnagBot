@@ -39,6 +39,8 @@ export class Secret {
 }
 
 export type CommandSync = 'upsert' | 'replace' | 'off';
+/** Who may be sent direct messages. An empty list means nobody. */
+export type DmRecipients = 'all' | string[];
 
 export interface Config {
 	rootDir: string;
@@ -55,6 +57,9 @@ export interface Config {
 	sidecarPort: number;
 	commandSync: CommandSync;
 	guilds: { rionnag: string; thirdEye: string };
+	/** Staff review channel by game key. A game without one gets no review posts. */
+	reviewChannels: Record<string, string>;
+	dmRecipients: DmRecipients;
 }
 
 function readEnv(path: string, problem: string): Record<string, string | undefined> {
@@ -130,6 +135,28 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		return secure && bare ? url.origin : fail(problem);
 	};
 
+	const reviewChannels = () => {
+		const suffix = '_REVIEW_CHANNEL_ID';
+		return Object.fromEntries(
+			Object.keys(values)
+				.filter((key) => key.endsWith(suffix) && get(key))
+				.map((key) => [
+					key.slice(0, -suffix.length).toLowerCase().replaceAll('_', '-'),
+					snowflake(key)
+				])
+		);
+	};
+
+	const dmRecipients = (): DmRecipients => {
+		const text = get('DM_RECIPIENTS').toLowerCase();
+		if (!text || text === 'off') return [];
+		if (text === 'all') return 'all';
+		const ids = text.split(',').map((id) => id.trim());
+		return ids.every((id) => /^\d{17,20}$/.test(id))
+			? ids
+			: fail('DM_RECIPIENTS must be off, all or Discord user IDs separated by commas');
+	};
+
 	const discordToken = new Secret(botToken());
 	const clientId = snowflake('DISCORD_CLIENT_ID');
 	const clientSecret = new Secret(required('DISCORD_CLIENT_SECRET'));
@@ -159,6 +186,8 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		port: webPort,
 		sidecarPort,
 		commandSync: oneOf('COMMAND_SYNC', ['upsert', 'replace', 'off'], 'upsert'),
-		guilds
+		guilds,
+		reviewChannels: reviewChannels(),
+		dmRecipients: dmRecipients()
 	};
 }

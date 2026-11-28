@@ -1,6 +1,11 @@
 {
 	"marvel-rivals": {
 		"name": "Marvel Rivals",
+		"discord": {
+			"tryout_role": "1554275227901632512",
+			"team_role": "1554272432309797015",
+			"manager_role": "1554281222023421992"
+		},
 		"account": {
 			"search": "rivals",
 			"label": "Your Marvel Rivals account",

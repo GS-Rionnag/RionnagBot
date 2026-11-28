@@ -37,6 +37,14 @@ describe('game config', () => {
 		expect(getGame('toString')).toBeNull();
 	});
 
+	test('keeps the roster role IDs of the existing server', () => {
+		expect(rivals.discord).toEqual({
+			teamRole: '1554272432309797015',
+			tryoutRole: '1554275227901632512',
+			managerRole: '1554281222023421992'
+		});
+	});
+
 	test('refuses a broken definition at startup', () => {
 		const base = config['marvel-rivals'];
 		const question = { key: 'extra', label: 'Extra', help: '', type: 'text' };
@@ -49,7 +57,10 @@ describe('game config', () => {
 			{ ...base, questions: [{ ...question, key: 'best_role' }] },
 			{ ...base, questions: [question, question] },
 			{ ...base, questions: [{ ...question, type: 'choice' }] },
-			{ ...base, questions: [{ ...question, type: 'number' }] }
+			{ ...base, questions: [{ ...question, type: 'number' }] },
+			{ ...base, discord: undefined },
+			{ ...base, discord: { ...base.discord, team_role: 'team' } },
+			{ ...base, discord: { ...base.discord, manager_role: base.discord?.team_role } }
 		];
 		for (const game of broken) {
 			expect(() => parseGames({ 'marvel-rivals': game }), JSON.stringify(game)).toThrow();

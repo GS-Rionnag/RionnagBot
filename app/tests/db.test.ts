@@ -96,6 +96,7 @@ describe('openDatabase', () => {
 				'advert_queue',
 				'applications',
 				'availability',
+				'discord_trash',
 				'feed_history',
 				'feed_messages',
 				'feed_offers',
@@ -103,6 +104,7 @@ describe('openDatabase', () => {
 				'members',
 				'notifications',
 				'profiles',
+				'scrim_advert_seen',
 				'scrim_feed_revision',
 				'scrim_owner_events',
 				'scrim_sessions',
@@ -158,6 +160,20 @@ describe('migrate', () => {
 			.toEqual({ status: 'confirmed', opponent_url: null });
 		expect(db.prepare('SELECT status, updated_at FROM advert_queue').get())
 			.toEqual({ status: 'sending', updated_at: 2 });
+		expect(db.pragma('foreign_key_check')).toEqual([]);
+	});
+
+	test('adds review tracking to applications that already exist', () => {
+		mkdirSync(dirname(path), { recursive: true });
+		const db = new Database(path);
+		open.push(db);
+		db.pragma('foreign_keys = ON');
+		migrate(db, MIGRATIONS.slice(0, 3));
+		const id = member(db);
+		insert(db, 'applications', application(id, 'pending'));
+		migrate(db);
+		expect(db.prepare('SELECT revision, review_state, role_pending FROM applications').get())
+			.toEqual({ revision: 1, review_state: null, role_pending: 0 });
 		expect(db.pragma('foreign_key_check')).toEqual([]);
 	});
 
@@ -227,6 +243,35 @@ describe('schema rules', () => {
 			expect(count(db, table), table).toBe(0);
 		}
 		expect(count(db, 'scrim_sessions')).toBe(1);
+	});
+
+	test('queues the Discord messages of a deleted member for removal', () => {
+		const db = database();
+		const id = member(db);
+		insert(db, 'applications', {
+			...application(id, 'pending'), review_channel_id: '7', review_message_id: '8'
+		});
+		insert(db, 'notifications', {
+			discord_id: id, subject: 'scrim:100', channel_id: '5', message_id: '6',
+			status: 'sent', updated_at: 1
+		});
+		insert(db, 'notifications', { discord_id: id, subject: 'scrim:200', status: 'pending', updated_at: 1 });
+		db.prepare('DELETE FROM members WHERE discord_id=?').run(id);
+		expect(db.prepare('SELECT channel_id, message_id FROM discord_trash ORDER BY message_id').raw().all())
+			.toEqual([['5', '6'], ['7', '8']]);
+	});
+
+	test('queues a replaced review post but not an unchanged one', () => {
+		const db = database();
+		const id = member(db);
+		insert(db, 'applications', {
+			...application(id, 'pending'), review_channel_id: '7', review_message_id: '8'
+		});
+		db.prepare("UPDATE applications SET review_state='pending:1', review_message_id='8'").run();
+		expect(count(db, 'discord_trash')).toBe(0);
+		db.prepare('UPDATE applications SET review_channel_id=NULL, review_message_id=NULL').run();
+		expect(db.prepare('SELECT channel_id, message_id FROM discord_trash').raw().all())
+			.toEqual([['7', '8']]);
 	});
 
 	test('one game account backs only one pending or accepted application', () => {

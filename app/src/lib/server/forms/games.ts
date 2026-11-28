@@ -28,9 +28,17 @@ export interface Question extends Field {
 	options: string[];
 }
 
+/** The roster ladder in the Rionnag server: tryout, then team; managers also keep team. */
+export interface GameRoles {
+	tryoutRole: string;
+	teamRole: string;
+	managerRole: string;
+}
+
 export interface Game {
 	key: string;
 	name: string;
+	discord: GameRoles;
 	/** How a member proves which game account is theirs. */
 	account: Field & { search: 'rivals' };
 	roles: Role[];
@@ -91,6 +99,23 @@ function parseQuestion(value: unknown, game: string): Question {
 	};
 }
 
+function parseRoles(value: unknown, game: string): GameRoles {
+	const roles = object(value, `${game}.discord`);
+	const id = (name: string) => {
+		const role = roles[name];
+		return typeof role === 'string' && /^\d{17,20}$/.test(role)
+			? role
+			: fail(`${game}.discord.${name}`);
+	};
+	const parsed = {
+		tryoutRole: id('tryout_role'),
+		teamRole: id('team_role'),
+		managerRole: id('manager_role')
+	};
+	if (new Set(Object.values(parsed)).size !== 3) fail(`${game}.discord: roles must differ`);
+	return parsed;
+}
+
 function parseGame(key: string, value: unknown): Game {
 	if (!/^[a-z][a-z0-9-]*$/.test(key)) fail(`game key ${key}`);
 	const game = object(value, key);
@@ -109,6 +134,7 @@ function parseGame(key: string, value: unknown): Game {
 	return {
 		key,
 		name: text(game.name, `${key}.name`),
+		discord: parseRoles(game.discord, key),
 		account: { ...field(account, `${key}.account`), search: 'rivals' },
 		roles: keyed(roles, `${key} role`),
 		fields: Object.fromEntries(

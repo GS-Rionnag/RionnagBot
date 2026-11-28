@@ -176,6 +176,28 @@ describe('one game account per member', () => {
 		expect(dump()).toEqual(before);
 	});
 
+	test('counts each saved change so an out-of-date review button can be told apart', () => {
+		save('none');
+		const revision = () => db.prepare('SELECT revision FROM applications').pluck().get();
+		expect(revision()).toBe(1);
+		save('pending', {}, 100);
+		save('pending', {}, 100);
+		expect(revision()).toBe(3);
+		expect(getApplication(db, ME, GAME)).toMatchObject({ revision: 3 });
+	});
+
+	test('applying again replaces the review post and drops an unsent role grant', () => {
+		save('none');
+		decide('rejected');
+		db.prepare("UPDATE applications SET role_pending=1, review_state='rejected'").run();
+		save('rejected', {}, 300);
+		expect(db.prepare(`SELECT revision, review_state, role_pending, review_message_id
+			FROM applications`).get()).toEqual({
+			revision: 2, review_state: null, role_pending: 0, review_message_id: null
+		});
+		expect(db.prepare('SELECT message_id FROM discord_trash').pluck().all()).toEqual(['8']);
+	});
+
 	test('is not blocked by a rejected application', () => {
 		save('none', {}, 100, OTHER);
 		decide('rejected', OTHER);

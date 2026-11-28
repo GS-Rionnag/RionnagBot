@@ -18,6 +18,8 @@ export interface Profile extends SavedAnswers {
 export interface Application {
 	id: number;
 	status: ApplicationStatus;
+	/** Goes up with every saved change. */
+	revision: number;
 	accountUid: string;
 	submittedAt: number;
 	updatedAt: number;
@@ -49,7 +51,7 @@ export function getProfile(db: Db, discordId: string, game: string): Profile | n
 export function getApplication(db: Db, discordId: string, game: string): Application | null {
 	const row = db
 		.prepare(
-			`SELECT id, status, account_uid AS accountUid, submitted_at AS submittedAt,
+			`SELECT id, status, revision, account_uid AS accountUid, submitted_at AS submittedAt,
 			updated_at AS updatedAt, decided_at AS decidedAt
 			FROM applications WHERE discord_id=? AND game=?`
 		)
@@ -120,7 +122,8 @@ export function saveSignup(
 
 		if (status === 'pending' || status === 'accepted') {
 			db.prepare(
-				'UPDATE applications SET account_uid=?, updated_at=? WHERE discord_id=? AND game=?'
+				`UPDATE applications SET account_uid=?, updated_at=?, revision=revision+1
+				WHERE discord_id=? AND game=?`
 			).run(account.uid, nowS, discordId, game);
 			if (status === 'accepted' && game === SCRIM_GAME) checkReadyAfterProfileEdit(db, discordId, nowS);
 			return { ok: true, outcome: 'updated' };
@@ -132,7 +135,8 @@ export function saveSignup(
 			ON CONFLICT(discord_id, game) DO UPDATE SET status='pending',
 				account_uid=excluded.account_uid, submitted_at=excluded.submitted_at,
 				updated_at=excluded.updated_at, decided_at=NULL, decided_by=NULL,
-				review_channel_id=NULL, review_message_id=NULL`
+				review_channel_id=NULL, review_message_id=NULL, review_state=NULL,
+				role_pending=0, revision=applications.revision+1`
 		).run({ discordId, game, uid: account.uid, now: nowS });
 		return { ok: true, outcome: 'applied' };
 	});

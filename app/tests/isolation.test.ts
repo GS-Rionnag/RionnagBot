@@ -29,7 +29,9 @@ const config: Config = {
 	port: 8100,
 	sidecarPort: 8101,
 	commandSync: 'upsert',
-	guilds: { rionnag: RIONNAG, thirdEye: THIRD }
+	guilds: { rionnag: RIONNAG, thirdEye: THIRD },
+	reviewChannels: {},
+	dmRecipients: []
 };
 
 function fixtures() {
