@@ -131,6 +131,19 @@ describe('the review post', () => {
 		expect(row(id).review_message_id).toBeNull();
 	});
 
+	test('says in the log why an application is not being posted', async () => {
+		applicant();
+		const log = { ...silentLogger, warn: vi.fn() };
+		const warn = createWarnOnce(log);
+		const run = (configured: Record<string, string>) =>
+			syncReviews({ db, discord, channels: configured, publicOrigin: SITE, warn });
+		await run({});
+		await run({});
+		expect(log.warn.mock.calls).toEqual([
+			[expect.stringContaining('MARVEL_RIVALS_REVIEW_CHANNEL_ID'), undefined]
+		]);
+	});
+
 	test('does not add new answers to a channel that stopped being private', async () => {
 		const id = applicant();
 		await sync();

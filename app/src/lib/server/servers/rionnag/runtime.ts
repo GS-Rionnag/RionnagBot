@@ -103,6 +103,13 @@ export function startRionnagRuntime(deps: RuntimeDeps, everyMs = 15_000): Runtim
 		});
 	};
 
+	const dms =
+		recipients === 'all'
+			? 'DMs go to every member'
+			: recipients.length
+				? `DMs go only to ${recipients.length} listed members`
+				: 'DMs are off';
+	log.info(`Rionnag runtime started: ${dms} (DM_RECIPIENTS)`);
 	const timer = setInterval(poke, everyMs);
 	timer.unref();
 	poke();

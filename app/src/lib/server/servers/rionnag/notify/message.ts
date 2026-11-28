@@ -118,8 +118,10 @@ export function scrimNotice(
 			link('Confirm on the site', '/owner/scrims')
 		]);
 	}
-	if (booking && mine?.status === 'playing' && !joined) {
-		return notice(true, 'Scrim cancelled', BAD, [link('See other times', '/scrims')]);
+	if (booking && !joined && (mine || isOwner)) {
+		return notice(mine?.status === 'playing', 'Scrim cancelled', BAD, [
+			link('See other times', '/scrims')
+		]);
 	}
 	if (start <= now) return notice(false, 'This time has started', QUIET, []);
 

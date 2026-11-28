@@ -68,6 +68,10 @@ export async function syncReviews(deps: ReviewDeps): Promise<void> {
 				continue;
 			}
 
+			if (pending && !channel) {
+				const key = `${row.game.toUpperCase().replaceAll('-', '_')}_REVIEW_CHANNEL_ID`;
+				warn(`unset:${row.game}`, `Applications are waiting: set ${key} to post them for review`);
+			}
 			if (!pending || !channel || !(await safe(channel))) continue;
 			const message = reviewMessage(db, row.id, publicOrigin);
 			if (!message) continue;

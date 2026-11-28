@@ -44,6 +44,22 @@ const calls = () =>
 	);
 
 describe('the Rionnag runtime', () => {
+	test('states at start who can receive DMs', async () => {
+		const info = vi.fn();
+		for (const [dmRecipients, words] of [
+			[[], 'DMs are off'],
+			[['1', '2'], 'DMs go only to 2 listed members'],
+			['all', 'DMs go to every member']
+		] as const) {
+			info.mockClear();
+			const log = { ...silentLogger, info };
+			const settings = { ...config, dmRecipients: dmRecipients as 'all' | string[] };
+			const one = startRionnagRuntime({ db, discord, config: settings, guildOwner, log });
+			await one.stop();
+			expect(info).toHaveBeenCalledWith(expect.stringContaining(words));
+		}
+	});
+
 	test('leaves Discord alone while there is nothing to do', async () => {
 		start();
 		await runtime!.stop();

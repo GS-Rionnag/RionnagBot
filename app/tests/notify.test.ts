@@ -158,7 +158,8 @@ describe('booked scrims', () => {
 
 		expect(cancelBooking(db, booking(), NOW)).toBe('ok');
 		await pass();
-		expect(dm(ids[1])).toContain('Scrim cancelled');
+		// Everyone on that roster is told, including the owner and the player who had withdrawn.
+		for (const id of [OWNER, ...ids]) expect(dm(id), id).toContain('Scrim cancelled');
 		expect(sends()).toBe(7);
 		for (const id of [OWNER, ...ids]) expect(discord.dms(id)).toHaveLength(1);
 	});
