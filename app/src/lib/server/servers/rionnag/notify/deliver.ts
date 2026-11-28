@@ -47,6 +47,7 @@ function noticeFor(deps: DeliveryDeps, row: Row): Notice | null {
 export async function deliverNotifications(deps: DeliveryDeps): Promise<void> {
 	const { db, discord, recipients, now, warn } = deps;
 	// Decision DMs are final once sent; scrim DMs follow the scrim until the session ends.
+	// `state` holds a hash of what the DM shows, then the alerts already delivered.
 	const rows = db
 		.prepare(
 			`SELECT discord_id AS discordId, subject, channel_id AS channelId,
@@ -62,6 +63,11 @@ export async function deliverNotifications(deps: DeliveryDeps): Promise<void> {
 	);
 	const retire = (row: Row, status: 'deleted' | 'undeliverable') =>
 		update.run({ ...row, channelId: null, messageId: null, state: '', status, now });
+	/** Queues a message for deletion. */
+	const discard = (channelId: string, messageId: string) =>
+		db
+			.prepare('INSERT OR IGNORE INTO discord_trash(channel_id, message_id) VALUES (?, ?)')
+			.run(channelId, messageId);
 
 	for (const row of rows) {
 		if (recipients !== 'all' && !recipients.includes(row.discordId)) continue;
@@ -71,30 +77,40 @@ export async function deliverNotifications(deps: DeliveryDeps): Promise<void> {
 				retire(row, 'deleted');
 				continue;
 			}
-			const state = createHash('sha256').update(JSON.stringify(notice.message)).digest('base64url');
-			if (row.status === 'sent') {
-				if (row.state === state) continue;
-				if (await discord.edit(row.channelId!, row.messageId!, notice.message)) {
-					update.run({ ...row, state, now });
-				} else retire(row, 'deleted');
-				continue;
+			const hash = createHash('sha256').update(JSON.stringify(notice.message)).digest('base64url');
+			const [shown, ...told] = row.state.split(' ');
+			const { alert } = notice;
+			const fresh = alert !== undefined && !told.includes(alert);
+			const state = [hash, ...told, ...(fresh ? [alert] : [])].join(' ');
+
+			if (row.status === 'pending' ? notice.notable : fresh) {
+				const sent = await discord.sendDm(
+					row.discordId,
+					notice.message,
+					// Each alert needs its own nonce, or Discord would return the earlier message.
+					nonceFor('dm', row.discordId, row.subject, alert ?? '')
+				);
+				if (sent) {
+					db.transaction(() => {
+						if (!update.run({ ...row, ...sent, state, status: 'sent', now }).changes) {
+							// The member left while this was being sent.
+							discard(sent.channelId, sent.messageId);
+						} else if (row.channelId && row.messageId) {
+							discard(row.channelId, row.messageId);
+						}
+					})();
+					continue;
+				}
+				if (row.status === 'pending') {
+					retire(row, 'undeliverable');
+					continue;
+				}
+				// Refused now: keep the earlier DM current instead.
 			}
-			if (!notice.notable) continue;
-			const sent = await discord.sendDm(
-				row.discordId,
-				notice.message,
-				nonceFor('dm', row.discordId, row.subject)
-			);
-			if (!sent) {
-				retire(row, 'undeliverable');
-				continue;
-			}
-			if (!update.run({ ...row, ...sent, state, status: 'sent', now }).changes) {
-				// The member left while this was being sent.
-				db.prepare(
-					'INSERT OR IGNORE INTO discord_trash(channel_id, message_id) VALUES (?, ?)'
-				).run(sent.channelId, sent.messageId);
-			}
+			if (row.status === 'pending' || (shown === hash && !fresh)) continue;
+			if (await discord.edit(row.channelId!, row.messageId!, notice.message)) {
+				update.run({ ...row, state, now });
+			} else retire(row, 'deleted');
 		} catch (error) {
 			warn(`dm:${row.discordId}:${row.subject}`, 'Could not deliver a DM; it will be retried', error);
 		}

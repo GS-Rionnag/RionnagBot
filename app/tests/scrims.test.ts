@@ -90,8 +90,27 @@ describe('opponent matching', () => {
 
 		const snapshot = opponentSnapshot(db, NOW);
 		expect(snapshot).toBe(opponentSnapshot(db, NOW + 1));
-		expect(snapshot.get(START)?.map(({ messageId }) => messageId)).toEqual(['1', '2']);
+		expect(snapshot.get(START)?.map(({ messageId }) => messageId)).toEqual(['1', '2', '5']);
 		expect(snapshot.get(START + SLOT_SECONDS)?.map(({ messageId }) => messageId)).toEqual(['2']);
+	});
+
+	test('attaches an advert with only a start time to the session beginning then', () => {
+		addOffer(db, '1', START, null);
+		// Between two half hours: the first session that does not begin before the advert.
+		addOffer(db, '2', START + 3 * SLOT_SECONDS + 900, null);
+		const attached = [...opponentSnapshot(db, NOW)]
+			.map(([start, adverts]) => [start, adverts.map(({ messageId }) => messageId)]);
+		expect(attached.sort()).toEqual([[START, ['1']], [START + 4 * SLOT_SECONDS, ['2']]]);
+	});
+
+	test('keeps a stated end that is too short for a session unattached', () => {
+		addOffer(db, '1', START, START + 3600);
+		expect(opponentSnapshot(db, NOW).size).toBe(0);
+	});
+
+	test('ignores a start-only advert from before the current day', () => {
+		addOffer(db, '1', NOW - 2 * 86400, null);
+		expect(opponentSnapshot(db, NOW).size).toBe(0);
 	});
 
 	test('sees edits and cascaded deletes committed by a separate writer', () => {

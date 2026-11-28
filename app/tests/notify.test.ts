@@ -36,10 +36,11 @@ afterEach(() => db.close());
 async function pass(options: { now?: number; recipients?: DmRecipients } = {}) {
 	const { now = NOW, recipients = 'all' } = options;
 	planNotifications(db, { now, ownerId: OWNER });
+	const warn = createWarnOnce(silentLogger);
 	await deliverNotifications({
-		db, discord, recipients, publicOrigin: SITE, ownerId: OWNER, now,
-		warn: createWarnOnce(silentLogger)
+		db, discord, recipients, publicOrigin: SITE, ownerId: OWNER, now, warn
 	});
+	await emptyTrash(db, discord, warn);
 }
 const dm = (userId: string) => textOf(discord.dms(userId)[0]);
 const rows = (discordId: string) =>
@@ -51,6 +52,13 @@ const confirm = () =>
 	expect(confirmBooking(db, OWNER, START, { minimum: '', maximum: '' }, currentKey(db), NOW)).toBe('ok');
 
 describe('opponent found', () => {
+	test('includes an advert that gives only a start time', async () => {
+		const id = addPlayer(db, 1);
+		addOffer(db, '1', START, null);
+		await pass();
+		expect(dm(id)).toContain('A scrim fits you');
+	});
+
 	test('tells a member who fits, with a link to join on the site', async () => {
 		const id = addPlayer(db, 1);
 		addPlayer(db, 2, { bestRole: 'duelist' });
@@ -142,9 +150,13 @@ describe('booked scrims', () => {
 		expect(dm(OWNER)).toContain(`${SITE}/owner/scrims`);
 		expect(db.prepare('SELECT username FROM members WHERE discord_id=?').pluck().get(OWNER)).toBe('owner');
 
+		const ownerDm = () => [...discord.messages].find(([, m]) => m.channelId === `dm-${OWNER}`)![0];
+		const readyId = ownerDm();
 		confirm();
 		await pass();
+		// The owner confirmed it themselves, so their DM is only edited.
 		expect(sends()).toBe(7);
+		expect(ownerDm()).toBe(readyId);
 		expect(dm(OWNER)).toContain('Scrim confirmed');
 		expect(dm(ids[0])).toContain('Scrim confirmed');
 		expect(dm(ids[0])).toContain('Vanguard');
@@ -152,6 +164,10 @@ describe('booked scrims', () => {
 
 		expect(withdraw(db, ids[0], booking(), NOW)).toBe('ok');
 		await pass();
+		await pass();
+		// A new DM, so Discord notifies the owner; the player's own change is only an edit.
+		expect(sends()).toBe(8);
+		expect(ownerDm()).not.toBe(readyId);
 		expect(dm(OWNER)).toContain('cannot make it');
 		expect(dm(ids[0])).toContain('You cannot make it');
 		expect(dm(ids[1])).toContain('Scrim confirmed');
@@ -160,8 +176,115 @@ describe('booked scrims', () => {
 		await pass();
 		// Everyone on that roster is told, including the owner and the player who had withdrawn.
 		for (const id of [OWNER, ...ids]) expect(dm(id), id).toContain('Scrim cancelled');
-		expect(sends()).toBe(7);
+		// A new DM for each of the five still playing, replacing the old one.
+		await pass();
+		expect(sends()).toBe(13);
+		expect(discord.sendDm.mock.calls.slice(8).map(([id]) => id).sort()).toEqual(ids.slice(1).sort());
 		for (const id of [OWNER, ...ids]) expect(discord.dms(id)).toHaveLength(1);
+		expect(discord.messages.size).toBe(7);
+	});
+
+	test('notify the owner once about a broken team, however many drop out', async () => {
+		const ids = readyTeam(db);
+		await pass();
+		confirm();
+		withdraw(db, ids[0], booking(), NOW);
+		await pass();
+		const after = sends();
+		withdraw(db, ids[1], booking(), NOW);
+		await pass();
+		expect(sends()).toBe(after);
+		expect(dm(OWNER)).toContain('Player 2');
+	});
+
+	test('do not notify the owner again when a team becomes ready a second time', async () => {
+		const ids = readyTeam(db);
+		await pass();
+		setVote(db, ids[0], START, false, NOW);
+		await pass();
+		setVote(db, ids[0], START, true, NOW);
+		await pass();
+		expect(sends()).toBe(1);
+		expect(dm(OWNER)).toContain('ready to confirm');
+	});
+
+	describe('after an earlier DM about the same time', () => {
+		/** A player who was alerted, then joined the team that gets confirmed. */
+		async function alerted() {
+			addOffer(db, '1');
+			const [first] = readyTeam(db);
+			db.prepare('DELETE FROM host_votes WHERE discord_id = ?').run(first);
+			await pass();
+			expect(dm(first)).toContain('A scrim fits you');
+			setVote(db, first, START, true, NOW);
+			await pass();
+			const booked = () =>
+				expect(confirmBooking(db, OWNER, START, { messageId: '1' }, currentKey(db), NOW)).toBe('ok');
+			const calls = () => discord.sendDm.mock.calls.filter(([id]) => id === first);
+			return { first, booked, calls };
+		}
+
+		test('send the confirmation as a new DM and remove the old one', async () => {
+			const { first, booked, calls } = await alerted();
+			expect(calls()).toHaveLength(1);
+			booked();
+			await pass();
+			await pass();
+			expect(calls()).toHaveLength(2);
+			// Otherwise Discord would answer with the first message instead of making a new one.
+			expect(calls()[1][2]).not.toBe(calls()[0][2]);
+			expect(discord.dms(first)).toHaveLength(1);
+			expect(dm(first)).toContain('Scrim confirmed');
+		});
+
+		test('keep the old DM until the new one has been sent', async () => {
+			const { first, booked } = await alerted();
+			booked();
+			discord.sendDm.mockRejectedValue(new Error('timeout'));
+			await pass();
+			expect(discord.dms(first)).toHaveLength(1);
+			expect(dm(first)).not.toContain('Scrim confirmed');
+			discord.sendDm.mockReset();
+			discord.sendDm.mockImplementation(async () => ({ channelId: 'new', messageId: '1' }));
+			await pass();
+			expect(discord.dms(first)).toEqual([]);
+		});
+
+		test('edit the old DM when a new one is refused, without trying again', async () => {
+			const { first, booked, calls } = await alerted();
+			booked();
+			discord.sendDm.mockResolvedValue(null);
+			await pass();
+			await pass();
+			expect(calls()).toHaveLength(2);
+			expect(discord.dms(first)).toHaveLength(1);
+			expect(dm(first)).toContain('Scrim confirmed');
+		});
+
+		test('leave nothing behind if the member leaves while it is being replaced', async () => {
+			const { first, booked } = await alerted();
+			booked();
+			const original = discord.sendDm.getMockImplementation()!;
+			discord.sendDm.mockImplementation(async (...args) => {
+				const sent = await original(...args);
+				if (args[0] === first) db.prepare('DELETE FROM members WHERE discord_id=?').run(first);
+				return sent;
+			});
+			await pass();
+			expect(discord.dms(first)).toEqual([]);
+		});
+	});
+
+	test('send the owner a new DM when their earlier one was only an alert', async () => {
+		const owner = addPlayer(db, 99);
+		addOffer(db, '1');
+		await pass();
+		expect(dm(owner)).toContain('A scrim fits you');
+		readyTeam(db);
+		await pass();
+		expect(discord.sendDm.mock.calls.filter(([id]) => id === owner)).toHaveLength(2);
+		expect(discord.dms(owner)).toHaveLength(1);
+		expect(dm(owner)).toContain('ready to confirm');
 	});
 
 	test('turn an earlier alert into the confirmation for a player and "booked" for others', async () => {
@@ -171,6 +294,7 @@ describe('booked scrims', () => {
 		readyTeam(db);
 		expect(confirmBooking(db, OWNER, START, { messageId: '1' }, currentKey(db), NOW)).toBe('ok');
 		await pass();
+		expect(discord.sendDm.mock.calls.filter(([id]) => id === bystander)).toHaveLength(1);
 		expect(discord.dms(bystander)).toHaveLength(1);
 		expect(dm(bystander)).toContain('booked');
 	});

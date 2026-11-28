@@ -1,6 +1,8 @@
 /**
  * What a DM says right now. `notable` means it is worth sending to someone who has had no DM
- * about this time yet; a DM already sent is edited to whatever is current.
+ * about this time yet. A DM already sent is edited to whatever is current, unless it carries
+ * an `alert` the member has not had: Discord does not notify for edits, so that news is sent
+ * as a new DM in place of the old one.
  */
 import { ROLE_LABELS, SCRIM_GAME, SCRIM_ROLES } from '../../../../scrims.ts';
 import type { Db } from '../../../db/index.ts';
@@ -14,6 +16,8 @@ import { plainText } from '../text.ts';
 
 export interface Notice {
 	notable: boolean;
+	/** Names a piece of important news, such as `confirmed:12`. No spaces. */
+	alert?: string;
 	message: Message;
 }
 
@@ -27,6 +31,7 @@ const card = (title: string, color: number, lines: string[]): Message => ({
 });
 
 interface Booking {
+	id: number;
 	status: 'confirmed' | 'cancelled';
 	players: (Pick<Player, 'discordId' | 'displayName' | 'role'> & { status: 'playing' | 'withdrawn' })[];
 }
@@ -47,7 +52,7 @@ function bookingAt(db: Db, start: number): Booking | undefined {
 			WHERE p.session_id = ? ORDER BY m.display_name, m.discord_id`
 		)
 		.all(session.id) as Booking['players'];
-	return { status: session.status, players };
+	return { ...session, players };
 }
 
 const roster = (players: readonly Pick<Player, 'displayName' | 'role'>[]) =>
@@ -66,8 +71,15 @@ export function scrimNotice(
 	const { now, ownerId, publicOrigin } = options;
 	const time = `<t:${start}:F>`;
 	const link = (label: string, path: string) => `[${label}](${publicOrigin}${path})`;
-	const notice = (notable: boolean, title: string, color: number, lines: string[]): Notice => ({
-		notable,
+	/** `news` is true for anything worth a first DM, or the name of an alert. */
+	const notice = (
+		news: boolean | string,
+		title: string,
+		color: number,
+		lines: string[]
+	): Notice => ({
+		notable: Boolean(news),
+		alert: typeof news === 'string' ? news : undefined,
 		message: card(title, color, [time, ...lines])
 	});
 
@@ -90,7 +102,8 @@ export function scrimNotice(
 	if (confirmed && isOwner) {
 		const playing = booking.players.filter((player) => player.status === 'playing');
 		const short = !fullTeam(playing);
-		return notice(short, short ? 'A player cannot make it' : 'Scrim confirmed', short ? BAD : GOOD, [
+		const news = short && `short:${booking.id}`;
+		return notice(news, short ? 'A player cannot make it' : 'Scrim confirmed', short ? BAD : GOOD, [
 			...roster(playing),
 			...booking.players
 				.filter((player) => player.status === 'withdrawn')
@@ -101,7 +114,7 @@ export function scrimNotice(
 	if (confirmed) {
 		const bookings = link('Your scrims', '/scrims#my-scrims');
 		if (mine?.status === 'playing') {
-			return notice(true, 'Scrim confirmed', GOOD, [
+			return notice(`confirmed:${booking.id}`, 'Scrim confirmed', GOOD, [
 				`You are playing ${ROLE_LABELS[mine.role]}.`,
 				'If you cannot make it, say so on the site.',
 				bookings
@@ -112,16 +125,18 @@ export function scrimNotice(
 			: notice(false, 'This time is booked', QUIET, [link('See other times', '/scrims')]);
 	}
 	if (isOwner && ready && start > now) {
-		return notice(true, 'A team is ready to confirm', ACT, [
+		// One alert per time, however often the team stops and starts being ready.
+		return notice('ready', 'A team is ready to confirm', ACT, [
 			...roster(lineup),
 			opponents,
 			link('Confirm on the site', '/owner/scrims')
 		]);
 	}
 	if (booking && !joined && (mine || isOwner)) {
-		return notice(mine?.status === 'playing', 'Scrim cancelled', BAD, [
-			link('See other times', '/scrims')
-		]);
+		// The owner did the cancelling, so it is no news to them.
+		const playing = mine?.status === 'playing';
+		const news = playing && (isOwner || `cancelled:${booking.id}`);
+		return notice(news, 'Scrim cancelled', BAD, [link('See other times', '/scrims')]);
 	}
 	if (start <= now) return notice(false, 'This time has started', QUIET, []);
 
