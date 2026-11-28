@@ -58,7 +58,7 @@ class RionnagBot(commands.Bot):
 
 
 def main():
-    from rionnag.instance import SingleInstance
+    from rionnag.instance import SingleInstance, gateway_lock
 
     config.DATABASE.parent.mkdir(parents=True, exist_ok=True)
     logs = config.ROOT / "logs"
@@ -70,5 +70,5 @@ def main():
     )
     if not config.TOKEN:
         raise RuntimeError("Set DISCORD_TOKEN in .env.")
-    with SingleInstance(config.ROOT / "data" / "bot.lock"):
+    with gateway_lock(), SingleInstance(config.ROOT / "data" / "bot.lock"):
         RionnagBot().run(config.TOKEN, log_handler=None)

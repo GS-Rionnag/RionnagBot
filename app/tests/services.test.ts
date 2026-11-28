@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { openDatabase } from '../src/lib/server/db/index.ts';
 import { acquireLock } from '../src/lib/server/instance.ts';
 import {
-	botLockName,
 	getServices,
 	startServices as start,
 	type StartOptions
@@ -15,16 +14,20 @@ import { fakeDiscord, REVIEWS } from './discord-fake.ts';
 import { silentLogger } from './helpers.ts';
 import { addPlayer, OWNER } from './scrim-fixtures.ts';
 
-const startServices = (options: StartOptions) => start({ log: silentLogger, ...options });
+const startServices = (options: StartOptions) => start({
+	log: silentLogger, acquireGatewayLock: () => acquireLock(gatewayLock), ...options
+});
 
 let root: string;
 let clientId: string;
+let gatewayLock: string;
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), 'esports-services-'));
 	mkdirSync(join(root, 'app'));
-	// A unique fake application ID keeps the bot lock private to this test run.
+	// The configured identity does not affect gateway lock ownership.
 	clientId = `9${Date.now()}${Math.floor(Math.random() * 1000)}`.padEnd(18, '0').slice(0, 18);
+	gatewayLock = `esports-test-gateway-${process.pid}-${clientId}`;
 });
 afterEach(async () => {
 	try {
@@ -77,19 +80,19 @@ describe('startServices', () => {
 		await startServices(options);
 		await startServices(options);
 		expect(bot.start).toHaveBeenCalledTimes(1);
-		expect(await acquireLock(botLockName(clientId))).toBeNull();
+		expect(await acquireLock(gatewayLock)).toBeNull();
 		const { db, shutdown } = getServices();
 		await shutdown();
 		expect(bot.stop).toHaveBeenCalled();
 		expect(db.open).toBe(false);
-		const free = await acquireLock(botLockName(clientId));
+		const free = await acquireLock(gatewayLock);
 		expect(free).not.toBeNull();
 		await free!.release();
 		expect(() => getServices()).toThrow();
 	});
 
 	test('refuses to connect while another instance holds the bot', async () => {
-		const held = await acquireLock(botLockName(clientId));
+		const held = await acquireLock(gatewayLock);
 		const bot = fakeBot();
 		await expect(
 			startServices({ dev: false, env: env(true), startBot: bot.start })
@@ -161,7 +164,7 @@ describe('startServices', () => {
 		await expect(
 			startServices({ dev: false, env: env(true), startBot: start })
 		).rejects.toThrow(/invalid token/);
-		const free = await acquireLock(botLockName(clientId));
+		const free = await acquireLock(gatewayLock);
 		expect(free).not.toBeNull();
 		await free!.release();
 	});

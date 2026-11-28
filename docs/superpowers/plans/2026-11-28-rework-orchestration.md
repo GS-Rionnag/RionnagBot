@@ -33,7 +33,8 @@ are the real budget.
 | G5 Discord bot features | 25-30 | Claude Sonnet 5.5, high | discord.js work against a clear contract |
 | G6 Server rebuild tooling | 31-35 | Claude Opus 5.5, high | Destructive operations on the live server; worth the best model once |
 | G7 Independent review | 36-38 | Codex GPT-6.2 Sol, high | A different provider reviews what Claude mostly wrote |
-| G8 Switch-over | 39-45 | Claude Sonnet 5.5, high | Live operations with the owner present; little new code |
+| G7b Review fixes | 38a-38d | Codex GPT-6.2 Sol, high | Added after G7: fix its four High findings before launch |
+| G8 Switch-over | 39-45 | Codex GPT-6.2 Sol, high | Moved from Claude Sonnet 5.5 (owner, 2026-11-28): Claude quota too low |
 
 If a group hits a usage limit mid-way, it records where it stopped in the progress log; the owner
 can resume it later in the same chat or start a new one with the same prompt.
@@ -118,6 +119,16 @@ can resume it later in the same chat or start a new one with the same prompt.
 37. Check the design doc's goals and anti-goals against what was built; list gaps.
 38. Fix small findings; record larger ones in the progress log for the owner.
 
+### G7b Review fixes (added 2026-11-28)
+38a. One gateway across cutover and rollback: a shared OS lock in both the old and new launch paths,
+     bot identity verified before login (G7 finding 1).
+38b. Site reset approval binds exact rows (application IDs/revisions, vote keys, session IDs) and is
+     re-checked inside the same SQLite write transaction; block reviews, role grants and bookings
+     during the reset (G7 finding 2).
+38c. Advert claim is the explicit point of no return; the cancellation prompt shows it; a posted advert
+     for a cancelled session is surfaced to the owner to remove by hand (G7 finding 3).
+38d. Review-post audience reconciliation and periodic staff/archive permission checks (G7 finding 4).
+
 ### G8 Switch-over (owner present)
 39. Owner final test on the test server.
 40. Stop the old bot and collector with `rionnag.service stop` (never by process name).
@@ -125,6 +136,14 @@ can resume it later in the same chat or start a new one with the same prompt.
 42. Run the inventory on the live server; owner approves the layout.
 43. Rebuild dry run, then real run; then the role-removal dry run and real run.
 44. Add esports.rionnag.net to cloudflared (with owner approval) and check the site from outside.
+    This PC's cloudflared login cert can manage DNS (checked 2026-11-28 with a read-only
+    `tunnel list`). Steps: `cloudflared tunnel route dns uploader esports.rionnag.net` (tunnel
+    55852193..., the one already serving rionnag.net); add an ingress rule
+    `hostname: esports.rionnag.net` -> `http://127.0.0.1:8100` above the 404 catch-all in
+    ~/.cloudflared/config.yml; then restart the running cloudflared. Find out first what starts it
+    (it runs from T3's bundled cloudflared, not a Windows service); the restart briefly interrupts
+    rionnag.net, files., school. and mc., so do it with the owner's OK. Never print the cert or
+    tunnel credentials.
 45. Update README/docs for the new system; record the rollback path.
 
 ## Handoff prompt for each group's new chat

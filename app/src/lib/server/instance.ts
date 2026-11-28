@@ -7,6 +7,9 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+/** Must match rionnag/instance.py. The app ID cannot select a different gateway lock. */
+export const GATEWAY_LOCK = 'rionnag-discord-gateway';
+
 /** A named pipe (Windows) or abstract socket (Linux): released by the OS when its owner dies. */
 export function pipePath(name: string): string {
 	if (process.platform === 'win32') return `\\\\.\\pipe\\${name}`;

@@ -1,8 +1,10 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { acquireLock, legacyServiceActive } from '../src/lib/server/instance.ts';
+import { acquireLock, GATEWAY_LOCK, legacyServiceActive } from '../src/lib/server/instance.ts';
 import { createLogger } from '../src/lib/server/log.ts';
 
 let root: string;
@@ -21,6 +23,43 @@ describe('acquireLock', () => {
 		const again = await acquireLock(name);
 		expect(again).not.toBeNull();
 		await again!.release();
+	});
+
+	test('the Python and Node gateway guards exclude each other', async () => {
+		const repo = new URL('../../', import.meta.url);
+		const executable = process.platform === 'win32' ? 'python' : 'python3';
+		const options = { cwd: repo, windowsHide: true };
+		const name = `esports-cross-runtime-${process.pid}-${Date.now()}`;
+		const script = [
+			'import sys',
+			'from rionnag.instance import GATEWAY_LOCK, gateway_lock',
+			'assert GATEWAY_LOCK == sys.argv[1]',
+			'try:',
+			'    with gateway_lock(sys.argv[2]):',
+			'        print("held", flush=True)',
+			'        sys.stdin.read()',
+			'except RuntimeError:',
+			'    print("busy", flush=True)'
+		].join('\n');
+		const args = ['-c', script, GATEWAY_LOCK, name];
+		const child = spawn(executable, args, options);
+		const exited = once(child, 'close');
+		try {
+			const [ready] = await Promise.race([once(child.stdout, 'data'), exited]);
+			expect(String(ready).trim()).toBe('held');
+			expect(await acquireLock(name)).toBeNull();
+		} finally {
+			child.stdin.end();
+			await exited;
+		}
+		const held = await acquireLock(name);
+		expect(held).not.toBeNull();
+		try {
+			expect(execFileSync(executable, args, { ...options, input: '', encoding: 'utf8' }).trim())
+				.toBe('busy');
+		} finally {
+			await held?.release();
+		}
 	});
 });
 

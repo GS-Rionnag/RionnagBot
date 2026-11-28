@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits, Partials } from 'discord.js';
+import { Client, Events, GatewayIntentBits, Partials, Routes } from 'discord.js';
 import type { Config } from '../config.ts';
 import type { Logger } from '../log.ts';
 import { restCommandApi, syncCommands, type CommandApi } from './commands.ts';
@@ -29,28 +29,38 @@ export async function startBot(options: {
 }): Promise<BotHandle> {
 	const { config, servers, log } = options;
 	const client = options.client ?? createClient(servers);
+	const token = config.discordToken.reveal();
+	try {
+		const application = await client.rest.setToken(token).get(Routes.oauth2CurrentApplication()) as {
+			id?: string;
+		} | null;
+		if (application?.id !== config.clientId) {
+			throw new Error('DISCORD_CLIENT_ID does not match the bot token application.');
+		}
+	} catch (error) {
+		await client.destroy();
+		throw error;
+	}
 	const api = options.api ?? restCommandApi(client.rest, config.clientId);
-	// A mismatched client ID would aim command registration at the wrong application.
-	let sameApplication = true;
 
 	client.on(Events.InteractionCreate, (interaction) => {
 		void routeInteraction(servers, interaction, log);
 	});
 	bindGuildEvents(client, servers, log);
 	client.on(Events.GuildCreate, (guild) => {
-		if (sameApplication) void syncCommands(api, servers, config.commandSync, log, guild.id);
+		void syncCommands(api, servers, config.commandSync, log, guild.id);
 	});
-	client.once(Events.ClientReady, (ready) => {
-		sameApplication = ready.application.id === config.clientId;
-		if (!sameApplication) {
-			log.error('DISCORD_CLIENT_ID does not match the bot token application; commands not synced');
-			return;
-		}
+	client.once(Events.ClientReady, () => {
 		log.info('Gateway connected');
 		void syncCommands(api, servers, config.commandSync, log);
 	});
 	client.on(Events.Error, (error) => log.error('Discord client error', error));
 
-	await client.login(config.discordToken.reveal());
+	try {
+		await client.login(token);
+	} catch (error) {
+		await client.destroy();
+		throw error;
+	}
 	return { client, stop: () => client.destroy() };
 }

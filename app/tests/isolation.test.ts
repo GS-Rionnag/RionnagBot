@@ -324,7 +324,10 @@ describe('bot client', () => {
 		const api = fakeApi();
 		const client = createClient(servers);
 		const login = vi.spyOn(client, 'login').mockResolvedValue('fake-token');
+		const identity = vi.spyOn(client.rest, 'get').mockResolvedValue({ id: config.clientId });
 		const bot = await startBot({ config, servers, log: silentLogger, client, api });
+		expect(identity).toHaveBeenCalledWith(Routes.oauth2CurrentApplication());
+		expect(identity.mock.invocationCallOrder[0]).toBeLessThan(login.mock.invocationCallOrder[0]);
 		expect(login).toHaveBeenCalledWith('fake-token');
 		expect(client.options.allowedMentions).toEqual({ parse: [] });
 
@@ -348,17 +351,16 @@ describe('bot client', () => {
 		await bot.stop();
 	});
 
-	test('does not sync commands when the client ID belongs to another application', async () => {
+	test('refuses the gateway when the client ID belongs to another application', async () => {
 		const { servers } = fixtures();
 		const api = fakeApi();
 		const client = createClient(servers);
-		vi.spyOn(client, 'login').mockResolvedValue('fake-token');
-		const log = { ...silentLogger, error: vi.fn() };
-		const bot = await startBot({ config, servers, log, client, api });
-		client.emit(Events.ClientReady, { application: { id: '999999999999999999' } } as never);
-		await new Promise((done) => setImmediate(done));
+		const login = vi.spyOn(client, 'login').mockResolvedValue('fake-token');
+		vi.spyOn(client.rest, 'get').mockResolvedValue({ id: '999999999999999999' });
+		await expect(startBot({ config, servers, log: silentLogger, client, api }))
+			.rejects.toThrow('DISCORD_CLIENT_ID');
+		expect(login).not.toHaveBeenCalled();
 		expect(api.upsert).not.toHaveBeenCalled();
-		expect(log.error).toHaveBeenCalledWith(expect.stringContaining('DISCORD_CLIENT_ID'));
-		await bot.stop();
+		await client.destroy();
 	});
 });

@@ -7,7 +7,7 @@ import { startBot as connectBot, type BotHandle } from './bot/bot.ts';
 import { buildRegistry, loadServers } from './bot/registry.ts';
 import { loadConfig, resolvePaths, type Config } from './config.ts';
 import { openDatabase, type Db } from './db/index.ts';
-import { acquireLock, legacyServiceActive, type Lock } from './instance.ts';
+import { acquireLock, GATEWAY_LOCK, legacyServiceActive, type Lock } from './instance.ts';
 import { createLogger, type Logger } from './log.ts';
 import { createPickSigner, type PickSigner } from './rivals/picks.ts';
 import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
@@ -38,8 +38,6 @@ type StartBot = (
 let services: Services | undefined;
 let starting: Promise<void> | undefined;
 
-export const botLockName = (clientId: string) => `rionnag-esports-bot-${clientId}`;
-
 export function getServices(): Services {
 	if (!services) throw new Error('Services are not started.');
 	return services;
@@ -49,6 +47,7 @@ export interface StartOptions {
 	dev: boolean;
 	env?: Record<string, string | undefined>;
 	startBot?: StartBot;
+	acquireGatewayLock?: () => Promise<Lock | null>;
 	/** Is this Discord user in the Rionnag server? Defaults to asking Discord. */
 	fetchMember?: (discordId: string) => Promise<boolean>;
 	fetchOwner?: () => Promise<string>;
@@ -96,7 +95,7 @@ async function start(options: StartOptions) {
 					'The old service is running with the same bot. Stop it before starting this one.'
 				);
 			}
-			lock = await acquireLock(botLockName(config.clientId));
+			lock = await (options.acquireGatewayLock?.() ?? acquireLock(GATEWAY_LOCK));
 			if (!lock) throw new Error('Another instance of this bot is already running.');
 			const botLog = createLogger('bot');
 			const discord = options.discord ?? restDiscord(rest, config.guilds.rionnag, config.clientId);
