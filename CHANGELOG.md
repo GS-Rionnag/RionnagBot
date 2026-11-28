@@ -1,5 +1,13 @@
 # Change timeline
 
+## 2026-11-28 - rework website accounts and profile (`rework` branch, not live)
+
+- Add the sign-up page: game account search, time zone, one main role, optional second role and a
+  weekly time grid, defined in `app/config/games.json`.
+- Add application status and profile to the member dashboard; one game account per active member.
+- Make `second_role` optional (database migration 2).
+- Delete a member's site data when they leave the Rionnag server (needs Server Members Intent).
+
 ## 2026-11-28 - rework Python sidecar
 
 - Add the external scrim collector with durable history catch-up, edit and delete handling,

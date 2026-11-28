@@ -14,8 +14,8 @@ Each group appends its section when it finishes. Newest at the bottom.
 | Group | Status | Chat | Notes |
 | --- | --- | --- | --- |
 | G1 Foundations | done, owner tested | T3 chat, 2026-11-28 | Steps 1–6 |
-| G2 Python sidecar | done 2026-11-28, awaiting owner test | T3 chat, 2026-11-28 | Steps 7–12 |
-| G3 Website: accounts and profile | not started | | |
+| G2 Python sidecar | done, owner tested | T3 chat, 2026-11-28 | Steps 7–12 |
+| G3 Website: accounts and profile | done 2026-11-28, awaiting owner test | T3 chat, 2026-11-28 | Steps 13–18 |
 | G4 Scrim logic and dashboards | not started | | |
 | G5 Discord bot features | not started | | |
 | G6 Server rebuild tooling | not started | | |
@@ -191,3 +191,107 @@ Setup, offline smoke test and integration contracts: [sidecar README](../../../s
   still in `queued`; preserve in-flight content, destination and claim time for recovery.
 - **G8.** Configure the new supervisor before starting it and use stop/start after shared
   settings change. The old supervisor and collector were left alone for G2.
+
+## G3 Website: accounts and profile (2026-11-28)
+
+Plan: [2026-11-28-g3-website.md](2026-11-28-g3-website.md). Branch `rework`, committed locally,
+**not pushed**. The owner confirmed G2 testing is done.
+
+### Owner decision
+
+Relayed by the coordinating chat during G3: every member picks exactly **one main role
+(required)**. The **second role is optional**; when set, it may be used to fill a slot while
+forming a scrim team. `profiles.second_role` is now nullable (migration 2). Merging scrim hosting
+and the finder is G4's concern.
+
+### Done
+
+- [x] 13. Site style: plain wording, big controls, light and dark, works down to 320px wide.
+- [x] 14. Sign-up page from `app/config/games.json`: account search and pick, any IANA time zone
+  (device zone preselected), main role, optional second role, extra questions if configured.
+- [x] 15. Weekly grid of one-hour squares with a "same hours on several days" shortcut, stored as
+  blocks owned by their start day; conversion to real time with clock-change tests.
+- [x] 16. Send, edit while pending, edit when accepted, apply again when rejected; status on the
+  dashboard; one game account per pending or accepted member.
+- [x] 17. Dashboard: status, profile, weekly times and a "Scrims" placeholder.
+- [x] 18. Leaving the Rionnag server deletes the member's site data, with a check at bot start and
+  hourly for departures the bot missed.
+
+### Verified here
+
+- `npm run verify` in `app/`: lint and type check clean, 188 tests in 16 files pass, build works.
+- 31 sidecar tests and `ruff check sidecar` pass.
+- Built site run locally with a throwaway database, made-up credentials, stubbed Discord
+  membership and a fake search service, driven in headless Chromium: 42 checks of sign-up,
+  editing, errors, tapping, keyboard and mouse dragging, phone widths 390/360/320px and desktop.
+  No script or content-policy errors. Screenshots were shown in the G3 chat.
+- The app's search client against the real sidecar (Discord session off): one search for "test"
+  returned 10 accounts.
+
+### Not verified
+
+- Real Discord login with these pages, and a real member leaving the live server.
+- A real phone, Safari and Firefox. The Linux CI job (nothing was pushed).
+
+### How the owner tests
+
+1. In `app/`: `npm ci`, then `npm run verify`.
+2. In `app/esports.env` (see G1 step 2 if you have not made it) set `SIDECAR_ENABLED=true`. If
+   `sidecar/sidecar.env` exists, keep `DISCORD_USER_SESSION_ENABLED=false` and
+   `ADVERT_SEND_ENABLED=false`.
+3. `npm run build`, `npm run service -- start`, open <http://localhost:8100> and log in. The
+   database from earlier tests is upgraded on start.
+4. Sign up: search your in-game name, pick your account, pick roles and times, send. Check the
+   dashboard, then edit and save. For a phone view use the browser's F12 device toolbar (the site
+   only listens on this PC until switch-over).
+5. Leaving (optional, uses the real server): first enable **Server Members Intent** in the
+   Developer Portal (Bot page), then set `BOT_ENABLED=true` and `npm run service -- restart`.
+   With a second account, sign up, then leave the server. The log
+   (`app/.runtime/logs/service.log`) should say a departed member's data was deleted, and after
+   rejoining and logging in the account shows "Not signed up".
+6. `npm run service -- stop`.
+
+Expected: every application stays "Waiting for review", including yours, until G5 adds the
+Discord review.
+
+### Decisions made on the owner's behalf
+
+- One-hour squares. Each grid column runs 6 AM to 6 AM, so a late night stays with its evening;
+  hours after midnight that start there are stored on the next weekday.
+- Account search is by in-game name only (the old bot also took a typed UID). Results show the ID.
+- "Account already used" does not name the other member (the old bot did).
+- Rejected members can edit and apply again at once. Accepted members edit freely without review.
+- If a manager decides while someone is editing, the save is refused once and the page shows the
+  new status.
+- Search results are signed per member, so the form cannot name an arbitrary account.
+- Saving rechecks membership with Discord. The site needs JavaScript.
+- Missed departures are checked at start and hourly. Nothing is deleted when Discord cannot
+  answer, or when three or more checked members all appear gone.
+- A departed member's ID is also removed from queued advert lineups.
+- Built and self-reviewed in one chat, without a separate reviewer; G7 is the independent review.
+
+### Open items for the owner
+
+- Enable Server Members Intent before running the bot (the old bot used it, so it is probably on).
+  Without it the bot cannot log in.
+- The design and orchestration documents have uncommitted edits that G3 did not make (merged
+  Scrims page, alert DMs, uwu locks). Commit them, or have the coordinating chat do it, before G4.
+
+### Notes for later groups
+
+- **G4.** Replace `app/src/lib/components/ScrimsCard.svelte` on the dashboard.
+  `availabilityIntervals(blocks, zone, fromS, toS)` in `app/src/lib/availability.ts` returns merged
+  Unix-second intervals; a time fits when one interval covers it. `getProfile` and
+  `getApplication` are in `server/profiles/store.ts`; `secondRole` may be null; only
+  `status='accepted'` members join. `requireMember` is in `server/web/guard.ts`. The next
+  migration is `003-*.ts`. A departure cascades away `session_players` and `host_votes` at once:
+  to alert the owner about a broken team, act inside `servers/rionnag/departures.ts` before the
+  delete (the periodic check uses the same function).
+- **G5.** Pending applications with a null `review_message_id` need a review post; applying again
+  clears it. A pending edit raises `updated_at`, so update the post, and check `updated_at` before
+  recording a decision. Saves happen in `routes/profile/[game]/+page.server.ts` (add the notify
+  call there, and also catch up at bot start). The owner's auto-accept is not built. Deleting a
+  member removes `review_message_id`: read it first and delete the review post too, because it
+  holds their answers. `rionnagModule(config, db, log)` is the new signature.
+- **G8.** `SIDECAR_ENABLED=true` is required for account search. The sidecar's search runs even
+  with its Discord session off.
