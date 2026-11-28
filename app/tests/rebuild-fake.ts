@@ -3,6 +3,7 @@
  * and re-planned in tests. Nothing here reaches the network.
  */
 import { DiscordAPIError } from 'discord.js';
+import type { LayoutSpec } from '../src/lib/server/servers/rionnag/rebuild/layout.ts';
 import type { Rest } from '../src/lib/server/servers/rionnag/rebuild/snapshot.ts';
 
 export const GUILD = '1554260744327929987';
@@ -83,7 +84,7 @@ export function sampleGuild(): FakeGuildState {
 	return {
 		name: '𝐑𝐈𝐎𝐍𝐍𝐀𝐆 𝐞𝐒𝐩𝐨𝐫𝐭𝐬',
 		roles: [
-			role(GUILD, '@everyone', 0, { permissions: String(1n << 10n) }),
+			role(GUILD, '@everyone', 0, { permissions: String(1n << 11n) }),
 			role('1555657055287648326', '👑 Rionnag', 8, { hoist: true }),
 			role(BOT_ROLE, 'RionnagBot', 7, { managed: true }),
 			role('1554281222023421992', '𝐌𝐚𝐧𝐚𝐠𝐞𝐫', 5),
@@ -323,3 +324,36 @@ function threadOut(thread: FakeThread) {
 
 /** Write calls only, for "nothing changed" assertions. */
 export const writesOf = (rest: FakeRest) => rest.calls.filter((c) => c.method !== 'GET');
+
+/** A layout for sampleGuild(): reuses Main, creates an Info category, archives the rest. */
+export function sampleLayout(): LayoutSpec {
+	return {
+		server: { name: 'RIONNAG eSports' },
+		everyone: { grant: ['ViewChannel'] },
+		roles: [
+			{ key: 'manager', id: '1554281222023421992', name: 'Marvel Rivals Manager', hoist: true },
+			{ key: 'team', id: '1554272432309797015', name: 'Marvel Rivals Team', hoist: true },
+			{ key: 'tryout', id: '1554275227901632512', name: 'Marvel Rivals Tryout' }
+		],
+		categories: [
+			{
+				key: 'info',
+				name: 'Information',
+				access: 'readonly',
+				channels: [{ key: 'announcements', name: 'announcements', type: 'text', topic: 'News' }]
+			},
+			{
+				key: 'community',
+				from: '400000000000000001',
+				name: 'Community',
+				access: 'public',
+				channels: [
+					{ key: 'general', from: '400000000000000002', name: 'general', type: 'text' },
+					{ key: 'scrim-voice', from: '400000000000000003', name: 'Scrim', type: 'voice' }
+				]
+			}
+		],
+		archive: { from: '400000000000000010', name: 'Archive' },
+		finalDeleteRoles: ['1554272420959879188']
+	};
+}
