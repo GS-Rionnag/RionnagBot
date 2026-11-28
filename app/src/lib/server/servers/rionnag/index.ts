@@ -1,12 +1,20 @@
 /** RIONNAG eSports only. */
-import { MessageFlags } from 'discord.js';
+import { GatewayIntentBits, MessageFlags } from 'discord.js';
 import type { ServerModule } from '../../bot/types.ts';
 import type { Config } from '../../config.ts';
+import type { Db } from '../../db/index.ts';
+import type { Logger } from '../../log.ts';
+import { removeMember } from './departures.ts';
 
-export function rionnagModule(config: Pick<Config, 'publicOrigin'>): ServerModule {
+export function rionnagModule(
+	config: Pick<Config, 'publicOrigin'>,
+	db: Db,
+	log: Logger
+): ServerModule {
 	return {
 		key: 'rionnag',
-		intents: [],
+		// Member events are privileged: enable "Server Members Intent" in the Developer Portal.
+		intents: [GatewayIntentBits.GuildMembers],
 		commands: [
 			{
 				definition: { name: 'site', description: 'Get the RIONNAG eSports website link' },
@@ -18,6 +26,10 @@ export function rionnagModule(config: Pick<Config, 'publicOrigin'>): ServerModul
 			}
 		],
 		components: [],
-		events: {}
+		events: {
+			guildMemberRemove: (member) => {
+				if (removeMember(db, member.id)) log.info('Deleted the site data of a departed member');
+			}
+		}
 	};
 }

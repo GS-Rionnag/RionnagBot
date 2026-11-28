@@ -12,6 +12,7 @@ import { createLogger, type Logger } from './log.ts';
 import { createPickSigner, type PickSigner } from './rivals/picks.ts';
 import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
 import { buildModules } from './servers/index.ts';
+import { watchDepartures } from './servers/rionnag/departures.ts';
 import { createMembershipChecker, restFetchMember, type MembershipChecker } from './web/membership.ts';
 
 export interface Services {
@@ -42,6 +43,8 @@ export interface StartOptions {
 	dev: boolean;
 	env?: Record<string, string | undefined>;
 	startBot?: StartBot;
+	/** Is this Discord user in the Rionnag server? Defaults to asking Discord. */
+	fetchMember?: (discordId: string) => Promise<boolean>;
 	log?: Logger;
 }
 
@@ -64,14 +67,13 @@ async function start(options: StartOptions) {
 	const db = openDatabase(config.databasePath);
 	let lock: Lock | null = null;
 	let bot: Pick<BotHandle, 'stop'> | undefined;
+	let stopDepartureChecks: (() => void) | undefined;
 	try {
 		const rest = new REST({ version: '10', timeout: 8_000, retries: 1 }).setToken(
 			config.discordToken.reveal()
 		);
-		const membership = createMembershipChecker({
-			fetchMember: restFetchMember(rest, config.guilds.rionnag),
-			log
-		});
+		const fetchMember = options.fetchMember ?? restFetchMember(rest, config.guilds.rionnag);
+		const membership = createMembershipChecker({ fetchMember, log });
 
 		if (config.botEnabled && !dev) {
 			if (legacyServiceActive(config.rootDir)) {
@@ -81,8 +83,10 @@ async function start(options: StartOptions) {
 			}
 			lock = await acquireLock(botLockName(config.clientId));
 			if (!lock) throw new Error('Another instance of this bot is already running.');
-			const servers = loadServers(buildRegistry(config), buildModules(config));
-			bot = await startBot({ config, servers, log: createLogger('bot') });
+			const botLog = createLogger('bot');
+			const servers = loadServers(buildRegistry(config), buildModules(config, db, botLog));
+			bot = await startBot({ config, servers, log: botLog });
+			stopDepartureChecks = watchDepartures(db, fetchMember, log);
 		} else {
 			log.info(dev ? 'Dev server: bot stays offline' : 'BOT_ENABLED is false: bot stays offline');
 		}
@@ -97,6 +101,7 @@ async function start(options: StartOptions) {
 			async shutdown() {
 				services = undefined;
 				starting = undefined;
+				stopDepartureChecks?.();
 				await bot?.stop();
 				db.close();
 				await lock?.release();

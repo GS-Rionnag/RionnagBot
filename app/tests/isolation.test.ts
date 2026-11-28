@@ -6,9 +6,12 @@ import { buildRegistry, componentId, loadServers } from '../src/lib/server/bot/r
 import { bindGuildEvents, routeInteraction } from '../src/lib/server/bot/router.ts';
 import type { ServerModule } from '../src/lib/server/bot/types.ts';
 import { Secret, type Config } from '../src/lib/server/config.ts';
+import type { Db } from '../src/lib/server/db/index.ts';
 import { buildModules } from '../src/lib/server/servers/index.ts';
 import { silentLogger } from './helpers.ts';
 
+/** These tests never reach a handler that stores anything. */
+const noDatabase = {} as Db;
 const RIONNAG = '1554260744327929987';
 const THIRD = '1549838808680374293';
 const UNKNOWN = '123456789012345678';
@@ -106,7 +109,7 @@ describe('server registry', () => {
 	});
 
 	test('the real modules register only their own commands', async () => {
-		const servers = loadServers(buildRegistry(config), buildModules(config));
+		const servers = loadServers(buildRegistry(config), buildModules(config, noDatabase, silentLogger));
 		const names = servers.map((s) => s.module.commands.map((c) => c.definition.name));
 		expect(names).toEqual([['site'], []]);
 		const interaction = command(RIONNAG, 'site');
@@ -246,7 +249,7 @@ describe('command sync', () => {
 
 	test('upsert leaves a server with no commands completely alone', async () => {
 		const api = fakeApi();
-		const servers = loadServers(buildRegistry(config), buildModules(config));
+		const servers = loadServers(buildRegistry(config), buildModules(config, noDatabase, silentLogger));
 		await syncCommands(api, servers, 'upsert', silentLogger);
 		expect(api.upsert.mock.calls.map(([guild]) => guild)).toEqual([RIONNAG]);
 	});

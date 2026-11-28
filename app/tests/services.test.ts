@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { openDatabase } from '../src/lib/server/db/index.ts';
 import { acquireLock } from '../src/lib/server/instance.ts';
 import {
 	botLockName,
@@ -9,6 +10,7 @@ import {
 	startServices as start,
 	type StartOptions
 } from '../src/lib/server/services.ts';
+import { upsertMember } from '../src/lib/server/web/members.ts';
 import { silentLogger } from './helpers.ts';
 
 const startServices = (options: StartOptions) => start({ log: silentLogger, ...options });
@@ -105,6 +107,27 @@ describe('startServices', () => {
 		).rejects.toThrow(/old service/i);
 		expect(bot.start).not.toHaveBeenCalled();
 		expect(() => getServices()).toThrow();
+	});
+
+	test('checks for members who left only while the bot is on', async () => {
+		const path = join(root, 'data/servers/rionnag/esports.sqlite3');
+		const seed = openDatabase(path);
+		upsertMember(
+			seed,
+			{ id: '100000000000000001', username: 'p', displayName: 'P', avatar: null },
+			1
+		);
+		seed.close();
+		const fetchMember = vi.fn(async () => false);
+		await startServices({ dev: false, env: env(false), fetchMember });
+		expect(fetchMember).not.toHaveBeenCalled();
+		await getServices().shutdown();
+
+		const bot = fakeBot();
+		await startServices({ dev: false, env: env(true), startBot: bot.start, fetchMember });
+		const members = () => getServices().db.prepare('SELECT COUNT(*) FROM members').pluck().get();
+		await vi.waitFor(() => expect(members()).toBe(0));
+		expect(fetchMember).toHaveBeenCalledWith('100000000000000001');
 	});
 
 	test('releases the lock if the login fails', async () => {
