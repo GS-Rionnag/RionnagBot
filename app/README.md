@@ -54,6 +54,30 @@ Members log in with Discord, sign up on one page and see their status on the das
 - **Leaving the Rionnag server** deletes the member's data. This needs the bot running with
   *Server Members Intent* enabled in the Developer Portal.
 
+## Discord
+
+While the bot is on, one loop keeps the RIONNAG server matching the database, every 15 seconds
+and as soon as something changes.
+
+| Feature | Behaviour |
+| --- | --- |
+| Application review | One post per waiting application in the game's review channel, updated when the applicant edits. The game's managers and the server owner decide; nobody else, and only the owner may review themselves. The owner's own application is accepted at once. |
+| Roles | Accepting gives the tryout role. `/promote` moves tryout to team, then team to manager (managers keep the team role). Role IDs are in `config/games.json`. |
+| Joining | Nothing happens and there is no gate. What newcomers see is set by the server's `@everyone` permissions. |
+| DMs | One per member per scrim time, edited as it changes and deleted when the session ends: opponent found, confirmed, cancelled, and for the owner a ready or short team. One short DM per application decision. |
+| The Third Eye | `/uwuify member` (Manage Messages) toggles a lock, as described in [its README](../docs/servers/third_eye/README.md). Locked IDs are in `data/servers/third_eye/uwu-locks.sqlite3`, copied once from the Python bot's `locks.sqlite3`, which is only read. |
+
+Settings in `esports.env`:
+
+- `MARVEL_RIVALS_REVIEW_CHANNEL_ID`: without it, applications wait and the log says so.
+- `DM_RECIPIENTS`: `off` (default), `all`, or a list of user IDs. DMs that were held back are
+  sent with the current state once allowed.
+
+The bot needs the *Server Members* and *Message Content* intents. In RIONNAG it needs Manage
+Roles, with its own role above the tryout, team and manager roles, and access to the review
+channel. In The Third Eye it needs View Channel, Send Messages (also in threads), Manage
+Messages and Manage Webhooks.
+
 ## One connection per bot
 
 The bot connects only when `BOT_ENABLED=true`. It refuses to start while the old Python
@@ -69,6 +93,8 @@ service reports itself running, or while another copy of this app holds the same
 | `src/lib/server/db/` | SQLite, migrations, schema (add migrations, never edit old ones) |
 | `src/lib/server/bot/` | Client, server registry, guild-checked routing, command sync |
 | `src/lib/server/servers/<key>/` | One module per Discord server |
+| `src/lib/server/servers/rionnag/` | Review, roles, scrim rules, DMs; `discord.ts` is its only way to Discord |
+| `src/lib/server/servers/third_eye/` | The uwu lock; its port of uwuify is checked by `tests/fixtures/generate-uwu.py` |
 | `src/lib/server/web/` | Discord login, sessions, membership, request checks |
 | `src/lib/server/forms/` | Reading and checking the sign-up form |
 | `src/lib/server/profiles/` | Saved profiles, times and applications |

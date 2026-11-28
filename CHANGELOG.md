@@ -1,5 +1,18 @@
 # Change timeline
 
+## 2026-11-28 - rework Discord bot features (`rework` branch, not live)
+
+- Review applications in a private staff channel with Accept and Reject; accept the owner's own
+  application at once, give the tryout role on accept, and port `/promote`.
+- DM members one message per scrim time (opponent found, confirmed, cancelled, and owner alerts),
+  edited as it changes and removed after the session, plus one DM per application decision.
+- Send nothing until a review channel (`MARVEL_RIVALS_REVIEW_CHANNEL_ID`) and DM recipients
+  (`DM_RECIPIENTS`) are configured.
+- No join gate in the new bot.
+- Move The Third Eye's `/uwuify` into the Node app with a checked port of uwuify 1.3.1; copy
+  saved locks once into a new file without changing the old one.
+- Database migration 4.
+
 ## 2026-11-28 - rework Scrims and owner dashboard (`rework` branch)
 
 - Merge the finder and hosting into a single Scrims page with availability, two-hour times,

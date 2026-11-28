@@ -8,16 +8,16 @@ Each group appends its section when it finishes. Newest at the bottom.
 - Open questions for the owner (answer before the group that needs them):
   1. ~~Test bot and test server allowed?~~ Answered in G1, see below.
   2. ~~Scrim ready rule: best role only, or best or second-best?~~ Answered in G3/G4.
-  3. Scrim-finder alerts: channel post, DMs to fitting players, or both? (G5)
-  4. The Third Eye uwu locks: carry over or start empty? (G5)
+  3. ~~Scrim-finder alerts~~ Answered: DMs only, joining on the site.
+  4. ~~The Third Eye uwu locks~~ Answered: carry over.
 
 | Group | Status | Chat | Notes |
 | --- | --- | --- | --- |
 | G1 Foundations | done, owner tested | T3 chat, 2026-11-28 | Steps 1–6 |
 | G2 Python sidecar | done, owner tested | T3 chat, 2026-11-28 | Steps 7–12 |
 | G3 Website: accounts and profile | done, owner tested | T3 chat, 2026-11-28 | Steps 13–18 |
-| G4 Scrims and dashboards | done 2026-11-28, awaiting owner test | T3 chat, 2026-11-28 | Steps 19–24 |
-| G5 Discord bot features | not started | | |
+| G4 Scrims and dashboards | done, owner tested | T3 chat, 2026-11-28 | Steps 19–24 |
+| G5 Discord bot features | done 2026-11-28, awaiting owner test | T3 chat, 2026-11-28 | Steps 25–30 |
 | G6 Server rebuild tooling | not started | | |
 | G7 Independent review | not started | | |
 | G8 Switch-over | not started | | |
@@ -370,3 +370,112 @@ verification are pending.
 - `scrim_sessions` and `session_players` persist confirmation and cancellation. Withdrawn
   participants keep their row with `status='withdrawn'`. Departed members cascade out after
   the owner event is saved. `opponent_url` exists only for manually arranged opponents.
+
+## G5 Discord bot features (2026-11-28)
+
+Plan: [2026-11-28-g5-discord.md](2026-11-28-g5-discord.md). Behaviour and settings:
+[app README, Discord](../../../app/README.md#discord). Branch `rework`, committed locally,
+**not pushed**. The owner confirmed G4 testing was complete.
+
+### Done
+
+- [x] 25. Review posts with Accept and Reject, updated on edits, decided by the game's managers
+  or the owner, never by oneself except the owner; the owner is accepted automatically.
+- [x] 26. Tryout role on accept (retried until Discord allows it) and `/promote`.
+- [x] 27. One DM per member per scrim time, edited and later deleted; decision DMs; no mentions.
+- [x] 28. "Opponent found" DMs to eligible members who fit and have not joined.
+- [x] 29. Joining: no gate and no join handler. Community access comes from `@everyone` (G6).
+- [x] 30. `/uwuify` in the Node app; uwuify 1.3.1 ported; locks copied once into a new file.
+
+### Verified here
+
+- `rtk proxy npm.cmd run verify` in `app/`: lint and type check clean, 438 tests in 25 files
+  pass, build works. 31 sidecar tests and `ruff check .` pass.
+- The uwuify port and URL-only rule match outputs recorded from the Python library
+  (`app/tests/fixtures/generate-uwu.py`).
+- Offline smoke: both modules and the runtime under plain Node with a fake Discord; the built site
+  with the bot off, temporary data and made-up credentials.
+- No real Discord connection, DM, role change or post was made. `data/`, `.env`, logs and live
+  processes were not touched.
+
+### Not verified
+
+- Anything against real Discord: posting, buttons, role changes, DMs, webhooks, intents.
+- The old Python tests (that environment is still broken), `scripts/audit_public.py` (it reads
+  `.env`; run it before any push) and the Linux CI job.
+
+### How the owner tests
+
+**Offline** (in `app/`): `rtk proxy npm.cmd run verify`. The Discord features alone:
+`rtk proxy npm.cmd test -- tests/review.test.ts tests/roles.test.ts tests/notify.test.ts tests/runtime.test.ts tests/uwu.test.ts tests/uwu-locks.test.ts`
+
+**Live** (real servers, so each step below is your go-ahead). As soon as the bot starts:
+
+- Members still uwu locked in The Third Eye have their new messages rewritten again.
+- If you set a review channel, every waiting application is posted there, including test ones.
+- Your own waiting application is accepted, and you get the tryout role if you hold none of
+  tryout, team or manager.
+
+1. Developer Portal, Bot page: Server Members and Message Content intents on. Check the bot's
+   permissions listed in the app README.
+2. Create a channel in RIONNAG that `@everyone` cannot see, visible to managers and the bot.
+   In `app/esports.env` set `MARVEL_RIVALS_REVIEW_CHANNEL_ID`, `DM_RECIPIENTS=<your ID>,<second
+   account ID>` and `BOT_ENABLED=true`. Keep `ADVERT_SEND_ENABLED=false` in the sidecar.
+3. `npm run build`, `npm run service -- start`, `npm run service -- status`. The log
+   (`app/.runtime/logs/service.log`) should show commands synced for both servers, the gateway
+   connection and "Rionnag runtime started: DMs go only to 2 listed members".
+4. Second account: sign up on the site. A post appears. Edit the sign-up: the post changes.
+   Accept: tryout role, one DM, the post shows who decided. For Reject, apply again afterwards.
+5. `/promote` the second account twice: team, then manager. Try it from an account that is
+   neither manager nor owner.
+6. The Third Eye: `/uwuify member` on, send text (also in a thread, with an attachment, and a
+   bare link), then run it again to turn it off.
+7. Leaving: with the second account signed up and waiting, leave the server; its post and DMs go.
+8. `npm run service -- stop`.
+
+Scrim DMs need six accepted players (confirmation) or collected adverts (opponent alerts, which
+need the collector's Discord session, with your approval), so they are covered by the tests only.
+
+### Decisions made on the owner's behalf
+
+- Nothing is posted until a review channel is set, and no DM is sent unless `DM_RECIPIENTS`
+  allows it (default off). A channel `@everyone` can see is refused.
+- One review post per applicant: applying again replaces the old one; leaving deletes it. Decided
+  posts stay otherwise. A button on an out-of-date post is refused (a revision number per save,
+  rather than `updated_at`, which has only one-second precision).
+- Accept adds tryout only to someone with no ladder role. `/promote` is for managers and the
+  owner, and needs an accepted application.
+- A first DM is sent only for: opponent found, confirmed, cancelled (to that roster), and owner
+  ready or short team. Joining alone sends none. A DM that is refused or has vanished is not
+  sent again.
+- Opponent alerts: only when an advert newly appears; one per overlapping two-hour window; none
+  for members who joined or are booked in an overlapping time.
+- A decision DM is dropped if the application changed before it could be sent.
+- uwu locks live in `uwu-locks.sqlite3`; if the old file cannot be read, only `/uwuify` is off
+  (nothing is marked as copied, so it is retried after a restart).
+- Built and self-reviewed in one chat, without a separate reviewer; G7 is the independent review.
+
+### Open items for the owner
+
+1. **Most adverts may never attach (G4 rule).** An advert needs to cover the whole two-hour
+   session, and one without an end counts as one hour, so only adverts stating two hours or more
+   show on the Scrims page or send "opponent found". The old bot matched on the advert's own
+   interval. Should an advert with only a start time attach to the session beginning then?
+2. **Edited DMs do not notify.** As designed, a confirmation, cancellation or lost player edits an
+   existing DM silently. Should those delete it and send a new one, so Discord alerts?
+3. Python rollback environment and pushing are still open (see G1).
+
+### Notes for later groups
+
+- **G6.** Put community permissions on `@everyone` and keep roster and staff channels hidden;
+  there is no default community role. Create the private review channel and set its ID (waiting
+  posts move by themselves). The bot's role must stay above the three ladder roles. The role
+  removal pass does not change applications: anyone accepted before it stays accepted (and can
+  join scrims) without a role, and is not given it again. Decide how to handle that.
+- **G7.** All Discord effects of RIONNAG go through `servers/rionnag/discord.ts`; the loop is
+  `runtime.ts`. `notifications` rows are the DM outbox and `discord_trash` the deletion queue.
+- **G8.** Set `MARVEL_RIVALS_REVIEW_CHANNEL_ID` and `DM_RECIPIENTS=all`. DMs held back until
+  then are sent at once with their current state, possibly several per member if adverts have
+  accumulated. The new database holds test sign-ups from G3–G5; removing them needs the owner's
+  authorization. Migration 4 has run once the owner starts this version, so older code will
+  refuse that database. Update AGENTS.md and the server docs.
