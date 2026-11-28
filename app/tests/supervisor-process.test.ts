@@ -80,6 +80,37 @@ describe('supervised processes', () => {
 		await vi.waitFor(() => expect(replacements.some(alive)).toBe(false), { timeout: 5000 });
 	}, 60_000);
 
+	test('gives a child its extra environment on top of the inherited one', async () => {
+		const folder = mkdtempSync(join(tmpdir(), 'esports-supervisor-'));
+		const output = openSync(join(folder, 'service.log'), 'a');
+		const script = join(folder, 'env.mjs');
+		writeFileSync(
+			script,
+			"console.log(process.env.LINK_SECRET + ' ' + Boolean(process.env.PATH ?? process.env.Path));"
+		);
+		const child = spawnChild(
+			{
+				name: 'env',
+				command: process.execPath,
+				args: [script],
+				cwd: folder,
+				ipc: false,
+				env: { LINK_SECRET: 'fixture-secret' }
+			},
+			output
+		);
+		cleanup.push(() => {
+			closeSync(output);
+			rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+		});
+		await vi.waitFor(
+			() =>
+				expect(readFileSync(join(folder, 'service.log'), 'utf8')).toContain('fixture-secret true'),
+			{ timeout: 5000 }
+		);
+		await vi.waitFor(() => expect(child.exitCode).toBe(0), { timeout: 5000 });
+	});
+
 	test('treats a missing program as a failed start', async () => {
 		const supervisor = new Supervisor({
 			specs: () => [

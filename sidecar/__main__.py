@@ -4,16 +4,13 @@ import argparse
 import asyncio
 import logging
 from contextlib import closing
-from functools import partial
 from pathlib import Path
 from tempfile import gettempdir
 
-import aiohttp
 import discord
 
-from .adverts import ADVERT_SCHEMA_VERSION, Adverts, post_once
 from .collector import Collector
-from .config import load_settings, snowflake
+from .config import load_settings
 from .extraction import Extractor
 from .fallback import Codex
 from .instance import SingleInstance
@@ -60,57 +57,43 @@ class Gateway(discord.Client):
                 pass
 
 
-async def watch_adverts(gateway, adverts):
-    while True:
-        await gateway.wait_until_ready()
-        await adverts.run_once()
-        await asyncio.sleep(10)
-
-
 async def connect(gateway, token):
     await gateway.start(token)
     raise RuntimeError("Discord gateway closed")
 
 
 async def run(args, settings):
-    minimum_version = ADVERT_SCHEMA_VERSION if settings.destination else 1
-    store = open_store(args.database, minimum_version=minimum_version)
+    store = open_store(args.database)
     if store is None:
         log.info("Waiting for the app database migration")
     while store is None:
         await asyncio.sleep(1)
-        store = open_store(args.database, minimum_version=minimum_version)
+        store = open_store(args.database)
 
     with closing(store.db):
-        runner = await start_search(args.port, settings.browser_fallback)
+        outbox_wake = asyncio.Event()
+        runner = await start_search(
+            args.port, settings.browser_fallback, secret=settings.link_secret, wake=outbox_wake
+        )
         log.info("Rivals search is listening on loopback")
+        if not settings.link_secret:
+            log.warning("No link secret, so the app cannot wake the sidecar. "
+                        "Expected only outside the supervisor.")
         try:
             if not settings.user_token:
                 await asyncio.Future()
                 return
 
-            internal = {args.rionnag_guild, args.third_eye_guild}
-            collector = Collector(store, settings.sources, internal)
+            collector = Collector(store, settings.sources)
             fallback = (
                 Codex(settings.codex_executable, settings.codex_model) if settings.llm_enabled else None
             )
             extractor = Extractor(store, fallback)
-            async with (
-                Gateway(collector) as gateway,
-                aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http,
-                asyncio.TaskGroup() as tasks,
-            ):
+            async with Gateway(collector) as gateway, asyncio.TaskGroup() as tasks:
                 tasks.create_task(connect(gateway, settings.user_token))
                 if settings.sources:
                     tasks.create_task(gateway.refresh_sources())
                     tasks.create_task(extractor.run(collector.changed, collector.lookback))
-                if settings.destination:
-                    adverts = Adverts(
-                        store, gateway, partial(post_once, http, settings.user_token),
-                        guild_id=args.rionnag_guild, third_eye_id=args.third_eye_guild,
-                        destination_id=settings.destination,
-                    )
-                    tasks.create_task(watch_adverts(gateway, adverts))
         finally:
             await runner.cleanup()
 
@@ -119,14 +102,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8101)
-    parser.add_argument("--rionnag-guild", type=snowflake, default=1554260744327929987)
-    parser.add_argument("--third-eye-guild", type=snowflake, default=1549838808680374293)
     parser.add_argument("--settings", type=Path, default=Path(__file__).with_name("sidecar.env"))
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
-    if args.rionnag_guild == args.third_eye_guild:
-        parser.error("The configured guilds must differ")
 
     # Third-party diagnostics can include Discord/provider payloads. Log only our own summaries.
     logging.getLogger().addHandler(logging.NullHandler())

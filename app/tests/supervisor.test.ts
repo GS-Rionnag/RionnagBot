@@ -1,7 +1,11 @@
-import { resolve } from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
 	childSpecs,
+	linkEnv,
+	nodeLinkPort,
 	stopChild,
 	treeKillCommand,
 	type Child,
@@ -156,6 +160,104 @@ describe('Supervisor', () => {
 		stop.mockRejectedValueOnce(new Error('access denied'));
 		await expect(supervisor.stop()).resolves.toBeUndefined();
 		expect(stop).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('link secret', () => {
+	const ports = { nodeLinkPort: 8102, sidecarPort: 8101 };
+
+	function linked() {
+		let pid = 100;
+		let clock = 0;
+		const children: FakeChild[] = [];
+		const spawn = vi.fn<(spec: ChildSpec) => Child>(() => {
+			const child: FakeChild = { pid: ++pid, exitCode: null, signalCode: null };
+			children.push(child);
+			return child;
+		});
+		const supervisor = new Supervisor({
+			specs: () => ['app', 'sidecar'].map(spec),
+			spawn,
+			stopChild: async (child) => {
+				(child as FakeChild).exitCode = 0;
+			},
+			blocked: () => null,
+			sharedEnv: () => linkEnv(ports),
+			now: () => clock
+		});
+		const envs = () => spawn.mock.calls.map(([s]) => s.env!);
+		return { supervisor, children, envs, advance: (ms: number) => (clock += ms) };
+	}
+
+	test('is 32 random bytes in hex, with both ports', () => {
+		const env = linkEnv(ports);
+		expect(env).toEqual({
+			LINK_SECRET: expect.stringMatching(/^[0-9a-f]{64}$/),
+			NODE_LINK_PORT: '8102',
+			SIDECAR_PORT: '8101'
+		});
+		expect(linkEnv(ports).LINK_SECRET).not.toBe(env.LINK_SECRET);
+	});
+
+	test('is the same for both children and new at the next start', async () => {
+		const { supervisor, envs } = linked();
+		await supervisor.tick();
+		const [app, sidecar] = envs();
+		expect(sidecar.LINK_SECRET).toBe(app.LINK_SECRET);
+		expect(sidecar).toMatchObject({ NODE_LINK_PORT: '8102', SIDECAR_PORT: '8101' });
+
+		await supervisor.restart();
+		const [, , nextApp, nextSidecar] = envs();
+		expect(nextSidecar.LINK_SECRET).toBe(nextApp.LINK_SECRET);
+		expect(nextApp.LINK_SECRET).not.toBe(app.LINK_SECRET);
+	});
+
+	test.each([0, 1])('is kept when only child %i is restarted', async (crashed) => {
+		const { supervisor, children, envs, advance } = linked();
+		await supervisor.tick();
+		children[crashed].exitCode = 1;
+		await supervisor.tick();
+		advance(15_000);
+		await supervisor.tick();
+		expect(envs()).toHaveLength(3);
+		expect(envs()[2].LINK_SECRET).toBe(envs()[0].LINK_SECRET);
+	});
+
+	test('is shared when both children crash apart and come back', async () => {
+		const { supervisor, children, envs, advance } = linked();
+		await supervisor.tick();
+		children[0].exitCode = 1;
+		await supervisor.tick();
+		advance(5_000);
+		children[1].exitCode = 1;
+		await supervisor.tick();
+		advance(10_000);
+		await supervisor.tick();
+		advance(5_000);
+		await supervisor.tick();
+		const [, , app, sidecar] = envs();
+		expect(sidecar.LINK_SECRET).toBe(app.LINK_SECRET);
+	});
+
+	function envFile(text: string): string {
+		const folder = mkdtempSync(join(tmpdir(), 'esports-link-'));
+		onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+		const path = join(folder, 'esports.env');
+		writeFileSync(path, text);
+		return path;
+	}
+
+	const taken = { port: 8100, sidecarPort: 8101 };
+
+	test('reads the app link port from the env file, 8102 by default', () => {
+		expect(nodeLinkPort(envFile('PORT=8100\nNODE_LINK_PORT=   \n'), taken)).toBe(8102);
+		expect(nodeLinkPort(envFile('NODE_LINK_PORT=8202\r\n'), taken)).toBe(8202);
+	});
+
+	test.each(['0', '65536', '8100', '8101', 'wide'])('refuses the link port %s', (value) => {
+		expect(() => nodeLinkPort(envFile(`NODE_LINK_PORT=${value}\n`), taken)).toThrow(
+			/NODE_LINK_PORT/
+		);
 	});
 });
 

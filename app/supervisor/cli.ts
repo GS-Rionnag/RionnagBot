@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ConfigError, loadConfig, resolvePaths } from '../src/lib/server/config.ts';
 import { legacyServiceActive } from '../src/lib/server/instance.ts';
-import { childSpecs, spawnChild, stopChild } from './children.ts';
+import { childSpecs, linkEnv, nodeLinkPort, spawnChild, stopChild } from './children.ts';
 import { ACTIONS, sendControl, serveControl, type Action } from './control.ts';
 import { startupFolder, startupScript, STARTUP_NAME, writeStartupEntry } from './startup.ts';
 import { Supervisor } from './supervisor.ts';
@@ -35,7 +35,7 @@ const offline = { state: 'offline' };
 const ask = (action: Action) => sendControl(pipe, action, action === 'status' ? 5_000 : 60_000);
 
 function checkReady(): void {
-	loadConfig({ envFile, rootDir });
+	nodeLinkPort(envFile, loadConfig({ envFile, rootDir }));
 	if (!existsSync(join(appDir, 'build', 'index.js'))) {
 		throw new ConfigError('The site is not built yet. Run `npm run build` in app/ first.');
 	}
@@ -43,6 +43,7 @@ function checkReady(): void {
 
 async function run(): Promise<void> {
 	const config = loadConfig({ envFile, rootDir });
+	const ports = { nodeLinkPort: nodeLinkPort(envFile, config), sidecarPort: config.sidecarPort };
 	const logs = join(appDir, '.runtime', 'logs');
 	mkdirSync(logs, { recursive: true });
 	const output = openSync(join(logs, 'service.log'), 'a');
@@ -51,6 +52,7 @@ async function run(): Promise<void> {
 	const supervisor = new Supervisor({
 		specs: () => childSpecs(appDir, envFile, config.sidecarEnabled ? config : undefined),
 		spawn: (spec) => spawnChild(spec, output),
+		sharedEnv: () => linkEnv(ports),
 		stopChild,
 		blocked: () =>
 			legacyServiceActive(rootDir) ? 'the old service is running with the same bot' : null,

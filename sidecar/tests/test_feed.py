@@ -84,7 +84,7 @@ class FeedTest(unittest.IsolatedAsyncioTestCase):
     async def test_catch_up_recovers_from_partial_history_without_missing_edits(self):
         store = self.store()
         channel = Channel()
-        collector = Collector(store, {12}, {90, 91})
+        collector = Collector(store, {12})
         client = SimpleNamespace(user=SimpleNamespace(id=99), get_channel=lambda _: channel)
         channel.messages = [message(101), message(102)]
         channel.fail = True
@@ -101,11 +101,11 @@ class FeedTest(unittest.IsolatedAsyncioTestCase):
         await collector.catch_up(client, 12)
         self.assertEqual({row.message_id for row in store.pending(8)}, {"102", "103"})
 
-    async def test_collects_only_external_watched_channels_and_skips_own_posts(self):
+    async def test_collects_only_watched_server_channels_and_skips_own_posts(self):
         store = self.store()
-        collector = Collector(store, {12}, {90, 91})
+        collector = Collector(store, {12})
         client = SimpleNamespace(user=SimpleNamespace(id=99))
-        for item in (message(101, channel=13), message(102, guild=90), message(103, guild=91),
-                     message(104, guild=None), message(105, author=99), message(106)):
+        for item in (message(101, channel=13), message(102, guild=None), message(103, author=99),
+                     message(104, guild=1238065957885448303), message(105)):
             await collector.on_message(client, item)
-        self.assertEqual([row.message_id for row in store.pending(8)], ["106"])
+        self.assertEqual([row.message_id for row in store.pending(8)], ["104", "105"])
