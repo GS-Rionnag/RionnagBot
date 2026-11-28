@@ -2,7 +2,12 @@
  * Teams: one server is one team. The website and the bot share one `Teams` object; other
  * features read `store`, write log lines with `store.log` and register into `hooks`.
  */
-import { ApplicationCommandOptionType, GatewayIntentBits, MessageFlags } from 'discord.js';
+import {
+	ApplicationCommandOptionType,
+	GatewayIntentBits,
+	MessageFlags,
+	Partials
+} from 'discord.js';
 import { RANKS } from '../../../ranks.ts';
 import { SCRIM_GAME } from '../../../scrims.ts';
 import type { Feature } from '../../bot/types.ts';
@@ -11,12 +16,14 @@ import { getGame } from '../../forms/games.ts';
 import type { Logger } from '../../log.ts';
 import type { TeamDiscord } from './discord.ts';
 import { createTeamHooks } from './hooks.ts';
+import { createLifecycle } from './lifecycle.ts';
 import { createLogPoster } from './poster.ts';
 import { createSetup, type SetupResult } from './setup.ts';
 import { createTeamStore } from './store.ts';
 import { createRoleSync } from './sync.ts';
 
 const POST_EVERY_MS = 5_000;
+const PURGE_EVERY_MS = 3_600_000;
 
 export function createTeams(options: {
 	db: Db;
@@ -27,7 +34,8 @@ export function createTeams(options: {
 	const { db, discord, log, now = () => Math.floor(Date.now() / 1000) } = options;
 	const store = createTeamStore(db, now);
 	const hooks = createTeamHooks(log);
-	const sync = createRoleSync({ store, discord, log });
+	const sync = createRoleSync({ store, discord, hooks, log });
+	const lifecycle = createLifecycle({ db, store, discord, sync, hooks, log, now });
 	const setup = createSetup({ db, store, discord, sync, hooks, log, now });
 	const poster = createLogPoster({ db, discord, log, now });
 
@@ -35,6 +43,7 @@ export function createTeams(options: {
 		store,
 		hooks,
 		sync,
+		lifecycle,
 		setup,
 		poster,
 		discord,
@@ -43,12 +52,23 @@ export function createTeams(options: {
 		 * returned function stops them and waits for the one in hand.
 		 */
 		start(): () => Promise<void> {
-			const post = setInterval(() => {
-				poster.flush().catch((error: unknown) => log.error('Team log round failed', error));
-			}, POST_EVERY_MS);
-			post.unref();
+			const purge = () => {
+				try {
+					lifecycle.purge();
+				} catch (error) {
+					log.error('Removing old teams failed', error);
+				}
+			};
+			purge();
+			const timers = [
+				setInterval(() => {
+					poster.flush().catch((error: unknown) => log.error('Team log round failed', error));
+				}, POST_EVERY_MS),
+				setInterval(purge, PURGE_EVERY_MS)
+			];
+			for (const timer of timers) timer.unref();
 			return async () => {
-				clearInterval(post);
+				for (const timer of timers) clearInterval(timer);
 				await poster.idle();
 			};
 		}
@@ -84,7 +104,10 @@ const rankOption = (name: string, description: string) => ({
 export function teamsFeature(teams: Teams, options: { publicOrigin: string }): Feature {
 	return {
 		key: 'teams',
-		intents: [GatewayIntentBits.Guilds],
+		// Guild Members is privileged: it must be enabled in the Developer Portal.
+		intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+		// So that changes and departures of members not seen since start-up arrive too.
+		partials: [Partials.GuildMember],
 		commands: [
 			{
 				definition: {
@@ -122,6 +145,17 @@ export function teamsFeature(teams: Teams, options: { publicOrigin: string }): F
 		],
 		components: [],
 		events: {
+			clientReady: (client) => teams.lifecycle.reconcile(new Set(client.guilds.cache.keys())),
+			guildDelete: (guild) => teams.lifecycle.deactivate(guild.id),
+			guildUpdate(_before, guild) {
+				teams.store.rename(guild.id, guild.name);
+			},
+			guildMemberUpdate: (before, member) =>
+				teams.sync.memberUpdated(member.guild.id, member.id, {
+					previous: before.partial ? null : [...before.roles.cache.keys()],
+					current: [...member.roles.cache.keys()]
+				}),
+			guildMemberRemove: (member) => teams.sync.memberLeft(member.guild.id, member.id),
 			async interactionCreate(interaction) {
 				if (!interaction.isAutocomplete() || interaction.commandName !== 'setup') return;
 				const typed = String(interaction.options.getFocused()).trim().toLowerCase();

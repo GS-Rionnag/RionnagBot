@@ -142,6 +142,14 @@ export function createTeamStore(db: Db, now: () => number = unixNow) {
 		);
 	}
 
+	/** A log line that is not repeated within the hour, for a fault many events can find. */
+	function logOnce(guildId: string, text: string): void {
+		const recent = db
+			.prepare('SELECT 1 FROM team_log WHERE guild_id = ? AND text = ? AND created_at > ?')
+			.get(guildId, text, now() - 3600);
+		if (!recent) log(guildId, text);
+	}
+
 	const isLastManager = (guildId: string, userId: string) =>
 		tierOf(guildId, userId) === 'manager' &&
 		db
@@ -163,6 +171,7 @@ export function createTeamStore(db: Db, now: () => number = unixNow) {
 		get,
 		tierOf,
 		log,
+		logOnce,
 		saveResources,
 
 		/** Creates the team or updates it. The invite code, founder and status never change here. */

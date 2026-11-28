@@ -35,7 +35,12 @@ export function createTeamHooks(log: Logger) {
 		/** The bot left the server: `(guildId)`. */
 		onTeamInactive: hookList<[guildId: string]>('team inactive', log),
 		/** The team's rank range changed: `(guildId)`. */
-		onTeamRangeChanged: hookList<[guildId: string]>('team range', log)
+		onTeamRangeChanged: hookList<[guildId: string]>('team range', log),
+		/**
+		 * Someone is no longer on a team (left, removed or deleted their account), but the team
+		 * remains: `(guildId, userId)`. Their votes are already gone; confirmed scrims are not.
+		 */
+		onMemberRemoved: hookList<[guildId: string, userId: string]>('member removed', log)
 	};
 }
 
