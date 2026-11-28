@@ -241,16 +241,17 @@ DM if you're interested
   team (`/admin block <guild_id>` in the owner's DMs or a site owner page), which removes its items,
   stops its outreach and hides it from the advert until unblocked. Setup stays open to any server.
   **(owner: anyone can invite)**
-- Server 1238065957885448303 is an external scrim community, not a team. The advert channel is in it
-  and DMs are accepted only from its members. It may also be a finder source. **(designer's call,
-  approved with the doc)**
+- Server 1238065957885448303 is the scrim post server, not a team. **(owner)** The advert channel is
+  in it, DMs are accepted only from its members, and it is a finder source.
 
 ## 10. DM intake, matching and AI safety
 
 ### Who is handled
 
 - **Only DMs from members of server 1238065957885448303 are handled. (owner)** Everyone else is
-  ignored silently. **(designer's call)**
+  ignored silently. **(designer's call)** Membership is checked through the assistant account's
+  mutual servers with the sender: the DM is accepted when 1238065957885448303 is among them.
+  **(owner)** The sidecar caches the result per user for 10 minutes. **(designer's call)**
 - DMs from people the assistant contacted by outreach are handled too. **(designer's call)**
 
 ### Routing a DM
