@@ -67,7 +67,7 @@ Lane 1 notes for later lanes (differences from the plan):
 - [ ] 2.1  - [ ] 2.2  - [ ] 2.3  - [ ] 2.4  - [ ] 2.5
 
 ## Lane 3: Sidecar
-- [x] 3.1  - [x] 3.2  - [x] 3.3  - [x] 3.4
+- [x] 3.1  - [x] 3.2  - [x] 3.3  - [x] 3.4  - [x] lane complete
 
 - 3.1 done: new sidecar settings, `sidecar/link.py`, `/wake` on the search server, guild arguments
   removed, supervisor passes `LINK_SECRET`, `NODE_LINK_PORT` and `SIDECAR_PORT` to both children.
@@ -78,6 +78,48 @@ Lane 1 notes for later lanes (differences from the plan):
   advert are counted and wake `advert`. Next: 3.4. Nothing half-finished.
 - 3.4 done: the fallback uses the OpenAI Responses API (`openai` 3.x, default `gpt-6-luna`), and a
   post with unusable answers is given up after three. Next: lane review. Nothing half-finished.
+- Lane 3 (mt/sidecar): complete; 115 sidecar tests and app `npm run verify` (446 tests) green.
+  Self-reviewed only (no subagents); lane 6 is the independent read. The exact link, DM, advert
+  and outbox behaviour is in `sidecar/README.md`.
+
+Lane 3 differences from the plan:
+- Discord does not keep nonces in history, so an `uncertain` send is matched by nonce when
+  present, otherwise by an identical own message from around the claim that no other row claimed.
+- A message create gets one attempt: `sidecar/account.py` wraps discord.py-self's private HTTP
+  session (its own retries could post twice). If a library upgrade moves that session, sends
+  fail rather than risk doubling.
+- Interrupted or failed reactions, edits and deletes are repeated; retries stop after about 9
+  minutes (`unavailable`). A waiting row holds back later rows.
+- Advert actions are refused (`channel_not_allowed`) unless they name the sidecar's
+  `ADVERT_CHANNEL_ID`.
+- `NODE_LINK_PORT` is read from the app env file by the supervisor, not by app/src config.
+
+Lane 3 notes for lane 4:
+- Read `LINK_SECRET`, `NODE_LINK_PORT` and `SIDECAR_PORT` from `process.env` (keep the secret out
+  of logs). Serve `POST /wake` on 127.0.0.1, body `{"topic":"dm"|"advert"|"outbox"}`, 204 or 401.
+  Wake the sidecar with exactly `{"topic":"outbox"}`.
+- Document `NODE_LINK_PORT` (default 8102) in `app/esports.env.example`.
+- Create the `advert_post` row with the same channel ID as the sidecar's `ADVERT_CHANNEL_ID`, and
+  reset `others_since_post` yourself; the sidecar only increments it.
+- Outbox: IDs are strings, `nonce` is 1 to 25 characters and unique per row, results and error
+  codes as in the README. Rows queued while `ASSISTANT_SEND_ENABLED=false` all send when it is
+  turned on, so expire or cancel stale ones.
+
+Lane 3 notes for lane 5:
+- `dm_inbox.content` and `attachments` can both be empty (sticker, forwarded message).
+  Attachments are `{url, filename, size, content_type}`.
+- `dm_send` attachments must be Discord CDN URLs; over ten files or over 10 MiB become links.
+- To keep handling someone who has left the post server mid-conversation, keep them in `dm_allow`.
+- DMs sent while the sidecar is disconnected are never fetched.
+- `captcha_required` fails one row; the sidecar does not pause later sends.
+
+Lane 3 notes for lane 7:
+- Before starting the new sidecar, rerun `uv pip install -r sidecar/requirements.txt` in the live
+  venv (`openai` is new; the sidecar will not import without it).
+- Private `sidecar.env`: `ADVERT_SEND_ENABLED` is now `ASSISTANT_SEND_ENABLED`,
+  `SCRIM_ADVERT_CHANNEL_ID` is `ADVERT_CHANNEL_ID`, `CODEX_*` is `OPENAI_API_KEY` and
+  `OPENAI_MODEL`. Check the outbox is empty before enabling sending.
+- Extraction has no daily call limit; anyone posting in a source channel can cause calls.
 
 ## Lane 4: Scrims, link and advert board
 - [ ] 4.1  - [ ] 4.2  - [ ] 4.3  - [ ] 4.4  - [ ] 4.5
