@@ -12,6 +12,9 @@ half-finished. The coordinator records lane launches, merges and owner decisions
   supervisor only). Assistant token and OpenAI key are collected in lane 7.
 - 2026-11-28: launched lane 0 (Haiku 5.5 medium, mt/cleanup) and lane 1 (Sonnet 5.5 high,
   mt/foundation), each in its own worktree from 3bb6e37.
+- 2026-11-28: lane 0 merged into rework (5318761). Lane 7 to-do from it: AGENTS.md still points at
+  deleted rionnag/servers/*/AGENTS.md; README, CHANGELOG and docs mention scrim_collector and bot.py;
+  CI lost its Python lint (ruff) step with pyproject.toml, consider adding ruff to sidecar checks.
 
 ## Lane 0: Python and docs cleanup
 - [x] 0.1  - [x] 0.2
