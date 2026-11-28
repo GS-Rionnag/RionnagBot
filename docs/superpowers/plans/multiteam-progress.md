@@ -14,7 +14,9 @@ half-finished. The coordinator records lane launches, merges and owner decisions
   mt/foundation), each in its own worktree from 3bb6e37.
 
 ## Lane 0: Python and docs cleanup
-- [ ] 0.1  - [ ] 0.2
+- [x] 0.1  - [x] 0.2
+- Lane 0 (mt/cleanup): complete. 0.1 and 0.2 done (retired Python bot, scrim_collector, root tests, pyproject/requirements, Third Eye docs and Python scripts removed; tests.yml now app + sidecar only); sidecar 35 tests and `npm run verify` (518 tests) green at aa2ec01. Next: lane 1 owns app/src. Nothing half-finished.
+- Lane 1 note: `app/src/lib/server/instance.ts:11` comment still says "Must match rionnag/instance.py" (stale; not edited, app/src is lane 1's). `app/tests/isolation.test.ts:131` uses a JS variable named `rionnag`, lane 1 rewrites that file.
 
 ## Lane 1: Foundation
 - [ ] 1.1  - [ ] 1.2  - [ ] 1.3  - [ ] 1.4

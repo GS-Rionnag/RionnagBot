@@ -11,13 +11,12 @@ from tempfile import gettempdir
 import aiohttp
 import discord
 
-from rionnag.instance import SingleInstance
-
 from .adverts import ADVERT_SCHEMA_VERSION, Adverts, post_once
 from .collector import Collector
 from .config import load_settings, snowflake
 from .extraction import Extractor
 from .fallback import Codex
+from .instance import SingleInstance
 from .search import start_search
 from .store import open_store
 
