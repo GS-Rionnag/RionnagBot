@@ -282,6 +282,10 @@ per-game roster area, staff area, scrims.
 
 - **Full freedom over layout (owner):** channels and categories may be renamed, moved, re-permissioned
   and restyled so the server looks clean and professional. New channels and categories may be created.
+- **Plain, clean names (owner, 2026-11-28):** drop the special/decorative Unicode fonts from channel,
+  category and role names; use plain readable text. The server's own name may be changed too.
+- **Testing (owner, 2026-11-28):** no rehearsal server. The rebuild tools are tested on the live
+  RIONNAG server itself: dry run first, owner reviews it, then the real run.
 - **No channel with chat history is deleted (owner).** Existing chats are kept and renamed/moved into
   the new layout. **(designer's call)** No channel is deleted at all; channels that don't fit the new
   layout (for example old ticket/application channels, which hold member answers) go into a hidden
@@ -335,8 +339,8 @@ Answered by the owner (2026-11-28):
 3. The Third Eye: stays as it is, as its own module in the multi-purpose bot; locks carry over
    (section 10).
 
-Still open for the owner: how to test G6's rebuild tooling without a test server, and repairing the
-old Python environment so rollback works (both before G6/G8).
+Still open for the owner: repairing the
+old Python environment so rollback works (before G8). G6 testing: on the live server, dry run first (section 9).
 
 For the builder (settle and record):
 - Final channel/role layout, proposed from the inventory for owner approval.

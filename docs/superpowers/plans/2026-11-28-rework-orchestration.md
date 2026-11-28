@@ -111,7 +111,7 @@ can resume it later in the same chat or start a new one with the same prompt.
 33. Rebuild executor with dry run: prints every planned change; idempotent; writes ID mappings only.
 34. Role tooling: reuse/rename kept role IDs, create new roles, and the role-removal pass (everyone
     except the owner and this bot; skip managed roles and other bots), with dry run.
-35. Tests on the test server: full dry run and a real run there, then restore the test server.
+35. Test on the live RIONNAG server (owner decision): full dry run for owner review; the real run happens in G8.
 
 ### G7 Independent review
 36. Code review of the whole branch for correctness, guild isolation, and secret/private-data leaks.
