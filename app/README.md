@@ -83,11 +83,44 @@ Messages and Manage Webhooks.
 The bot connects only when `BOT_ENABLED=true`. It refuses to start while the old Python
 service reports itself running, or while another copy of this app holds the same bot.
 
+## Server rebuild (RIONNAG only)
+
+`npm run rebuild -- <command>` reorganizes the RIONNAG server from `config/rionnag-layout.json`.
+It uses the bot token over the REST API only (no gateway connection), so it can run while the
+app is on or off without becoming a second bot connection. It reads the token from
+`esports.env` (`DISCORD_TOKEN` or `BOT_TOKEN_FILE`), or from `DISCORD_TOKEN` in the repository
+`.env` when `esports.env` does not exist. Private output goes to `data/servers/rionnag/rebuild/`.
+
+| Command | What it does |
+| --- | --- |
+| `inventory` | Read-only: every channel with its category, message count, threads and last activity; every role with its member count. No message content is saved. `--cap` limits counting per channel (default 5000). |
+| `plan` | Read-only: the new layout as a tree and the numbered list of every change, with a hash. |
+| `apply --confirm <hash>` | Re-reads the server, recomputes the plan and runs it only if its hash is the reviewed one. Saves the old layout (`before-*.json`), IDs it created (`created.json`) and an ID-only mapping (`mapping-*.json`). |
+| `reset-roles [--site] [--confirm <hash>]` | The final pass. Without `--confirm` it only shows the list. It refuses to run while the layout has pending changes. |
+
+Rules the tool keeps:
+
+- No channel is ever deleted. Channels the layout does not name go to the hidden Archive
+  category (owner and bot only), keeping their history. Only categories left empty may be deleted.
+- Each channel's permissions are replaced by one of six presets (`public`, `readonly`, `game`,
+  `roster`, `staff`, `hidden`), which drops old per-member entries such as ticket access.
+  `@everyone` gains View Channel last, after every channel has its new permissions.
+- Planning again after a run lists only what is left; a run that stopped half-way never
+  creates a role or channel twice.
+- `reset-roles` removes every role from everyone except the server owner and bot accounts,
+  keeps roles managed by Discord or an integration, then deletes `finalDeleteRoles` once no
+  channel permission uses them. Each member's removed roles are saved in `role-reset-*.json`
+  before the change, so they can be given back by hand. `--site` also resets the website for
+  everyone but the owner: applications (and their review posts) and scrim joins are deleted,
+  and upcoming confirmed scrims they are in are cancelled. Logins, profiles and weekly times stay.
+
 ## Layout
 
 | Path | Contents |
 | --- | --- |
 | `config/games.json` | Sign-up forms, one entry per game |
+| `config/rionnag-layout.json` | The RIONNAG server's target channels, categories and roles |
+| `tools/rebuild.ts` | The server rebuild tool (logic in `src/lib/server/servers/rionnag/rebuild/`) |
 | `src/lib/` | Time zone and availability logic, page components |
 | `src/lib/server/config.ts` | Private config; secrets never print |
 | `src/lib/server/db/` | SQLite, migrations, schema (add migrations, never edit old ones) |
@@ -103,6 +136,6 @@ service reports itself running, or while another copy of this app holds the same
 | `supervisor/` | Start, stop, restart and crash recovery |
 | `tests/` | Vitest suite using temporary data only |
 
-Code under `src/lib/` (except components) and `supervisor/` also runs under plain Node, so import with
+Code under `src/lib/` (except components), `supervisor/` and `tools/` also runs under plain Node, so import with
 `.ts` extensions and avoid TypeScript syntax that needs compiling (enums, namespaces,
 constructor parameter properties).

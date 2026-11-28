@@ -39,7 +39,6 @@ describe('planChanges', () => {
 		expect(first.errors).toEqual([]);
 		expect(first.changes.map((c) => c.kind)).toEqual([
 			'rename-server',
-			'edit-role', // @everyone gets View Channel
 			'edit-role', // manager
 			'edit-role', // team
 			'edit-role', // tryout
@@ -52,6 +51,7 @@ describe('planChanges', () => {
 			'edit-channel', // ticket-someone
 			'edit-channel', // empty-room
 			'order-channels',
+			'edit-role', // @everyone gets View Channel, after every channel is set
 			'delete-category'
 		]);
 		const created = new Map<string, string>();
@@ -82,7 +82,7 @@ describe('planChanges', () => {
 
 	it('resumes a run that stopped half-way without creating anything twice', async () => {
 		const rest = fakeRest();
-		rest.failOnWrite = 8; // after Information and #announcements are created
+		rest.failOnWrite = 7; // after Information and #announcements are created
 		const created = new Map<string, string>();
 		await expect(run(rest, created)).rejects.toThrow();
 		expect(created.size).toBe(2);

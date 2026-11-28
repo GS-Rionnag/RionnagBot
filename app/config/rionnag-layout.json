@@ -1,0 +1,141 @@
+{
+	"server": { "name": "RIONNAG eSports" },
+	"everyone": { "grant": ["ViewChannel"] },
+	"roles": [
+		{ "key": "manager", "id": "1554281222023421992", "name": "Marvel Rivals Manager", "hoist": true },
+		{ "key": "team", "id": "1554272432309797015", "name": "Marvel Rivals Team", "hoist": true },
+		{ "key": "tryout", "id": "1554275227901632512", "name": "Marvel Rivals Tryout", "hoist": true }
+	],
+	"categories": [
+		{
+			"key": "information",
+			"from": "1556907108631322685",
+			"name": "Information",
+			"access": "readonly",
+			"channels": [
+				{
+					"key": "welcome",
+					"from": "1556907957826883615",
+					"name": "welcome",
+					"type": "text",
+					"topic": "Welcome to RIONNAG eSports. Read the rules, then say hi in general."
+				},
+				{
+					"key": "rules",
+					"from": "1556908746427600906",
+					"name": "rules",
+					"type": "text",
+					"topic": "Server rules. Be respectful."
+				},
+				{
+					"key": "announcements",
+					"name": "announcements",
+					"type": "text",
+					"topic": "News from RIONNAG eSports."
+				},
+				{
+					"key": "changelog",
+					"from": "1557939894767325294",
+					"name": "changelog",
+					"type": "text",
+					"topic": "Updates to the RIONNAG bot and website."
+				}
+			]
+		},
+		{
+			"key": "community",
+			"from": "1555732719583895622",
+			"name": "Community",
+			"access": "public",
+			"channels": [
+				{ "key": "general", "from": "1555734426518954094", "name": "general", "type": "text" },
+				{
+					"key": "introductions",
+					"from": "1556909737826713700",
+					"name": "introductions",
+					"type": "text",
+					"topic": "Tell us who you are and what you play."
+				},
+				{
+					"key": "highlights",
+					"from": "1556904088145498164",
+					"name": "highlights-and-clips",
+					"type": "text",
+					"topic": "Share your best plays."
+				},
+				{ "key": "media", "from": "1556905297644363796", "name": "media", "type": "text" },
+				{ "key": "lounge", "from": "1557557736441647125", "name": "Lounge", "type": "voice" }
+			]
+		},
+		{
+			"key": "marvel-rivals",
+			"from": "1555382746992353290",
+			"name": "Marvel Rivals",
+			"access": "game",
+			"channels": [
+				{
+					"key": "rivals-discussion",
+					"from": "1555975809754337317",
+					"name": "discussion",
+					"type": "text",
+					"topic": "Marvel Rivals talk. Everyone can read; the roster can post. Sign up on the RIONNAG website to join."
+				},
+				{
+					"key": "team-chat",
+					"name": "team-chat",
+					"type": "text",
+					"access": "roster",
+					"topic": "Roster only: tryouts, team and managers."
+				},
+				{
+					"key": "gs-mods",
+					"from": "1568062340849602560",
+					"name": "gs-mods",
+					"type": "forum",
+					"access": "readonly"
+				},
+				{
+					"key": "scrim-voice",
+					"from": "1555304432818855976",
+					"name": "Scrim",
+					"type": "voice",
+					"access": "public"
+				}
+			]
+		},
+		{
+			"key": "staff",
+			"from": "1555658298211045446",
+			"name": "Staff",
+			"access": "staff",
+			"channels": [
+				{ "key": "staff-chat", "name": "staff-chat", "type": "text", "topic": "Managers and the owner." },
+				{
+					"key": "applications",
+					"name": "applications",
+					"type": "text",
+					"topic": "Marvel Rivals applications from the website. Managers accept or reject here."
+				},
+				{ "key": "bot-testing", "from": "1554260744923652199", "name": "bot-testing", "type": "text" },
+				{
+					"key": "bot-testing-voice",
+					"from": "1555396121323380797",
+					"name": "Bot Testing",
+					"type": "voice"
+				}
+			]
+		}
+	],
+	"archive": {
+		"from": "1555725074693099580",
+		"name": "Archive",
+		"rename": {
+			"1555730197939101737": "old-tryouts",
+			"1555304393014906890": "old-scrim-controls",
+			"1555669766201675808": "old-scrim-logs",
+			"1557583583143526460": "old-host-scrims",
+			"1555989494451146802": "old-scrim-opportunities"
+		}
+	},
+	"finalDeleteRoles": ["1554272420959879188", "1556089403221344368"]
+}

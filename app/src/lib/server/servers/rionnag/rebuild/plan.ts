@@ -63,15 +63,6 @@ export function planChanges(target: Target, snapshot: Snapshot): Plan {
 	if (target.serverName !== snapshot.guild.name) {
 		changes.push({ kind: 'rename-server', from: snapshot.guild.name, to: target.serverName });
 	}
-	const everyone = roles.get(snapshot.guild.id);
-	if (everyone && everyone.permissions !== target.everyonePermissions) {
-		changes.push({
-			kind: 'edit-role',
-			id: snapshot.guild.id,
-			set: { permissions: target.everyonePermissions }
-		});
-	}
-
 	for (const role of target.roles) {
 		const { ref } = role;
 		const fields: RoleFields = {
@@ -153,6 +144,16 @@ export function planChanges(target: Target, snapshot: Snapshot): Plan {
 	});
 	if (!unchanged) changes.push({ kind: 'order-channels', order });
 
+	// Last of all, so every channel already has its new permissions before @everyone gains any.
+	const everyone = roles.get(snapshot.guild.id);
+	if (everyone && everyone.permissions !== target.everyonePermissions) {
+		changes.push({
+			kind: 'edit-role',
+			id: snapshot.guild.id,
+			set: { permissions: target.everyonePermissions }
+		});
+	}
+
 	for (const id of target.deleteCategories) changes.push({ kind: 'delete-category', id });
 	return { changes, errors };
 }
@@ -188,10 +189,11 @@ export function describeChange(change: Change, snapshot: Snapshot, target: Targe
 	const roleName = (ref: Ref) =>
 		snapshot.roles.find((r) => r.id === ref)?.name ?? target.roles.find((r) => r.ref === ref)?.name ?? ref;
 	const allTargets = target.categories.flatMap((c) => [c, ...c.channels]);
+	// Where something goes is named by its new name.
 	const channelName = (ref: Ref | null) =>
 		ref === null
 			? '(no category)'
-			: (snapshot.channels.find((c) => c.id === ref)?.name ?? allTargets.find((c) => c.ref === ref)?.name ?? ref);
+			: (allTargets.find((c) => c.ref === ref)?.name ?? snapshot.channels.find((c) => c.id === ref)?.name ?? ref);
 	const quote = (text: string | null) => (text === null ? 'none' : `"${text}"`);
 	switch (change.kind) {
 		case 'rename-server':
@@ -232,7 +234,11 @@ export function describeChange(change: Change, snapshot: Snapshot, target: Targe
 			if (change.set.parent !== undefined) parts.push(`move to ${quote(channelName(change.set.parent))}`);
 			if (change.set.topic !== undefined) parts.push(`topic ${quote(change.set.topic)}`);
 			if (change.set.overwrites !== undefined && change.access) {
-				parts.push(`access: ${ACCESS_TEXT[change.access]} (replaces all ${live.overwrites.length} old permission entries)`);
+				const old = live.overwrites.length;
+				parts.push(
+					`access: ${ACCESS_TEXT[change.access]}` +
+						(old ? ` (replaces the ${old} old permission ${old === 1 ? 'entry' : 'entries'})` : '')
+				);
 			}
 			return `${KIND_TEXT[live.type] ?? 'channel'} ${quote(live.name)} (${live.id}): ${parts.join('; ')}`;
 		}
