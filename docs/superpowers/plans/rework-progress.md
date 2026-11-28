@@ -21,7 +21,7 @@ Each group appends its section when it finishes. Newest at the bottom.
 | G6 Server rebuild tooling | done, owner tested | T3 chat, 2026-11-28 | Steps 31–35. Approved layout applied live. Role reset pending. |
 | G7 Independent review | done, owner tested | T3 chat, 2026-11-28 | Steps 36–38. Launch findings below. |
 | G7b Review fixes | done, owner tested | T3 chat, 2026-11-28 | Steps 38a–38d. Owner confirmation relayed to G8. |
-| G8 Switch-over | live cutover complete, publication pending | T3 chat, 2026-11-28 | Steps 39–45. Owner review and approval required before merge and push. |
+| G8 Switch-over | done, owner tested | T3 chat, 2026-11-28 | Steps 39–45. The owner approved public release after reviewing the rebuild metadata. |
 
 ## G1 Foundations (2026-11-28)
 
@@ -826,8 +826,7 @@ The first commit includes the coordinating chat's orchestration edit.
   public site returned HTTP 200 through Cloudflare and the owner confirmed public Discord sign-in.
   The owner then separately approved the all-member DM setting, and the app restarted with it.
   Advert sending remains disabled.
-- **45, documentation complete.** Shared and guild documentation now describes the Node
-  deployment, the live site and the retired Python runtime. The public audit compares credentials
-  from the sidecar and app env files and checks webhook and runtime-file patterns. Publication
-  requires the final audit, the owner's review of the rebuild metadata, and approval to merge and
-  push.
+- **45, complete.** Shared and guild documentation now describes the Node deployment, the live
+  site and the retired Python runtime. The public audit passed with checks for credentials in the
+  sidecar and app env files, webhook URLs, and runtime-file paths. The owner reviewed the rebuild
+  metadata and approved the fast-forward of `main` and publication to the public remote.
