@@ -21,6 +21,12 @@ half-finished. The coordinator records lane launches, merges and owner decisions
   stopped until lane 7. Launched lane 2 (Sonnet 5.5 high, mt/teams) and lane 3 (Sonnet 5.5 high,
   mt/sidecar) from the merge.
 
+- 2026-11-28: lane 3 merged into rework; 115 sidecar and 446 app tests green on the merge. Lane 6
+  must judge these lane 3 gaps (fix if cheap): DMs received while the sidecar is offline are never
+  fetched; a captcha fails only one row and the queue keeps sending (should pause sending instead);
+  finder extraction has no daily OpenAI call cap. Owner asked whether "opponent found" player DMs
+  (kept by lane 1) are still wanted: answer pending.
+
 ## Lane 0: Python and docs cleanup
 - [x] 0.1  - [x] 0.2
 - Lane 0 (mt/cleanup): complete. 0.1 and 0.2 done (retired Python bot, scrim_collector, root tests, pyproject/requirements, Third Eye docs and Python scripts removed; tests.yml now app + sidecar only); sidecar 35 tests and `npm run verify` (518 tests) green at aa2ec01. Next: lane 1 owns app/src. Nothing half-finished.
