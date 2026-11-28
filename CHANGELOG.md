@@ -1,5 +1,12 @@
 # Change timeline
 
+## 2026-11-28 - rework cutover safeguards
+
+- Both launchers share a gateway lock. The Node bot verifies its Discord application ID before login.
+- The cutover reset binds the reviewed role changes and the full member site-data wipe to one confirmation.
+- The owner dashboard shows when a cancelled scrim's advert needs manual removal in Discord.
+- Review post reconciliation retires posts when channel access or configuration changes. The RIONNAG runtime audits Staff and Archive permissions.
+
 ## 2026-11-28 - independent rework review
 
 - Scope Discord message cleanup to tracked bot-authored messages in RIONNAG text channels and DMs.

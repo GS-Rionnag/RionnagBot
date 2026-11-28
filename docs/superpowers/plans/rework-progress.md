@@ -19,7 +19,8 @@ Each group appends its section when it finishes. Newest at the bottom.
 | G4 Scrims and dashboards | done, owner tested | T3 chat, 2026-11-28 | Steps 19–24 |
 | G5 Discord bot features | done, owner tested | T3 chat, 2026-11-28 | Steps 25–30 |
 | G6 Server rebuild tooling | done, owner tested | T3 chat, 2026-11-28 | Steps 31–35. Approved layout applied live. Role reset pending. |
-| G7 Independent review | done, offline verified | T3 chat, 2026-11-28 | Steps 36–38. Launch findings below. |
+| G7 Independent review | done, owner tested | T3 chat, 2026-11-28 | Steps 36–38. Launch findings below. |
+| G7b Review fixes | done, offline verified | T3 chat, 2026-11-28 | Steps 38a–38d. Owner test pending. |
 | G8 Switch-over | not started | | |
 
 ## G1 Foundations (2026-11-28)
@@ -720,3 +721,79 @@ run `rtk proxy npm.cmd test -- tests/isolation.test.ts tests/discord-port.test.t
 G7 made no live Discord calls and left the live processes, configuration, data and logs untouched.
 No changes were pushed. G8 owns the owner's final live test, startup and tunnel changes, and any
 approved destructive run. G6's historical layout hash is obsolete because hashes now bind the guild.
+
+## Owner decisions for G8
+
+Confirmed by the owner on 2026-11-28 and relayed by the coordinating chat. These decisions
+supersede the older reset, rollback and publication notes above.
+
+- Remove all removable roles from human members, including the owner. The owner keeps the
+  protected Rionnag role (`1555657055287648326`). Keep managed roles and leave bot accounts alone.
+- The same reset wipes all member site data for everyone, including the owner. That covers logins,
+  profiles, availability, applications, votes, bookings and notifications. The owner explicitly
+  authorized the wipe of the new site database. The legacy `data/rionnag.sqlite3` and
+  `data/scrim_feed.sqlite3` are outside the approved scope. Everyone signs up again.
+- Disable the old sign-in startup entry during G8. The owner has ruled out switching back to
+  the old Python bot, so skip the rollback rehearsal and Python environment repair.
+- Push after live testing is complete at the end of G8 and the public-safety audit passes.
+
+## G7b Review fixes (2026-11-28)
+
+Plan in [G7b Review Fixes](2026-11-28-g7b-review-fixes.md). Committed locally on `rework`.
+The first commit includes the coordinating chat's orchestration edit.
+
+### Done
+
+- [x] 38a. The legacy launcher and Node app contend for the same fixed OS gateway lock. The
+  Node app checks the application ID returned for the token before gateway login. The old
+  supervisor heartbeat check remains for a legacy process started before this change.
+- [x] 38b. The final role reset includes the owner and the approved full member site-data wipe.
+  Its private manifest contains counts, application IDs and revisions, vote keys and booking
+  IDs. A digest covers all rows in the wipe. The app and confirmed CLI reset hold the same
+  database lease, and the CLI verifies the digest inside the SQLite write transaction.
+- [x] 38c. The sidecar's committed claim determines when an advert may still post after a scrim
+  is cancelled. The cancellation form requires acknowledgement and rechecks the claim under the
+  write lock. The owner dashboard keeps the destination and posted message visible after
+  cancellation, even after the scrim time passes, for manual deletion in Discord.
+- [x] 38d. Every tracked review post is checked for unsafe audiences and config removal, including
+  decided posts and periods when the owner lookup fails. The existing bot-owned message cleanup
+  handles removals. Review buttons must match the tracked Discord message. The runtime audits
+  Staff and Archive on startup and every five minutes using the approved layout.
+
+### How the owner can repeat the offline checks
+
+- In `app/`, run `rtk proxy npm.cmd run verify`. Lint, Svelte type checking, 519 tests in
+  32 files and the production build passed. The gateway test uses Python and Node with a
+  temporary lock name. All Discord calls in the tests use fakes.
+- From the repository root, run
+  `rtk proxy sidecar/.venv/Scripts/python.exe -m unittest discover -s sidecar/tests -q` and
+  `rtk proxy ruff check .`. All 34 sidecar tests passed and Ruff was clean.
+- For focused checks, run `rtk proxy npm.cmd test -- tests/instance.test.ts tests/isolation.test.ts tests/rebuild-reset.test.ts tests/rebuild-cli.test.ts tests/scrim-pages.test.ts tests/review.test.ts tests/discord-port.test.ts tests/runtime.test.ts`
+  in `app/`. These cover both lock orders, pre-login identity refusal, stale reset approval,
+  cancellation after the advert claim, review cleanup and guild isolation.
+
+### Implementation decisions and G8 handoff
+
+- Disable the legacy sign-in entry. Use the canonical legacy service command to stop the old
+  supervisor and confirm both children stopped before starting the new supervisor. The lock directly
+  protects launches from this checkout. A legacy process already running older code depends
+  on the cutover shutdown and the heartbeat fallback.
+- Keep `ADVERT_SEND_ENABLED=false` during validation. Schema migration 5 records the destination
+  guild for new claims. For an older sent row without the guild ID the dashboard gives the
+  channel and message IDs. The owner handles any external post by hand.
+- Before the final reset, resolve any external test adverts in Discord while their booking
+  records are still available. Stop the new app and sidecar through their supervisor, then
+  run `npm run rebuild -- plan` to check layout drift and `npm run rebuild -- reset-roles` to
+  preview the combined reset. Review the private `role-reset-details.json` and confirm the new
+  hash with `npm run rebuild -- reset-roles --confirm <hash>`. There is one combined reset.
+- The member data wipe commits before the role REST calls. If Discord rejects or interrupts
+  role removal, keep the app stopped and review a fresh preview for the remaining work. The
+  role hierarchy is checked in the preview. Verify the owner's actual roles after the reset.
+  The shared collector feed stays available, and the tracked review and DM deletion queue is
+  drained by the bot after restart.
+- Before opening applications, test Staff and Archive access with a regular community member
+  and a manager. Review the startup audit output and verify review access using the configured
+  Staff application channel. Owner and Administrator access requires the live check.
+- G7 Medium findings 5–8 remain listed above. Live Discord behavior, startup cutover, tunnel
+  changes and the approved destructive run belong to G8. The public-safety audit and push are
+  also G8 work. G7b used temporary test data and made no live Discord calls.
