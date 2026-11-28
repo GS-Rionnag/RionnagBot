@@ -10,6 +10,8 @@ half-finished. The coordinator records lane launches, merges and owner decisions
 
 - 2026-11-28: design approved; plan written. Owner allowed bringing down the live service (via the
   supervisor only). Assistant token and OpenAI key are collected in lane 7.
+- 2026-11-28: launched lane 0 (Haiku 5.5 medium, mt/cleanup) and lane 1 (Sonnet 5.5 high,
+  mt/foundation), each in its own worktree from 3bb6e37.
 
 ## Lane 0: Python and docs cleanup
 - [ ] 0.1  - [ ] 0.2
