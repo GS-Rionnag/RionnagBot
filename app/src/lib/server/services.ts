@@ -1,0 +1,126 @@
+/**
+ * Builds the one set of services shared by the website and the bot, and shuts them
+ * down together.
+ */
+import { REST } from 'discord.js';
+import { startBot as connectBot, type BotHandle } from './bot/bot.ts';
+import { buildRegistry, loadServers } from './bot/registry.ts';
+import { loadConfig, resolvePaths, type Config } from './config.ts';
+import { openDatabase, type Db } from './db/index.ts';
+import { acquireLock, legacyServiceActive, type Lock } from './instance.ts';
+import { createLogger, type Logger } from './log.ts';
+import { buildModules } from './servers/index.ts';
+import { createMembershipChecker, restFetchMember, type MembershipChecker } from './web/membership.ts';
+
+export interface Services {
+	config: Config;
+	db: Db;
+	membership: MembershipChecker;
+	log: Logger;
+	shutdown(): Promise<void>;
+}
+
+type StartBot = (
+	options: Parameters<typeof connectBot>[0]
+) => Promise<Pick<BotHandle, 'stop'>>;
+
+let services: Services | undefined;
+let starting: Promise<void> | undefined;
+
+export const botLockName = (clientId: string) => `rionnag-esports-bot-${clientId}`;
+
+export function getServices(): Services {
+	if (!services) throw new Error('Services are not started.');
+	return services;
+}
+
+export interface StartOptions {
+	dev: boolean;
+	env?: Record<string, string | undefined>;
+	startBot?: StartBot;
+	log?: Logger;
+}
+
+export function startServices(options: StartOptions): Promise<void> {
+	starting ??= start(options).catch((error: unknown) => {
+		starting = undefined;
+		throw error;
+	});
+	return starting;
+}
+
+async function start(options: StartOptions) {
+	const { dev, env = process.env, startBot = connectBot, log = createLogger('app') } = options;
+	// The launcher sets these; `npm run dev` runs from app/ and uses the defaults.
+	const fallback = resolvePaths(process.cwd());
+	const config = loadConfig({
+		envFile: env.ESPORTS_ENV_FILE ?? fallback.envFile,
+		rootDir: env.ESPORTS_ROOT ?? fallback.rootDir
+	});
+	const db = openDatabase(config.databasePath);
+	let lock: Lock | null = null;
+	let bot: Pick<BotHandle, 'stop'> | undefined;
+	try {
+		const rest = new REST({ version: '10', timeout: 8_000, retries: 1 }).setToken(
+			config.discordToken.reveal()
+		);
+		const membership = createMembershipChecker({
+			fetchMember: restFetchMember(rest, config.guilds.rionnag),
+			log
+		});
+
+		if (config.botEnabled && !dev) {
+			if (legacyServiceActive(config.rootDir)) {
+				throw new Error(
+					'The old service is running with the same bot. Stop it before starting this one.'
+				);
+			}
+			lock = await acquireLock(botLockName(config.clientId));
+			if (!lock) throw new Error('Another instance of this bot is already running.');
+			const servers = loadServers(buildRegistry(config), buildModules(config));
+			bot = await startBot({ config, servers, log: createLogger('bot') });
+		} else {
+			log.info(dev ? 'Dev server: bot stays offline' : 'BOT_ENABLED is false: bot stays offline');
+		}
+
+		services = {
+			config,
+			db,
+			membership,
+			log,
+			async shutdown() {
+				services = undefined;
+				starting = undefined;
+				await bot?.stop();
+				db.close();
+				await lock?.release();
+			}
+		};
+	} catch (error) {
+		db.close();
+		await lock?.release();
+		throw error;
+	}
+}
+
+let exiting = false;
+
+/** Stop cleanly when the supervisor asks, disappears, or the web server closes. */
+export function exitWithServices(): void {
+	const stop = async () => {
+		if (exiting) return;
+		exiting = true;
+		const timer = setTimeout(() => process.exit(1), 8_000);
+		try {
+			await services?.shutdown();
+		} finally {
+			clearTimeout(timer);
+			process.exit(0);
+		}
+	};
+	process.on('message', (message) => {
+		if ((message as { type?: unknown } | null)?.type === 'shutdown') void stop();
+	});
+	if (process.send) process.on('disconnect', () => void stop());
+	process.on('sveltekit:shutdown' as 'beforeExit', () => void stop());
+}

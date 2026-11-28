@@ -1,0 +1,119 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { acquireLock } from '../src/lib/server/instance.ts';
+import {
+	botLockName,
+	getServices,
+	startServices as start,
+	type StartOptions
+} from '../src/lib/server/services.ts';
+import { silentLogger } from './helpers.ts';
+
+const startServices = (options: StartOptions) => start({ log: silentLogger, ...options });
+
+let root: string;
+let clientId: string;
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), 'esports-services-'));
+	mkdirSync(join(root, 'app'));
+	// A unique fake application ID keeps the bot lock private to this test run.
+	clientId = `9${Date.now()}${Math.floor(Math.random() * 1000)}`.padEnd(18, '0').slice(0, 18);
+});
+afterEach(async () => {
+	try {
+		await getServices().shutdown();
+	} catch {
+		// not started
+	}
+	rmSync(root, { recursive: true, force: true });
+});
+
+function env(botEnabled: boolean) {
+	const envFile = join(root, 'app', 'esports.env');
+	writeFileSync(
+		envFile,
+		[
+			`BOT_ENABLED=${botEnabled}`,
+			'DISCORD_TOKEN=fake-token',
+			`DISCORD_CLIENT_ID=${clientId}`,
+			'DISCORD_CLIENT_SECRET=fake-secret',
+			'PUBLIC_ORIGIN=http://localhost:8100'
+		].join('\n')
+	);
+	return { ESPORTS_ENV_FILE: envFile, ESPORTS_ROOT: root };
+}
+
+const fakeBot = () => {
+	const stop = vi.fn().mockResolvedValue(undefined);
+	return { stop, start: vi.fn().mockResolvedValue({ stop }) };
+};
+
+describe('startServices', () => {
+	test('opens the database and leaves Discord alone while the bot is off', async () => {
+		const bot = fakeBot();
+		await startServices({ dev: false, env: env(false), startBot: bot.start });
+		expect(existsSync(join(root, 'data/servers/rionnag/esports.sqlite3'))).toBe(true);
+		expect(getServices().db.open).toBe(true);
+		expect(bot.start).not.toHaveBeenCalled();
+	});
+
+	test('never connects the bot from the dev server', async () => {
+		const bot = fakeBot();
+		await startServices({ dev: true, env: env(true), startBot: bot.start });
+		expect(bot.start).not.toHaveBeenCalled();
+	});
+
+	test('connects once, and shutdown releases everything', async () => {
+		const bot = fakeBot();
+		const options = { dev: false, env: env(true), startBot: bot.start };
+		await startServices(options);
+		await startServices(options);
+		expect(bot.start).toHaveBeenCalledTimes(1);
+		expect(await acquireLock(botLockName(clientId))).toBeNull();
+		const { db, shutdown } = getServices();
+		await shutdown();
+		expect(bot.stop).toHaveBeenCalled();
+		expect(db.open).toBe(false);
+		const free = await acquireLock(botLockName(clientId));
+		expect(free).not.toBeNull();
+		await free!.release();
+		expect(() => getServices()).toThrow();
+	});
+
+	test('refuses to connect while another instance holds the bot', async () => {
+		const held = await acquireLock(botLockName(clientId));
+		const bot = fakeBot();
+		await expect(
+			startServices({ dev: false, env: env(true), startBot: bot.start })
+		).rejects.toThrow(/already/i);
+		expect(bot.start).not.toHaveBeenCalled();
+		await held!.release();
+	});
+
+	test('refuses to connect while the old service is running', async () => {
+		mkdirSync(join(root, 'data', 'service'), { recursive: true });
+		writeFileSync(
+			join(root, 'data', 'service', 'status.json'),
+			JSON.stringify({ state: 'running', heartbeat: Date.now() / 1000 })
+		);
+		const bot = fakeBot();
+		await expect(
+			startServices({ dev: false, env: env(true), startBot: bot.start })
+		).rejects.toThrow(/old service/i);
+		expect(bot.start).not.toHaveBeenCalled();
+		expect(() => getServices()).toThrow();
+	});
+
+	test('releases the lock if the login fails', async () => {
+		const start = vi.fn().mockRejectedValue(new Error('An invalid token was provided.'));
+		await expect(
+			startServices({ dev: false, env: env(true), startBot: start })
+		).rejects.toThrow(/invalid token/);
+		const free = await acquireLock(botLockName(clientId));
+		expect(free).not.toBeNull();
+		await free!.release();
+	});
+});
