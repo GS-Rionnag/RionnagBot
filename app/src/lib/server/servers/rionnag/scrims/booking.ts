@@ -17,6 +17,7 @@ export type BookingResult =
 	| 'lineup_changed'
 	| 'invalid_rank'
 	| 'opponents_changed'
+	| 'advert_claimed'
 	| 'not_booked';
 
 export function lineupKey(players: readonly Player[]): string {
@@ -38,10 +39,15 @@ export type AdvertStatus =
 export type OwnerSession = Session & {
 	players: SessionPlayer[];
 	advertStatus: AdvertStatus | null;
+	advertMayBePosted: boolean;
+	advertGuildId: string | null;
+	advertChannelId: string | null;
+	advertMessageId: string | null;
 };
 
 const SESSION_COLUMNS = `s.id, s.starts_at AS startsAt, s.ends_at AS endsAt,
 	s.status, s.opponent_url AS opponentUrl`;
+const ADVERT_MAY_BE_POSTED = "a.status IN ('sending', 'uncertain', 'sent', 'delete_pending')";
 
 export function confirmedAt(db: Db, start: number): Session | undefined {
 	return db.prepare(`SELECT ${SESSION_COLUMNS} FROM scrim_sessions s
@@ -141,12 +147,18 @@ export function stopQueuedAdvert(db: Db, sessionId: number, now: number): void {
 		WHERE session_id = ? AND status = 'queued'`).run(now, sessionId);
 }
 
-export function cancelBooking(db: Db, sessionId: number, now: number): BookingResult {
+export function cancelBooking(
+	db: Db, sessionId: number, now: number, acknowledgedAdvert = false
+): BookingResult {
 	return db.transaction((): BookingResult => {
-		const result = db.prepare(`UPDATE scrim_sessions SET status = 'cancelled', cancelled_at = ?
-			WHERE game = ? AND id = ? AND status = 'confirmed' AND ends_at > ?`)
-			.run(now, SCRIM_GAME, sessionId, now);
-		if (!result.changes) return 'not_booked';
+		const claimed = db.prepare(`SELECT COALESCE(${ADVERT_MAY_BE_POSTED}, 0)
+			FROM scrim_sessions s LEFT JOIN advert_queue a ON a.session_id = s.id
+			WHERE s.game = ? AND s.id = ? AND s.status = 'confirmed' AND s.ends_at > ?`)
+			.pluck().get(SCRIM_GAME, sessionId, now);
+		if (claimed === undefined) return 'not_booked';
+		if (claimed && !acknowledgedAdvert) return 'advert_claimed';
+		db.prepare("UPDATE scrim_sessions SET status = 'cancelled', cancelled_at = ? WHERE id = ?")
+			.run(now, sessionId);
 		stopQueuedAdvert(db, sessionId, now);
 		return 'ok';
 	}).immediate();
@@ -204,15 +216,21 @@ export function publicBookings(db: Db, now: number) {
 }
 
 export function ownerBookings(db: Db, now: number): OwnerSession[] {
-	const sessions = db.prepare(`SELECT ${SESSION_COLUMNS}, a.status AS advertStatus
+	const sessions = db.prepare(`SELECT ${SESSION_COLUMNS}, a.status AS advertStatus,
+		COALESCE(${ADVERT_MAY_BE_POSTED}, 0) AS advertMayBePosted, a.destination_guild_id AS advertGuildId,
+		a.destination_channel_id AS advertChannelId, a.message_id AS advertMessageId
 		FROM scrim_sessions s LEFT JOIN advert_queue a ON a.session_id = s.id
-		WHERE s.game = ? AND s.ends_at > ? ORDER BY s.starts_at, s.id
-	`).all(SCRIM_GAME, now) as Omit<OwnerSession, 'players'>[];
+		WHERE s.game = ? AND (s.ends_at > ? OR (s.status = 'cancelled' AND ${ADVERT_MAY_BE_POSTED}))
+		ORDER BY s.starts_at, s.id
+	`).all(SCRIM_GAME, now) as (Omit<OwnerSession, 'players' | 'advertMayBePosted'> & {
+		advertMayBePosted: number;
+	})[];
 	const roster = db.prepare(`SELECT m.discord_id AS discordId, m.display_name AS displayName,
 		p.role, p.status FROM session_players p JOIN members m USING (discord_id)
 		WHERE p.session_id = ? ORDER BY m.display_name, m.discord_id`);
 	return sessions.map((session) => ({
 		...session,
+		advertMayBePosted: Boolean(session.advertMayBePosted),
 		players: roster.all(session.id) as SessionPlayer[]
 	}));
 }

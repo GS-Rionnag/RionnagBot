@@ -13,7 +13,7 @@ import discord
 
 from rionnag.instance import SingleInstance
 
-from .adverts import Adverts, post_once
+from .adverts import ADVERT_SCHEMA_VERSION, Adverts, post_once
 from .collector import Collector
 from .config import load_settings, snowflake
 from .extraction import Extractor
@@ -74,12 +74,13 @@ async def connect(gateway, token):
 
 
 async def run(args, settings):
-    store = open_store(args.database)
+    minimum_version = ADVERT_SCHEMA_VERSION if settings.destination else 1
+    store = open_store(args.database, minimum_version=minimum_version)
     if store is None:
         log.info("Waiting for the app database migration")
     while store is None:
         await asyncio.sleep(1)
-        store = open_store(args.database)
+        store = open_store(args.database, minimum_version=minimum_version)
 
     with closing(store.db):
         runner = await start_search(args.port, settings.browser_fallback)

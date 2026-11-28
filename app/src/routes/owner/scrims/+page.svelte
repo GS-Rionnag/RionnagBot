@@ -10,7 +10,7 @@
 		rankMinimum === rankMaximum ? rankMinimum : `${rankMinimum} – ${rankMaximum}`;
 	const statusText = {
 		queued: 'Advert queued',
-		sending: 'Sending advert',
+		sending: 'Advert claimed for delivery',
 		sent: 'Advert sent',
 		uncertain: 'Advert delivery unconfirmed',
 		failed: 'Advert failed',
@@ -86,6 +86,7 @@
 {#if !data.bookings.length}<p class="hint">No upcoming bookings.</p>{/if}
 {#each data.bookings as booking (booking.id)}
 	{@const playing = booking.players.filter(({ status }) => status === 'playing')}
+	{@const advertClaimed = booking.advertMayBePosted || (form?.session === booking.id && form.advertClaimed)}
 	<section class="card" aria-labelledby="booking-{booking.id}">
 		<h3 id="booking-{booking.id}">{scrimTime(booking.startsAt, data.timeZone, booking.endsAt)}</h3>
 		<p>
@@ -95,6 +96,21 @@
 		</p>
 		{#if booking.status === 'confirmed' && playing.length < 6}
 			<p class="notice warn" role="status">The lineup is short. {playing.length}/6 players remain.</p>
+		{/if}
+		{#if booking.status === 'cancelled' && booking.advertMayBePosted}
+			<p class="notice warn">
+				{#if booking.advertUrl}
+					<a href={booking.advertUrl} target="_blank" rel="external noreferrer">Open the posted advert</a>
+					and delete it in Discord if it is still up.
+				{:else if booking.advertMessageId}
+					Delete message {booking.advertMessageId} in Discord channel {booking.advertChannelId} if it is still up.
+				{:else if booking.advertDestination}
+					<a href={booking.advertDestination} target="_blank" rel="external noreferrer">Check the advert channel</a>
+					and delete the advert if it appears.
+				{:else}
+					Check the advert destination in Discord and delete the advert if it appears.
+				{/if}
+			</p>
 		{/if}
 		<dl>
 			{#each SCRIM_ROLES as role (role)}
@@ -113,6 +129,12 @@
 				<form method="POST" use:enhance class="cancel">
 					<input type="hidden" name="session" value={booking.id} />
 					<label><input type="checkbox" name="confirm" value="cancel" required /> Cancel this booking</label>
+					{#if advertClaimed}
+						<label>
+							<input type="checkbox" name="advert" value="acknowledged" required />
+							Delivery has been claimed. I’ll check Discord and delete the advert if it posts.
+						</label>
+					{/if}
 					<button class="button secondary small" name="intent" value="cancel">Confirm cancellation</button>
 				</form>
 			</details>

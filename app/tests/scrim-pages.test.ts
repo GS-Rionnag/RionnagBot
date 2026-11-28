@@ -163,3 +163,33 @@ test('manual confirmation appears on the dashboard and the member can withdraw',
 		bookings: [{ players: expect.arrayContaining([{ displayName: 'Player 1', role: 'vanguard', status: 'withdrawn' }]) }]
 	});
 });
+
+test('a claim after the cancellation form opened requires consent and the owner can find the posted advert', async () => {
+	const [player] = readyTeam(db);
+	await post(ownerActions.default, OWNER, '/owner/scrims', {
+		intent: 'advert', start: String(START), lineup: currentKey(db), minimum: '', maximum: ''
+	});
+	const cancel = { intent: 'cancel', session: '1', confirm: 'cancel' };
+	expect(await open(ownerPage, OWNER, '/owner/scrims')).toMatchObject({
+		bookings: [{ advertStatus: 'queued', advertMayBePosted: false }]
+	});
+	db.prepare(`UPDATE advert_queue SET status = 'sending', destination_guild_id = '200000000000000001',
+		destination_channel_id = '200000000000000002'`).run();
+	expect(await post(ownerActions.default, OWNER, '/owner/scrims', cancel))
+		.toMatchObject({ status: 409, data: { advertClaimed: true } });
+	expect(await open(ownerPage, OWNER, '/owner/scrims')).toMatchObject({
+		bookings: [{ status: 'confirmed', advertMayBePosted: true }]
+	});
+	expect(await post(ownerActions.default, OWNER, '/owner/scrims', { ...cancel, advert: 'acknowledged' }))
+		.toEqual({ redirect: '/owner/scrims#bookings' });
+	db.prepare("UPDATE advert_queue SET status = 'sent', message_id = '200000000000000003'").run();
+	vi.setSystemTime(new Date((START + 7201) * 1000));
+	expect(await open(ownerPage, OWNER, '/owner/scrims')).toMatchObject({
+		bookings: [{
+			status: 'cancelled', advertStatus: 'sent',
+			advertUrl: 'https://discord.com/channels/200000000000000001/200000000000000002/200000000000000003'
+		}]
+	});
+	expect(await open(ownerPage, player, '/owner/scrims')).toEqual({ error: 403 });
+	expect(db.prepare('SELECT COUNT(*) FROM discord_trash').pluck().get()).toBe(0);
+});

@@ -81,9 +81,10 @@ class AdvertsTest(unittest.IsolatedAsyncioTestCase):
         self.send.assert_awaited_once_with(60, CONTENT, "1")
         self.assertEqual(self.job()["status"], "sent")
         self.assertEqual(self.job()["destination_channel_id"], "60")
+        self.assertEqual(self.job()["destination_guild_id"], "20")
         self.assertEqual(self.guild.fetch_member.await_count, 6)
 
-    async def test_cancellation_or_withdrawal_during_membership_lookup_blocks_send(self):
+    async def test_withdrawal_during_membership_lookup_blocks_send(self):
         async def member(mid):
             self.db.execute("UPDATE session_players SET status = 'withdrawn' WHERE discord_id = '31'")
             return SimpleNamespace(id=mid, bot=False)
@@ -92,6 +93,18 @@ class AdvertsTest(unittest.IsolatedAsyncioTestCase):
         await self.adverts().run_once()
         self.send.assert_not_called()
         self.assertEqual(self.job()["status"], "failed")
+
+    async def test_cancellation_before_claim_never_sends(self):
+        async def member(mid):
+            with self.store.write():
+                self.db.execute("UPDATE scrim_sessions SET status = 'cancelled'")
+                self.db.execute("UPDATE advert_queue SET status = 'cancelled' WHERE status = 'queued'")
+            return SimpleNamespace(id=mid, bot=False)
+
+        self.guild.fetch_member.side_effect = member
+        await self.adverts().run_once()
+        self.send.assert_not_called()
+        self.assertEqual(self.job()["status"], "cancelled")
 
     async def test_crash_or_timeout_after_send_recovers_without_second_post(self):
         self.send.side_effect = TimeoutError
@@ -103,6 +116,19 @@ class AdvertsTest(unittest.IsolatedAsyncioTestCase):
         self.send.assert_awaited_once()
         self.assertEqual(self.job()["status"], "sent")
         self.assertEqual(self.job()["message_id"], "75")
+
+    async def test_cancellation_after_claim_leaves_the_post_receipt_for_the_owner(self):
+        async def send_after_cancel(*args):
+            self.assertEqual(self.job()["status"], "sending")
+            self.db.execute("UPDATE scrim_sessions SET status = 'cancelled'")
+            return "123456789012345678"
+
+        self.send.side_effect = send_after_cancel
+        await self.adverts().run_once()
+        self.send.assert_awaited_once()
+        self.assertEqual(self.job()["status"], "sent")
+        self.assertEqual(self.job()["destination_guild_id"], "20")
+        self.assertEqual(self.job()["message_id"], "123456789012345678")
 
     async def test_member_without_a_second_role_plays_the_main_role(self):
         self.db.execute("UPDATE profiles SET second_role = NULL")

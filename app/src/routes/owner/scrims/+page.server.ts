@@ -18,6 +18,7 @@ async function ownerContext(locals: App.Locals, fresh = false) {
 }
 
 const integer = (value: unknown) => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+const snowflake = (id: string | null): id is string => id !== null && /^\d{17,20}$/.test(id);
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const { db, discordId, now } = await ownerContext(locals);
@@ -25,10 +26,18 @@ export const load: PageServerLoad = async ({ locals }) => {
 		timeZone: getProfile(db, discordId, SCRIM_GAME)?.timeZone ?? 'UTC',
 		ranks: ADVERT_RANKS,
 		ready: readyTimes(db, now),
-		bookings: ownerBookings(db, now).map(({ players, ...booking }) => ({
-			...booking,
-			players: players.map(({ displayName, role, status }) => ({ displayName, role, status }))
-		}))
+		bookings: ownerBookings(db, now).map(({ players, advertGuildId, ...booking }) => {
+			const { advertChannelId, advertMessageId } = booking;
+			const destination = snowflake(advertGuildId) && snowflake(advertChannelId)
+				? `https://discord.com/channels/${advertGuildId}/${advertChannelId}`
+				: null;
+			return {
+				...booking,
+				advertDestination: destination,
+				advertUrl: destination && snowflake(advertMessageId) ? `${destination}/${advertMessageId}` : null,
+				players: players.map(({ displayName, role, status }) => ({ displayName, role, status }))
+			};
+		})
 	};
 };
 
@@ -40,10 +49,16 @@ export const actions: Actions = {
 		if (intent === 'cancel') {
 			const session = integer(form.get('session'));
 			if (form.get('confirm') !== 'cancel' || !Number.isSafeInteger(session)) {
-				return fail(400, { session, message: 'Confirm the cancellation before continuing.' });
+				return fail(400, { session, advertClaimed: false, message: 'Confirm the cancellation before continuing.' });
 			}
-			if (cancelBooking(db, session, now) !== 'ok') {
-				return fail(409, { session, message: 'That scrim has already ended or been cancelled.' });
+			const result = cancelBooking(db, session, now, form.get('advert') === 'acknowledged');
+			if (result === 'advert_claimed') {
+				return fail(409, {
+					session, advertClaimed: true, message: 'Delivery has been claimed. Review the advert warning and confirm again.'
+				});
+			}
+			if (result !== 'ok') {
+				return fail(409, { session, advertClaimed: false, message: 'That scrim has already ended or been cancelled.' });
 			}
 			getServices().changed();
 			redirect(303, '/owner/scrims#bookings');

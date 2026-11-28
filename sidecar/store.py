@@ -25,7 +25,7 @@ class Source:
     revision: int = 1
 
 
-def open_store(path: Path) -> "Store | None":
+def open_store(path: Path, *, minimum_version=1) -> "Store | None":
     try:
         db = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True, isolation_level=None)
     except sqlite3.OperationalError as error:
@@ -36,7 +36,7 @@ def open_store(path: Path) -> "Store | None":
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA busy_timeout = 5000")
         db.execute("PRAGMA foreign_keys = ON")
-        if db.execute("PRAGMA user_version").fetchone()[0] >= 1:
+        if db.execute("PRAGMA user_version").fetchone()[0] >= minimum_version:
             if db.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
                 raise RuntimeError("The app database must be in WAL mode")
             return Store(db)

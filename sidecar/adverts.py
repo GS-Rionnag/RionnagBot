@@ -16,6 +16,7 @@ from .offers import CANONICAL_RANKS, rank_key
 
 log = logging.getLogger(__name__)
 GAME = "marvel-rivals"
+ADVERT_SCHEMA_VERSION = 5
 COMPOSITION = {"vanguard": 2, "duelist": 2, "strategist": 2}
 RECOVERY_SECONDS = 120
 DISCORD_READ_ERRORS = (discord.HTTPException, RequestsError, OSError, TimeoutError)
@@ -165,10 +166,12 @@ class Adverts:
                            from_status=("queued",))
                 return
             self.store.db.execute(
-                """UPDATE advert_queue SET status = 'sending', destination_channel_id = ?, updated_at = ?,
-                   error = NULL WHERE id = ?""",
-                (str(channel.id), int(self.clock()), current["id"]),
+                """UPDATE advert_queue SET status = 'sending', destination_channel_id = ?,
+                   destination_guild_id = ?, updated_at = ?, error = NULL WHERE id = ?""",
+                (str(channel.id), str(channel.guild.id), int(self.clock()), current["id"]),
             )
+        # The committed claim is the point after which the sidecar may deliver even if
+        # the owner cancels. Keep the result for the owner to handle in Discord.
         try:
             message_id = await self.send(channel.id, current["content"], str(current["id"]))
         except (aiohttp.ClientError, OSError, ValueError, RuntimeError):
@@ -180,7 +183,7 @@ class Adverts:
         reason = "Delivery unconfirmed; check the destination manually"
         if job["destination_channel_id"] == str(self.destination_id):
             channel = await self.channel(self.destination_id)
-            if channel is not None:
+            if channel is not None and job["destination_guild_id"] in {None, str(channel.guild.id)}:
                 attempted_at = job["updated_at"]
                 after = datetime.fromtimestamp(attempted_at - 1, UTC)
                 before = datetime.fromtimestamp(attempted_at + RECOVERY_SECONDS, UTC)
@@ -190,15 +193,17 @@ class Adverts:
                     if message.author.id == owner_id and message.content == job["content"]
                 ]
                 if len(matches) == 1:
-                    self.state(job["id"], "sent", message_id=matches[0])
+                    self.state(job["id"], "sent", message_id=matches[0], guild_id=str(channel.guild.id))
                     return
         self.state(job["id"], "uncertain", reason)
 
-    def state(self, job_id, status, reason=None, message_id=None, *, from_status=("sending", "uncertain")):
+    def state(self, job_id, status, reason=None, message_id=None, *, guild_id=None,
+              from_status=("sending", "uncertain")):
         # Keep the claim time intact until delivery is confirmed for bounded history reconciliation.
         self.store.db.execute(
             f"""UPDATE advert_queue SET status = ?, error = ?, message_id = ?,
+                destination_guild_id = coalesce(?, destination_guild_id),
                 updated_at = CASE WHEN ? = 'uncertain' THEN updated_at ELSE ? END
                 WHERE id = ? AND status IN ({','.join('?' for _ in from_status)})""",
-            (status, reason, message_id, status, int(self.clock()), job_id, *from_status),
+            (status, reason, message_id, guild_id, status, int(self.clock()), job_id, *from_status),
         )

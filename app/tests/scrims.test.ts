@@ -251,7 +251,8 @@ describe('booking workflow', () => {
 		expect(removeMember(db, ids[0], NOW + 2)).toBe(true);
 		expect(breaks()).toBe(1);
 		expect(scalar('SELECT count(*) FROM session_players')).toBe(5);
-		expect(cancelBooking(db, 1, NOW + 3)).toBe('ok');
+		expect(cancelBooking(db, 1, NOW + 3)).toBe('advert_claimed');
+		expect(cancelBooking(db, 1, NOW + 3, true)).toBe('ok');
 		expect(cancelBooking(db, 1, NOW + 4)).toBe('not_booked');
 		expect(db.prepare('SELECT status, destination_channel_id, content, updated_at FROM advert_queue').get())
 			.toEqual({ status: 'uncertain', destination_channel_id: '123', content: `LFS at <t:${START}:F>`, updated_at: NOW + 1 });
