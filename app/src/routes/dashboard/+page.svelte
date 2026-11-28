@@ -14,6 +14,21 @@
 	<p class="notice ok" role="status">{data.notice}</p>
 {/if}
 
+<section class="card" aria-labelledby="teams">
+	<h2 id="teams">Your teams</h2>
+	{#if data.teams.length}
+		<ul>
+			{#each data.teams as team (team.guildId)}
+				<li class="team">
+					<a href={resolve('/team/[guild]/scrims', { guild: team.guildId })}>{team.name}</a>
+				</li>
+			{/each}
+		</ul>
+	{:else}
+		<p>You're not on a team yet. Open your team's invite link to join it.</p>
+	{/if}
+</section>
+
 {#each data.games as game (game.key)}
 	<section class="card" aria-labelledby="status-{game.key}">
 		<h2 id="status-{game.key}">{game.name}</h2>
@@ -100,6 +115,11 @@
 		padding: 0.4rem 0;
 		border-top: 1px solid var(--border);
 		color: var(--muted);
+	}
+	li.team {
+		display: block;
+		font-weight: 600;
+		color: var(--text);
 	}
 	li.free {
 		color: var(--text);

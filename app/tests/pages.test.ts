@@ -1,63 +1,33 @@
 /** The signed-in pages and endpoints as SvelteKit calls them, against temporary services. */
-import { isHttpError, isRedirect } from '@sveltejs/kit';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getProfile } from '../src/lib/server/profiles/store.ts';
-import { getServices, startServices, type Services } from '../src/lib/server/services.ts';
-import { upsertMember, type Member } from '../src/lib/server/web/members.ts';
+import { upsertMember } from '../src/lib/server/web/members.ts';
 import { POST as search } from '../src/routes/api/rivals-search/+server.ts';
 import { load as dashboard } from '../src/routes/dashboard/+page.server.ts';
 import { actions, load as profilePage } from '../src/routes/profile/[game]/+page.server.ts';
-import { silentLogger } from './helpers.ts';
+import {
+	call,
+	GUILD,
+	ME,
+	outcome,
+	signedIn,
+	signedOut,
+	startSite,
+	type Site
+} from './site-harness.ts';
 
-const ME = '100000000000000001';
-const member: Member = { discordId: ME, username: 'p', displayName: 'Pat', avatarHash: null };
 const account = { uid: '555', name: 'Player' };
 
-let root: string;
-let services: Services;
+let site: Site;
+let services: Site['services'];
 
-beforeAll(async () => {
-	root = mkdtempSync(join(tmpdir(), 'esports-pages-'));
-	mkdirSync(join(root, 'app'));
-	const envFile = join(root, 'app', 'esports.env');
-	writeFileSync(
-		envFile,
-		`DISCORD_TOKEN=fake-token\nDISCORD_CLIENT_ID=111111111111111111\n` +
-			`DISCORD_CLIENT_SECRET=fake-secret\nPUBLIC_ORIGIN=http://localhost:8100\n`
-	);
-	await startServices({
-		dev: false,
-		env: { ESPORTS_ENV_FILE: envFile, ESPORTS_ROOT: root },
-		log: silentLogger
-	});
-	services = getServices();
-});
-afterAll(async () => {
-	await services.shutdown();
-	rmSync(root, { recursive: true, force: true });
-});
-
-beforeEach(() => {
-	services.db.prepare('DELETE FROM members').run();
-	upsertMember(
-		services.db,
-		{ id: ME, username: 'p', displayName: 'Pat', avatar: null },
-		1_800_000_000
-	);
+beforeEach(async () => {
 	// Discord and the sidecar are replaced: nothing here leaves the machine.
-	services.membership = vi.fn(async () => 'member' as const);
-	services.rivals = vi.fn(async () => ({ ok: true as const, players: [account] }));
+	site = await startSite();
+	services = site.services;
+	await services.teams.sync.join(GUILD, ME);
 });
-
-const call = (handler: unknown, event: object) =>
-	(handler as (event: object) => unknown)(event);
-
-const signedIn = { user: member, unverified: false };
-const signedOut = { user: null, unverified: false };
-const unverified = { user: null, unverified: true };
+afterEach(() => site.stop());
 
 describe('account search endpoint', () => {
 	const post = (locals: App.Locals, body: string) =>
@@ -79,9 +49,20 @@ describe('account search endpoint', () => {
 		expect(services.rivals).toHaveBeenCalledWith(ME, 'Player');
 	});
 
-	test('is only for signed-in members', async () => {
+	test('is only for signed-in people', async () => {
 		expect((await post(signedOut, '{"username":"Player"}')).status).toBe(401);
-		expect((await post(unverified, '{"username":"Player"}')).status).toBe(503);
+		expect(services.rivals).not.toHaveBeenCalled();
+	});
+
+	test('waits until someone has joined a team or already has a profile', async () => {
+		await submit();
+		await services.teams.sync.remove(GUILD, ME);
+		expect((await post(signedIn, '{"username":"Player"}')).status).toBe(200);
+		services.db.prepare('DELETE FROM profiles').run();
+		vi.mocked(services.rivals).mockClear();
+		const response = await post(signedIn, '{"username":"Player"}');
+		expect(response.status).toBe(403);
+		expect((await response.json()).message).toMatch(/invite link/);
 		expect(services.rivals).not.toHaveBeenCalled();
 	});
 
@@ -111,19 +92,6 @@ describe('account search endpoint', () => {
 });
 
 const GAME = 'marvel-rivals';
-
-/** Runs a load or action and reports what SvelteKit would do with it. */
-async function outcome(
-	run: () => unknown
-): Promise<{ value?: unknown; redirect?: string; error?: number }> {
-	try {
-		return { value: await run() };
-	} catch (thrown) {
-		if (isRedirect(thrown)) return { redirect: thrown.location };
-		if (isHttpError(thrown)) return { error: thrown.status };
-		throw thrown;
-	}
-}
 
 const openDashboard = async (locals: App.Locals = signedIn, query = '') =>
 	outcome(() =>
@@ -159,9 +127,8 @@ const failure = (status: number, errors: Record<string, unknown>) => ({
 const saved = () => getProfile(services.db, ME, GAME);
 
 describe('dashboard', () => {
-	test('is only for confirmed members', async () => {
+	test('is only for signed-in people', async () => {
 		expect(await openDashboard(signedOut)).toEqual({ redirect: '/' });
-		expect(await openDashboard(unverified)).toEqual({ error: 503 });
 	});
 
 	test('invites a new member to set up a profile', async () => {
@@ -203,9 +170,8 @@ describe('dashboard', () => {
 });
 
 describe('profile page', () => {
-	test('is only for confirmed members and known games', async () => {
+	test('is only for signed-in people and known games', async () => {
 		expect(await openProfile(signedOut)).toEqual({ redirect: '/' });
-		expect(await openProfile(unverified)).toEqual({ error: 503 });
 		expect(await openProfile(signedIn, 'chess')).toEqual({ error: 404 });
 		expect(await submit({}, signedOut)).toEqual({ redirect: '/' });
 		expect(await submit({}, signedIn, 'chess')).toEqual({ error: 404 });
@@ -230,10 +196,9 @@ describe('profile page', () => {
 });
 
 describe('saving the profile', () => {
-	test('saves and returns to the dashboard, checking membership afresh', async () => {
+	test('saves and returns to the dashboard', async () => {
 		expect(await submit()).toEqual({ redirect: '/dashboard?saved=profile' });
 		expect(saved()).toMatchObject({ accountUid: '555' });
-		expect(services.membership).toHaveBeenCalledWith(ME, true);
 	});
 
 	test('keeps the saved account when it is not changed', async () => {
@@ -275,17 +240,6 @@ describe('saving the profile', () => {
 		const result = await submit();
 		expect(result).toEqual(failure(409, { account: expect.any(String) }));
 		expect(JSON.stringify(result)).not.toContain('Other');
-		expect(saved()).toBeNull();
-	});
-
-	test('rechecks membership with Discord before saving', async () => {
-		for (const [answer, status] of [
-			['not_member', 403],
-			['unknown', 503]
-		] as const) {
-			services.membership = async () => answer;
-			expect(await submit()).toEqual(failure(status, { form: expect.any(String) }));
-		}
 		expect(saved()).toBeNull();
 	});
 });

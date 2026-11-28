@@ -41,21 +41,8 @@ export const load: PageServerLoad = ({ locals, params }) => {
 export const actions: Actions = {
 	default: async ({ locals, params, request }) => {
 		const { user, game } = context(locals, params.game);
-		const { db, membership, picks } = getServices();
+		const { db, picks } = getServices();
 		const refuse = (status: number, errors: SignupErrors) => fail(status, { errors });
-
-		// Saving asks Discord again rather than trusting a recent answer.
-		const answer = await membership(user.discordId, true);
-		if (answer === 'unknown') {
-			return refuse(503, {
-				form: 'Discord could not confirm your membership. Nothing was lost: try again in a minute.'
-			});
-		}
-		if (answer === 'not_member') {
-			return refuse(403, {
-				form: 'You need to be in the RIONNAG eSports Discord server to save a profile.'
-			});
-		}
 
 		const form = await request.formData();
 		const profile = getProfile(db, user.discordId, game.key);
@@ -72,7 +59,7 @@ export const actions: Actions = {
 		if (result.ok) redirect(303, '/dashboard?saved=profile');
 		if (result.reason === 'account_taken') {
 			return refuse(409, {
-				account: 'Another player already uses that account. If it is yours, ask a manager for help.'
+				account: 'Another player already uses that account. Pick your own.'
 			});
 		}
 		return refuse(409, { form: 'Please log out, log in again and retry.' });

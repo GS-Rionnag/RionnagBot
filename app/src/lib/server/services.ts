@@ -5,7 +5,7 @@
 import { REST } from 'discord.js';
 import { startBot as connectBot, type BotHandle } from './bot/bot.ts';
 import { loadFeatures } from './bot/features.ts';
-import { loadConfig, resolvePaths, RIONNAG_GUILD_ID, type Config } from './config.ts';
+import { loadConfig, resolvePaths, type Config } from './config.ts';
 import { openDatabase, type Db } from './db/index.ts';
 import { buildFeatures } from './features/index.ts';
 import { restTeamDiscord, type TeamDiscord } from './features/teams/discord.ts';
@@ -14,13 +14,11 @@ import { acquireLock, GATEWAY_LOCK, legacyServiceActive, siteLockName, type Lock
 import { createLogger, type Logger } from './log.ts';
 import { createPickSigner, type PickSigner } from './rivals/picks.ts';
 import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
-import { createMembershipChecker, restFetchMember, type MembershipChecker } from './web/membership.ts';
 
 export interface Services {
 	config: Config;
 	db: Db;
 	teams: Teams;
-	membership: MembershipChecker;
 	rivals: RivalsSearch;
 	picks: PickSigner;
 	log: Logger;
@@ -46,8 +44,6 @@ export interface StartOptions {
 	acquireGatewayLock?: () => Promise<Lock | null>;
 	/** What teams do in Discord. Defaults to the REST API with the bot token. */
 	teamDiscord?: TeamDiscord;
-	/** Is this Discord user in the server the site is limited to? Defaults to asking Discord. */
-	fetchMember?: (discordId: string) => Promise<boolean>;
 	log?: Logger;
 }
 
@@ -78,9 +74,6 @@ async function start(options: StartOptions) {
 		const rest = new REST({ version: '10', timeout: 8_000, retries: 1 }).setToken(
 			config.discordToken.reveal()
 		);
-		// Sign-in stays limited to the RIONNAG server until team invite links replace it.
-		const fetchMember = options.fetchMember ?? restFetchMember(rest, RIONNAG_GUILD_ID);
-		const membership = createMembershipChecker({ fetchMember, log });
 		const teamDiscord = options.teamDiscord ?? restTeamDiscord(rest, config.clientId);
 		const teams = createTeams({ db, discord: teamDiscord, log: createLogger('teams') });
 
@@ -106,7 +99,6 @@ async function start(options: StartOptions) {
 			config,
 			db,
 			teams,
-			membership,
 			rivals: createRivalsSearch({ port: config.sidecarPort, log }),
 			picks: createPickSigner(),
 			log,

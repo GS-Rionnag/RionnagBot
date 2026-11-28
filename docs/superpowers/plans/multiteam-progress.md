@@ -64,7 +64,7 @@ Lane 1 notes for later lanes (differences from the plan):
   docs/ still describe the single-server design.
 
 ## Lane 2: Teams and site
-- [x] 2.1  - [x] 2.2  - [x] 2.3  - [ ] 2.4  - [ ] 2.5
+- [x] 2.1  - [x] 2.2  - [x] 2.3  - [x] 2.4  - [ ] 2.5
 
 - 2.1 done: `lib/ranks.ts` (RANKS, rankIndex, isRankRange) and `features/teams/store.ts`. Next: 2.2.
   Nothing half-finished.
@@ -74,6 +74,8 @@ Lane 1 notes for later lanes (differences from the plan):
 - 2.3 done: role sync both ways (member events, last-Manager restore), departures, startup
   reconcile, bot-removal lifecycle with 30-day purge, `onMemberRemoved` hook. Next: 2.4. Nothing
   half-finished.
+- 2.4 done: open Discord sign-in, about page, invite links, team switcher, `requireTeam` guard and a
+  placeholder `/team/[guild]/scrims` page (lane 4 replaces it). Next: 2.5. Nothing half-finished.
 
 ## Lane 3: Sidecar
 - [ ] 3.1  - [ ] 3.2  - [ ] 3.3  - [ ] 3.4

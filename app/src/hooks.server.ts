@@ -25,23 +25,22 @@ export const handleError: HandleServerError = ({ kind, error }) => {
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
-	const { config, db, membership } = getServices();
+	const { config, db } = getServices();
 	const { method, headers } = event.request;
 	if (!isSameOriginRequest(method, headers.get('origin'), config.publicOrigin)) {
 		return new Response('Cross-site requests are not allowed.', { status: 403 });
 	}
 
 	const token = event.cookies.get(SESSION_COOKIE);
-	const user = await currentUser(token, { db, membership, nowS: Math.floor(Date.now() / 1000) });
+	const user = currentUser(token, { db, nowS: Math.floor(Date.now() / 1000) });
 	const cookie = (maxAge: number) => cookieOptions(config.publicOrigin, maxAge);
 	if (token && user.kind === 'member' && user.renewed) {
 		event.cookies.set(SESSION_COOKIE, token, cookie(SESSION_SECONDS));
 	}
-	if (user.kind === 'left' || (user.kind === 'anonymous' && user.stale)) {
+	if (user.kind === 'anonymous' && user.stale) {
 		event.cookies.delete(SESSION_COOKIE, cookie(0));
 	}
 	event.locals.user = user.kind === 'member' ? user.member : null;
-	event.locals.unverified = user.kind === 'unverified';
 
 	const response = await resolve(event);
 	response.headers.set('x-content-type-options', 'nosniff');

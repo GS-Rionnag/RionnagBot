@@ -6,6 +6,14 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const SESSION_COOKIE = 'esports_session';
 export const STATE_COOKIE = 'esports_oauth_state';
+/** The invite being followed, kept while the visitor is at Discord. */
+export const INVITE_COOKIE = 'esports_invite';
+/** This browser has been signed in by someone on a team, so it is offered "Sign in". */
+export const RETURNING_COOKIE = 'esports_returning';
+export const RETURNING_SECONDS = 365 * 86400;
+
+export const isInviteCode = (value: string | null | undefined): value is string =>
+	typeof value === 'string' && /^[A-Za-z0-9_-]{10,64}$/.test(value);
 
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 

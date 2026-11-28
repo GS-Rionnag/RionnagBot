@@ -66,7 +66,8 @@ const call = (handler: unknown, event: object) =>
 describe('login routes', () => {
 	test('send the visitor to Discord with a matching state cookie', async () => {
 		const cookies = cookieJar();
-		const result = await redirected(() => call(login, { cookies }));
+		const start = new URL(`${ORIGIN}/auth/login`);
+		const result = await redirected(() => call(login, { cookies, url: start }));
 		expect(result.status).toBe(302);
 		const url = new URL(result.location);
 		expect(url.origin).toBe('https://discord.com');
@@ -76,6 +77,55 @@ describe('login routes', () => {
 			httpOnly: true,
 			maxAge: 600
 		});
+	});
+
+	test('carry an invite through the round trip to Discord', async () => {
+		const cookies = cookieJar();
+		const code = 'abcdefghij123456';
+		const sent = await redirected(() =>
+			call(login, { cookies, url: new URL(`${ORIGIN}/auth/login?invite=${code}`) })
+		);
+		expect(new URL(sent.location).origin).toBe('https://discord.com');
+		expect(sent.location).not.toContain(code);
+		expect(cookies.values.get('esports_invite')).toBe(code);
+
+		vi.stubGlobal('fetch', async (input: string) =>
+			String(input).endsWith('/oauth2/token')
+				? Response.json({ access_token: 'token' })
+				: Response.json({ id: '100000000000000007', username: 'new' })
+		);
+		try {
+			const state = cookies.values.get('esports_oauth_state')!;
+			const url = new URL(`${ORIGIN}/auth/callback?code=x&state=${state}`);
+			expect((await redirected(() => call(callback, { cookies, url }))).location).toBe(
+				`/?invite=${code}`
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect([...cookies.values.keys()]).toEqual(['esports_session']);
+	});
+
+	test('forget an old invite, and ignore one that is not a code', async () => {
+		for (const query of ['', '?invite=%2F%2Fevil.example']) {
+			const cookies = cookieJar({ esports_invite: 'abcdefghij123456' });
+			await redirected(() =>
+				call(login, { cookies, url: new URL(`${ORIGIN}/auth/login${query}`) })
+			);
+			expect(cookies.values.has('esports_invite')).toBe(false);
+		}
+	});
+
+	test('keep the invite when sign-in fails, so it can be tried again', async () => {
+		const cookies = cookieJar({
+			esports_oauth_state: 'expected',
+			esports_invite: 'abcdefghij123456'
+		});
+		const url = new URL(`${ORIGIN}/auth/callback?error=access_denied&state=expected`);
+		expect((await redirected(() => call(callback, { cookies, url }))).location).toBe(
+			'/?error=denied&invite=abcdefghij123456'
+		);
+		expect(cookies.values.size).toBe(0);
 	});
 
 	test('return a bad callback to the start page and spend the state cookie', async () => {
@@ -151,7 +201,7 @@ describe('request guard', () => {
 		const cookies = cookieJar({ esports_session: 'gone' });
 		const value = event('GET', null, cookies);
 		const response = (await call(handle, { event: value, resolve })) as Response;
-		expect(value.locals).toEqual({ user: null, unverified: false });
+		expect(value.locals).toEqual({ user: null });
 		expect(cookies.values.size).toBe(0);
 		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 		expect(response.headers.get('cache-control')).toBe('private, no-store');

@@ -12,11 +12,33 @@
 			<span class="mark" aria-hidden="true">✦</span> RIONNAG eSports
 		</a>
 		{#if data.user}
+			{#if data.teams.length}
+				<!-- Rebuilt when the team changes, which also closes the list. -->
+				{#key data.currentTeam?.guildId}
+					<details class="switcher">
+						<summary>{data.currentTeam?.name ?? 'My teams'}</summary>
+						<ul>
+							{#each data.teams as team (team.guildId)}
+								<li>
+									<a
+										href={resolve('/team/[guild]/scrims', { guild: team.guildId })}
+										aria-current={team.guildId === data.currentTeam?.guildId ? 'true' : undefined}
+									>
+										{team.name}
+									</a>
+								</li>
+							{/each}
+						</ul>
+					</details>
+				{/key}
+			{/if}
 			<div class="account">
-				{#if data.user.avatarUrl}
-					<img src={data.user.avatarUrl} alt="" width="32" height="32" />
-				{/if}
-				<span class="name">{data.user.displayName}</span>
+				<a href={resolve('/dashboard')} class="me" title="My dashboard">
+					{#if data.user.avatarUrl}
+						<img src={data.user.avatarUrl} alt="" width="32" height="32" />
+					{/if}
+					<span class="name">{data.user.displayName}</span>
+				</a>
 				<form method="POST" action={resolve('/auth/logout')}>
 					<button type="submit">Log out</button>
 				</form>
@@ -53,11 +75,51 @@
 	.mark {
 		color: #c4b5fd;
 	}
+	.switcher {
+		position: relative;
+		min-width: 0;
+		margin-right: auto;
+	}
+	summary {
+		max-width: 14rem;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		cursor: pointer;
+	}
+	.switcher ul {
+		position: absolute;
+		z-index: 10;
+		min-width: 12rem;
+		max-width: 18rem;
+		margin: 0.5rem 0 0;
+		padding: 0.25rem;
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		list-style: none;
+		background: var(--surface);
+	}
+	.switcher a {
+		display: block;
+		padding: 0.5rem 0.75rem;
+		overflow-wrap: anywhere;
+	}
+	.switcher a[aria-current] {
+		font-weight: 700;
+	}
 	.account {
 		display: flex;
 		gap: 0.6rem;
 		align-items: center;
 		min-width: 0;
+	}
+	.me {
+		display: flex;
+		gap: 0.6rem;
+		align-items: center;
+		min-width: 0;
+		color: white;
+		text-decoration: none;
 	}
 	.name {
 		overflow: hidden;
@@ -88,6 +150,9 @@
 	@media (max-width: 28rem) {
 		.name {
 			display: none;
+		}
+		summary {
+			max-width: 7rem;
 		}
 	}
 </style>

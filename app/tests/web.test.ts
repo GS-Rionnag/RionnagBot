@@ -1,4 +1,3 @@
-import { DiscordAPIError, Routes } from 'discord.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,8 +6,8 @@ import { Secret } from '../src/lib/server/config.ts';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
 import { completeLogin, currentUser } from '../src/lib/server/web/login.ts';
 import { getMember, upsertMember } from '../src/lib/server/web/members.ts';
-import { createMembershipChecker, restFetchMember } from '../src/lib/server/web/membership.ts';
 import { authorizeUrl, exchangeCode, fetchIdentity } from '../src/lib/server/web/oauth.ts';
+import { isInviteCode } from '../src/lib/server/web/security.ts';
 import {
 	createSession,
 	deleteSession,
@@ -150,69 +149,24 @@ describe('sessions', () => {
 	});
 });
 
-describe('membership', () => {
-	test('caches answers briefly', async () => {
-		let clock = 0;
-		const fetchMember = vi.fn().mockResolvedValue(true);
-		const check = createMembershipChecker({ fetchMember, ttlMs: 1000, now: () => clock });
-		expect(await check(ID)).toBe('member');
-		expect(await check(ID)).toBe('member');
-		expect(fetchMember).toHaveBeenCalledTimes(1);
-		clock = 1001;
-		fetchMember.mockResolvedValue(false);
-		expect(await check(ID)).toBe('not_member');
-	});
-
-	test('keeps the last answer when Discord fails, unless a fresh one is required', async () => {
-		let clock = 0;
-		const fetchMember = vi.fn().mockResolvedValueOnce(true).mockRejectedValue(new Error('down'));
-		const check = createMembershipChecker({ fetchMember, ttlMs: 1000, now: () => clock });
-		expect(await check('200000000000000002')).toBe('member');
-		clock = 5000;
-		expect(await check('200000000000000002')).toBe('member');
-		expect(await check('200000000000000002', true)).toBe('unknown');
-		expect(await check(ID)).toBe('unknown');
-	});
-
-	test('treats only an unknown member as not a member', async () => {
-		const apiError = (code: number, status: number) =>
-			new DiscordAPIError({ code, message: 'x' }, code, status, 'GET', '', {
-				body: undefined,
-				files: undefined
-			});
-		const rest = { get: vi.fn().mockResolvedValueOnce({}) };
-		const fetchMember = restFetchMember(rest, '1554260744327929987');
-		expect(await fetchMember(ID)).toBe(true);
-		expect(rest.get).toHaveBeenCalledWith(Routes.guildMember('1554260744327929987', ID));
-		rest.get.mockRejectedValueOnce(apiError(10007, 404));
-		expect(await fetchMember(ID)).toBe(false);
-		for (const failure of [apiError(10004, 404), apiError(50001, 403), new Error('offline')]) {
-			rest.get.mockRejectedValueOnce(failure);
-			await expect(fetchMember(ID)).rejects.toBe(failure);
-		}
-	});
-});
-
 describe('completeLogin', () => {
 	const good = { code: 'the-code', state: 's', expectedState: 's', error: null };
 	const deps = (over: Partial<Parameters<typeof completeLogin>[1]> = {}) => ({
 		config,
 		db,
-		membership: vi.fn().mockResolvedValue('member'),
 		fetchFn: discord(),
 		nowS: NOW,
 		log: silentLogger,
 		...over
 	});
 
-	test('signs a server member in', async () => {
-		const options = deps();
-		const result = await completeLogin(good, options);
+	test('signs any Discord account in: teams are joined with their invite links', async () => {
+		const result = await completeLogin(good, deps());
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 		expect(readSession(db, result.sessionToken, NOW)?.discordId).toBe(ID);
 		expect(getMember(db, ID)?.displayName).toBe('The Player');
-		expect(options.membership).toHaveBeenCalledWith(ID, true);
+		expect(count('team_members')).toBe(0);
 		expect(JSON.stringify(db.prepare('SELECT * FROM members').all())).not.toContain(
 			'access-token'
 		);
@@ -233,51 +187,38 @@ describe('completeLogin', () => {
 	});
 
 	test.each([
-		['a rejected code', { fetchFn: discord({ tokenStatus: 400 }) }, 'unavailable'],
-		['an identity failure', { fetchFn: discord({ meStatus: 500 }) }, 'unavailable'],
-		['a non-member', { membership: vi.fn().mockResolvedValue('not_member') }, 'not_member'],
-		['an unverifiable member', { membership: vi.fn().mockResolvedValue('unknown') }, 'unavailable']
-	])('stores nothing for %s', async (_name, over, reason) => {
-		expect(await completeLogin(good, deps(over))).toEqual({ ok: false, reason });
+		['a rejected code', { fetchFn: discord({ tokenStatus: 400 }) }],
+		['an identity failure', { fetchFn: discord({ meStatus: 500 }) }]
+	])('stores nothing for %s', async (_name, over) => {
+		expect(await completeLogin(good, deps(over))).toEqual({ ok: false, reason: 'unavailable' });
 		expect([count('members'), count('web_sessions')]).toEqual([0, 0]);
 	});
 });
 
 describe('currentUser', () => {
-	const check = (token: string | undefined, answer = 'member') =>
-		currentUser(token, {
-			db,
-			membership: vi.fn().mockResolvedValue(answer),
-			nowS: NOW
-		});
+	const check = (token: string | undefined) => currentUser(token, { db, nowS: NOW });
 
-	test('recognises visitors and stale cookies', async () => {
-		expect(await check(undefined)).toEqual({ kind: 'anonymous', stale: false });
-		expect(await check('gone')).toEqual({ kind: 'anonymous', stale: true });
+	test('recognises visitors and stale cookies', () => {
+		expect(check(undefined)).toEqual({ kind: 'anonymous', stale: false });
+		expect(check('gone')).toEqual({ kind: 'anonymous', stale: true });
 	});
 
-	test('returns a signed-in member', async () => {
+	test('returns a signed-in member', () => {
 		upsertMember(db, identity, NOW);
 		const token = createSession(db, ID, NOW);
-		expect(await check(token)).toMatchObject({
+		expect(check(token)).toMatchObject({
 			kind: 'member',
 			renewed: false,
 			member: { discordId: ID }
 		});
 	});
+});
 
-	test('ends the session of someone who left, keeping their data for the bot to remove', async () => {
-		upsertMember(db, identity, NOW);
-		const token = createSession(db, ID, NOW);
-		expect(await check(token, 'not_member')).toEqual({ kind: 'left' });
-		expect(count('web_sessions')).toBe(0);
-		expect(count('members')).toBe(1);
-	});
-
-	test('keeps everything when membership cannot be checked', async () => {
-		upsertMember(db, identity, NOW);
-		const token = createSession(db, ID, NOW);
-		expect(await check(token, 'unknown')).toEqual({ kind: 'unverified' });
-		expect(count('web_sessions')).toBe(1);
+describe('invite codes', () => {
+	test('are only ever short URL-safe text', () => {
+		expect(isInviteCode('abcDEF_-12345678')).toBe(true);
+		for (const bad of [null, '', 'short', 'a'.repeat(65), 'has space inside', '<script>x</script>']) {
+			expect(isInviteCode(bad), String(bad)).toBe(false);
+		}
 	});
 });
