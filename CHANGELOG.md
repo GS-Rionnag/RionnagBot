@@ -1,5 +1,10 @@
 # Change timeline
 
+## 2026-11-28 - cutover preparation
+
+- Extend the public-source audit to the sidecar credentials, Discord webhook URLs, and private
+  runtime paths. Scan each distinct Git blob once across the index and history.
+
 ## 2026-11-28 - rework cutover safeguards
 
 - Both launchers share a gateway lock. The Node bot verifies its Discord application ID before login.

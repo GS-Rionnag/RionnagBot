@@ -20,8 +20,8 @@ Each group appends its section when it finishes. Newest at the bottom.
 | G5 Discord bot features | done, owner tested | T3 chat, 2026-11-28 | Steps 25–30 |
 | G6 Server rebuild tooling | done, owner tested | T3 chat, 2026-11-28 | Steps 31–35. Approved layout applied live. Role reset pending. |
 | G7 Independent review | done, owner tested | T3 chat, 2026-11-28 | Steps 36–38. Launch findings below. |
-| G7b Review fixes | done, offline verified | T3 chat, 2026-11-28 | Steps 38a–38d. Owner test pending. |
-| G8 Switch-over | not started | | |
+| G7b Review fixes | done, owner tested | T3 chat, 2026-11-28 | Steps 38a–38d. Owner confirmation relayed to G8. |
+| G8 Switch-over | in progress | T3 chat, 2026-11-28 | Steps 39–45. Live actions require the recorded owner approvals. |
 
 ## G1 Foundations (2026-11-28)
 
@@ -797,3 +797,26 @@ The first commit includes the coordinating chat's orchestration edit.
 - G7 Medium findings 5–8 remain listed above. Live Discord behavior, startup cutover, tunnel
   changes and the approved destructive run belong to G8. The public-safety audit and push are
   also G8 work. G7b used temporary test data and made no live Discord calls.
+
+## G8 Switch-over (2026-11-28)
+
+- **39, offline checks passed.** App lint, types, 519 tests and production build passed. All 34
+  sidecar tests and repository-wide Ruff passed. The owner elected to test on the configured guilds
+  after approving step 41. Live tests are pending.
+- **40, complete.** The legacy sign-in launcher was moved out of the Startup folder. The legacy
+  supervisor, bot and collector were already offline. The old Python environment was left alone.
+- **41, complete.** The owner approved startup. The sign-in launcher was installed and the new
+  supervisor started with the site on localhost. The gateway connected, and Discord confirmed two
+  RIONNAG guild commands, one Third Eye guild command and zero global commands. The site and sidecar
+  health endpoint returned HTTP 200. Future startups use command upsert. DMs, collector login and
+  advert sending are disabled. During the owner test, Discord rejected the localhost OAuth callback;
+  adding the exact redirect in the Developer Portal and repeating the test is pending.
+- **42, complete.** The live REST inventory was saved privately and the dry run found zero layout
+  changes. The layout applied and approved in G6 is current.
+- **44, preflight.** The `uploader` tunnel runs under the NSSM-managed `CloudflaredTunnel` Windows
+  service, using a service-specific config. A separate T3 cloudflared process is also running. Use
+  the service's configured ingress file and restart that service after approval. Record the actual
+  DNS and restart results here after the change.
+- **45, preflight.** The public audit now compares credentials from the sidecar and app env files,
+  checks webhook and runtime-file patterns and scans each distinct Git blob once. Re-run the audit
+  against the final index and history before publication review and approval.
