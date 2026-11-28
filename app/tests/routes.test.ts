@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { handle } from '../src/hooks.server.ts';
+import { handle, handleError } from '../src/hooks.server.ts';
 import { getServices, startServices } from '../src/lib/server/services.ts';
 import { upsertMember } from '../src/lib/server/web/members.ts';
 import { createSession, readSession } from '../src/lib/server/web/sessions.ts';
@@ -101,6 +101,31 @@ describe('login routes', () => {
 		expect((await redirected(() => call(logout, { cookies }))).location).toBe('/');
 		expect(readSession(db, token, nowS)).toBeNull();
 		expect(cookies.values.size).toBe(0);
+	});
+});
+
+describe('error reporting', () => {
+	test('logs a failed request without dumping what the error carries', async () => {
+		const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+		const console_ = vi.spyOn(console, 'error').mockImplementation(() => {});
+		try {
+			const error = Object.assign(new Error('lookup failed'), {
+				requestBody: { json: 'private-member-answer' }
+			});
+			await call(handleError, { kind: 'unknown', error, event: {} });
+			await call(handleError, {
+				kind: 'framework',
+				error: { status: 404, message: 'Not Found' },
+				event: {}
+			});
+			const output = [...write.mock.calls, ...console_.mock.calls].join('\n');
+			expect(output).toContain('lookup failed');
+			expect(output).not.toContain('private-member-answer');
+			expect(output).not.toContain('Not Found');
+		} finally {
+			write.mockRestore();
+			console_.mockRestore();
+		}
 	});
 });
 

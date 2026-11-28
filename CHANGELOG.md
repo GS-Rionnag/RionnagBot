@@ -1,5 +1,18 @@
 # Change timeline
 
+## 2026-11-28 - rework foundations (`rework` branch, not live)
+
+- Add the Node/TypeScript app in `app/`: SvelteKit site and discord.js bot in one process.
+- Load settings from an ignored env file; secrets cannot be printed and the bot stays offline
+  until `BOT_ENABLED=true`.
+- Add the new SQLite schema in `data/servers/rionnag/esports.sqlite3`.
+- Route every command, component and event by guild; register commands per server without
+  deleting existing ones. First command: `/site` for Rionnag.
+- Add Discord login (identify), server-side sessions, request-origin checks and a placeholder
+  dashboard.
+- Add a Node supervisor that refuses to run beside the old Python service. The Python bot,
+  collector and their data are unchanged.
+
 ## 2026-10-30 - one service with isolated server modules
 
 - Load Rionnag eSports and The Third Eye from an explicit server registry through the existing bot service.

@@ -1,5 +1,6 @@
 import { building, dev } from '$app/env';
-import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
+import { createLogger } from '#lib/server/log.ts';
 import { exitWithServices, getServices, startServices } from '#lib/server/services.ts';
 import { currentUser } from '#lib/server/web/login.ts';
 import {
@@ -11,8 +12,16 @@ import { SESSION_SECONDS } from '#lib/server/web/sessions.ts';
 
 export const init: ServerInit = async () => {
 	if (building) return;
-	await startServices({ dev });
+	// Listen first, so a stop request during a slow startup is not lost.
 	if (!dev) exitWithServices();
+	await startServices({ dev });
+};
+
+const errors = createLogger('web');
+
+/** SvelteKit's default prints whole error objects, which can carry private data. */
+export const handleError: HandleServerError = ({ kind, error }) => {
+	if (kind === 'unknown') errors.error('Request failed', error);
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
