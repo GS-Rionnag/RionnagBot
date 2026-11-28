@@ -1,5 +1,15 @@
 # Change timeline
 
+## 2026-11-28 - independent rework review
+
+- Scope Discord message cleanup to tracked bot-authored messages in RIONNAG text channels and DMs.
+- Check the selected game's manager audience before writing application reviews and keep external
+  error payloads out of logs.
+- Bind rebuild approval to the RIONNAG guild. Save an exact private role-removal manifest, preserve
+  protected roles and remove only the reviewed member/role pairs.
+- Align sidecar expiration for start-only adverts with the scrim board's session window.
+- Record remaining cutover, reset and delivery risks in the rework progress log.
+
 ## 2026-11-28 - rework Discord bot features (`rework` branch, not live)
 
 - Review applications in a private staff channel with Accept and Reject; accept the owner's own

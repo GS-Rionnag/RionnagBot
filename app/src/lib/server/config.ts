@@ -94,7 +94,7 @@ export function loadBotAccess({ envFile, rootDir }: { envFile: string; rootDir: 
 	else throw new ConfigError(`DISCORD_TOKEN (or BOT_TOKEN_FILE) is required (${envFile})`);
 	if (!token) throw new ConfigError('No DISCORD_TOKEN found for the bot');
 	const guild = get('RIONNAG_GUILD_ID') || RIONNAG_GUILD_ID;
-	if (!/^\d{17,20}$/.test(guild)) throw new ConfigError('RIONNAG_GUILD_ID must be a numeric Discord ID');
+	if (guild !== RIONNAG_GUILD_ID) throw new ConfigError('Rebuild requires the canonical RIONNAG_GUILD_ID');
 	return {
 		discordToken: new Secret(token),
 		rionnagGuild: guild,
@@ -198,6 +198,8 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		rionnag: snowflake('RIONNAG_GUILD_ID', RIONNAG_GUILD_ID),
 		thirdEye: snowflake('THIRD_EYE_GUILD_ID', THIRD_EYE_GUILD_ID)
 	};
+	if (guilds.rionnag === THIRD_EYE_GUILD_ID) fail('RIONNAG_GUILD_ID cannot target The Third Eye');
+	if (guilds.thirdEye === RIONNAG_GUILD_ID) fail('THIRD_EYE_GUILD_ID cannot target RIONNAG');
 	if (guilds.rionnag === guilds.thirdEye) {
 		fail('THIRD_EYE_GUILD_ID must differ from RIONNAG_GUILD_ID');
 	}

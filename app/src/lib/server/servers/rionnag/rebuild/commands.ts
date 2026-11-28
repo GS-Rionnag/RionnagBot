@@ -94,7 +94,7 @@ async function computePlan(deps: RebuildDeps, members: boolean): Promise<Planned
 	const keys = Object.fromEntries([...created].map(([ref, id]) => [ref.replace(/^new:/, ''), id]));
 	const target = proposeLayout(spec, snapshot, keys);
 	const { changes, errors } = planChanges(target, snapshot);
-	return { spec, snapshot, target, changes, errors, hash: planHash(changes), created };
+	return { spec, snapshot, target, changes, errors, hash: planHash({ guild: snapshot.guild.id, changes }), created };
 }
 
 const numbered = (lines: string[]) => lines.map((line, i) => `  ${String(i + 1).padStart(3)}. ${line}`);
@@ -204,12 +204,15 @@ export async function resetRolesCommand(
 		);
 	}
 	const site = readSite(deps, plan.snapshot.guild.ownerId);
-	const hash = planHash({ roles, site: options.site ? site : null });
+	const reviewed = { guild: plan.snapshot.guild.id, owner: plan.snapshot.guild.ownerId, roles, site: options.site ? site : null };
+	const hash = planHash(reviewed);
+	const details = writePrivate(outDir, 'role-reset-details.json', JSON.stringify({ hash, ...reviewed }, null, '\t'));
 	const lines = [
 		pending
 			? 'ROLE RESET PREVIEW (cannot run yet: it is the very last step)'
 			: 'ROLE RESET (the final pass)',
 		formatRoleReset(roles, plan.snapshot),
+		`Review the exact member and role IDs in ${details}.`,
 		site
 			? `Website: ${site.applications} applications and ${site.votes} scrim joins belong to people other ` +
 				`than the owner, and ${site.cancelledScrims} upcoming confirmed scrims include them. ` +

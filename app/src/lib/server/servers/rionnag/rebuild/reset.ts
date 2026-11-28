@@ -11,11 +11,13 @@ import { cancelBooking } from '../scrims/booking.ts';
 import { REASON } from './apply.ts';
 import { botTopPosition, type Rest, type Snapshot } from './snapshot.ts';
 
+const PROTECTED_ROLE = '1555657055287648326';
+
 export interface MemberReset {
 	id: string;
 	/** Roles taken away. */
 	remove: string[];
-	/** Roles left on them: only ones managed by Discord or an integration. */
+	/** Roles left on them: the protected role and roles managed by Discord or an integration. */
 	keep: string[];
 }
 
@@ -38,12 +40,13 @@ export function planRoleReset(snapshot: Snapshot, finalDeleteRoles: string[]): R
 			skipped.owner++;
 			continue;
 		}
-		if (member.bot) {
+		if (member.id === snapshot.botId || member.bot) {
 			skipped.bots++;
 			continue;
 		}
-		const keep = member.roles.filter((id) => roles.get(id)?.managed);
-		const remove = member.roles.filter((id) => id !== snapshot.guild.id && !roles.get(id)?.managed);
+		const preserved = (id: string) => id === PROTECTED_ROLE || roles.get(id)?.managed;
+		const keep = member.roles.filter(preserved);
+		const remove = member.roles.filter((id) => id !== snapshot.guild.id && !preserved(id));
 		if (!remove.length) {
 			skipped.nothingToRemove++;
 			continue;
@@ -67,8 +70,13 @@ export function planRoleReset(snapshot: Snapshot, finalDeleteRoles: string[]): R
 				`Role "${role.name}" (${id}) is still used by the permissions of ${users.length} channels ` +
 					`(${users.map((c) => c.name).join(', ')}); run the layout first.`
 			);
-		} else if (role.managed || role.position >= top) {
+		} else if (id === PROTECTED_ROLE || role.managed || role.position >= top) {
 			errors.push(`Role "${role.name}" (${id}) cannot be deleted by the bot.`);
+		} else if (snapshot.members.some((member) =>
+			(member.id === snapshot.guild.ownerId || member.id === snapshot.botId || member.bot) &&
+			member.roles.includes(id)
+		)) {
+			errors.push(`Role "${role.name}" (${id}) belongs to the owner or a bot and cannot be deleted in this reset.`);
 		} else deleteRoles.push(id);
 	}
 	return { members, deleteRoles, skipped, errors: [...new Set(errors)] };
@@ -86,7 +94,7 @@ export function formatRoleReset(plan: RoleResetPlan, snapshot: Snapshot): string
 			`members with no removable role (${plan.skipped.nothingToRemove}).`,
 		'Roles taken away (how many members lose each):',
 		...[...counts].map(([id, count]) => `  ${name(id)} (${id}): ${count}`),
-		'Roles managed by Discord or an integration (for example Server Booster) stay.',
+		'The protected Rionnag role and managed roles (for example Server Booster) stay.',
 		plan.deleteRoles.length
 			? `Roles deleted afterwards: ${plan.deleteRoles.map((id) => `"${name(id)}" (${id})`).join(', ')}`
 			: 'No roles are deleted.'
@@ -105,10 +113,9 @@ export async function applyRoleReset(
 		// Saved first, so the removed roles are known even if the call fails half-way.
 		options.record(member);
 		log.info(`(${index + 1}/${plan.members.length}) Removing ${member.remove.length} roles from a member`);
-		await rest.patch(Routes.guildMember(guildId, member.id), {
-			body: { roles: member.keep },
-			reason: REASON
-		});
+		for (const id of member.remove) {
+			await rest.delete(Routes.guildMemberRole(guildId, member.id, id), { reason: REASON });
+		}
 	}
 	for (const id of plan.deleteRoles) {
 		log.info(`Deleting role ${id}`);

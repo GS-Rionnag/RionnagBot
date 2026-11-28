@@ -283,13 +283,12 @@ export function fakeRest(state: FakeGuildState = sampleGuild()): FakeRest {
 				return structuredClone(target);
 			}
 		}
-		if (method === 'PATCH' && (m = path.match(/^\/guilds\/\d+\/members\/(\d+)$/))) {
+		if (method === 'DELETE' && (m = path.match(/^\/guilds\/\d+\/members\/(\d+)\/roles\/(\d+)$/))) {
 			const member = state.members.find((x) => x.id === m![1]);
 			if (!member) throw apiError(404, 10007, method, path);
-			const next = (body as { roles: string[] }).roles;
-			const managed = member.roles.filter((r) => state.roles.find((x) => x.id === r)?.managed);
-			if (managed.some((r) => !next.includes(r))) throw apiError(403, 50013, method, path);
-			member.roles = [...next];
+			const role = findRole(m[2], method, path);
+			if (role.managed) throw apiError(403, 50013, method, path);
+			member.roles = member.roles.filter((id) => id !== role.id);
 			return {};
 		}
 		throw new Error(`fake REST: no route for ${method} ${path}`);

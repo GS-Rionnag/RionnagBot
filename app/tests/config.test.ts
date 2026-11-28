@@ -136,6 +136,7 @@ describe('loadConfig', () => {
 		['SIDECAR_ENABLED', 'maybe'],
 		['DISCORD_CLIENT_ID', 'not-a-snowflake'],
 		['RIONNAG_GUILD_ID', 'abc'],
+		['RIONNAG_GUILD_ID', '1549838808680374293'],
 		['THIRD_EYE_GUILD_ID', '1554260744327929987'],
 		['PUBLIC_ORIGIN', 'https://esports.rionnag.net/app'],
 		['PUBLIC_ORIGIN', 'http://esports.rionnag.net'],
@@ -210,6 +211,10 @@ describe('resolvePaths', () => {
 });
 
 describe('loadBotAccess (one-shot REST tools)', () => {
+	test('refuses a rebuild aimed at another guild', () => {
+		writeFileSync(envFile, `DISCORD_TOKEN=${TOKEN}\nRIONNAG_GUILD_ID=1549838808680374293`);
+		expect(failure(() => loadBotAccess({ envFile, rootDir: root })).message).toContain('canonical RIONNAG_GUILD_ID');
+	});
 	test('needs only the bot token from the app env file', () => {
 		writeFileSync(envFile, `DISCORD_TOKEN=${TOKEN}\nDATA_DIR=private`);
 		const access = loadBotAccess({ envFile, rootDir: root });

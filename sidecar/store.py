@@ -7,6 +7,9 @@ from pathlib import Path
 from time import time
 
 EXTRACTOR_VERSION = "1"
+# Match the website's half-hour grid and two-hour sessions for start-only offers.
+SLOT_SECONDS = 1800
+SESSION_SECONDS = 7200
 
 
 @dataclass(frozen=True)
@@ -156,7 +159,9 @@ class Store:
     def prune(self, now, cutoff):
         with self.write():
             self.db.execute(
-                "DELETE FROM feed_offers WHERE coalesce(ends_at, starts_at + 3600) <= ?", (now,)
+                """DELETE FROM feed_offers
+                   WHERE coalesce(ends_at, ((starts_at + ? - 1) / ?) * ? + ?) <= ?""",
+                (SLOT_SECONDS, SLOT_SECONDS, SLOT_SECONDS, SESSION_SECONDS, now),
             )
             self.db.execute(
                 """DELETE FROM feed_messages WHERE created_at < ? AND message_id NOT IN

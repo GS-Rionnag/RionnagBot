@@ -71,6 +71,16 @@ class FeedTest(unittest.IsolatedAsyncioTestCase):
         store.delete("12", ["101"])
         self.assertFalse(store.complete(edited, [offer], "llm"))
 
+    def test_start_only_offer_lasts_until_its_rounded_session_ends(self):
+        store = self.store()
+        store.put(Source("101", "12", "20", "30", 1000, "LFS GM", "[]", "source"))
+        [source] = store.pending(1)
+        store.complete(source, [Offer("Diamond", "Grandmaster", 2000)], "parsed")
+        store.prune(10_799, 0)
+        self.assertEqual(store.db.execute("SELECT count(*) FROM feed_offers").fetchone()[0], 1)
+        store.prune(10_800, 0)
+        self.assertEqual(store.db.execute("SELECT count(*) FROM feed_offers").fetchone()[0], 0)
+
     async def test_catch_up_recovers_from_partial_history_without_missing_edits(self):
         store = self.store()
         channel = Channel()

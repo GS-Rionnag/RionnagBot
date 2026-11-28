@@ -15,15 +15,13 @@ const HIDDEN = [
 const redact = (text: string) =>
 	HIDDEN.reduce((result, pattern) => result.replace(pattern, '$1[redacted]'), text);
 
-/** Only the name, code, status and message of an error are ever printed. */
+/** Error messages from external services can quote private request fields. */
 export function describeError(cause: unknown): string {
-	if (!(cause instanceof Error)) return redact(String(cause)).slice(0, 300);
+	if (!(cause instanceof Error)) return 'Unknown error';
 	const { code, status } = cause as Error & { code?: unknown; status?: unknown };
-	const details = [
-		code === undefined ? '' : ` code=${String(code)}`,
-		status === undefined ? '' : ` status=${String(status)}`
-	].join('');
-	return redact(`${cause.name}${details}: ${cause.message}`).slice(0, 300);
+	const name = /^[a-zA-Z]{0,40}Error$/.test(cause.name) ? cause.name : 'Error';
+	const safeCode = typeof code === 'number' || (typeof code === 'string' && /^(?:E[A-Z_]+|\d{3,6})$/.test(code));
+	return name + (safeCode ? ` code=${code}` : '') + (typeof status === 'number' ? ` status=${status}` : '');
 }
 
 export function createLogger(

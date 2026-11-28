@@ -54,6 +54,15 @@ describe('planRoleReset', () => {
 		expect(recorded).toEqual([MEMBER, '100000000000000078']);
 	});
 
+	it('removes exactly the reviewed roles when a member receives another role after planning', async () => {
+		const rest = fakeRest();
+		const plan = planRoleReset(await fetchSnapshot(rest, GUILD, { members: true }), []);
+		const member = rest.state.members.find((m) => m.id === MEMBER)!;
+		member.roles.push(VISITOR);
+		await applyRoleReset(rest, GUILD, plan, { log: silentLogger, record: () => {} });
+		expect(member.roles).toEqual([BOOSTER, VISITOR]);
+	});
+
 	it('deletes Visitor only once no channel permission uses it', async () => {
 		const rest = fakeRest();
 		const used = planRoleReset(await fetchSnapshot(rest, GUILD, { members: true }), [VISITOR]);
@@ -62,6 +71,11 @@ describe('planRoleReset', () => {
 		for (const channel of rest.state.channels) {
 			channel.permission_overwrites = channel.permission_overwrites.filter((o) => o.id !== VISITOR);
 		}
+		const bot = rest.state.members.find((m) => m.id === OTHER_BOT)!;
+		const held = planRoleReset(await fetchSnapshot(rest, GUILD, { members: true }), [VISITOR]);
+		expect(held.deleteRoles).toEqual([]);
+		expect(held.errors.join()).toMatch(/belongs to the owner or a bot/);
+		bot.roles = [];
 		const free = planRoleReset(await fetchSnapshot(rest, GUILD, { members: true }), [VISITOR]);
 		expect(free.errors).toEqual([]);
 		expect(free.deleteRoles).toEqual([VISITOR]);
@@ -72,9 +86,19 @@ describe('planRoleReset', () => {
 
 	it('reports a role above the bot instead of failing half-way', async () => {
 		const rest = fakeRest();
-		rest.state.members.find((m) => m.id === MEMBER)!.roles.push(RIONNAG);
+		rest.state.roles.find((r) => r.id === TEAM)!.position = 10;
 		const plan = planRoleReset(await fetchSnapshot(rest, GUILD, { members: true }), []);
-		expect(plan.errors.join()).toMatch(/Rionnag.*not below the bot/);
+		expect(plan.errors.join()).toContain('not below the bot');
+	});
+
+	it('always preserves the protected Rionnag role', async () => {
+		const rest = fakeRest();
+		const member = rest.state.members.find((m) => m.id === MEMBER)!;
+		member.roles.push(RIONNAG);
+		const plan = planRoleReset(await fetchSnapshot(rest, GUILD, { members: true }), [RIONNAG]);
+		expect(plan.members.find((m) => m.id === MEMBER)?.keep).toContain(RIONNAG);
+		expect(plan.deleteRoles).not.toContain(RIONNAG);
+		expect(plan.errors.join()).toContain('cannot be deleted');
 	});
 
 	it('summarises the reset without naming members', async () => {

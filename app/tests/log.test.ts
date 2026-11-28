@@ -17,4 +17,17 @@ describe('log redaction', () => {
 	it('keeps ordinary words after "Bot"', () => {
 		expect(logged('rename to "Bot Testing"')).toContain('"Bot Testing"');
 	});
+
+	it('never logs error text carrying validation payloads', () => {
+		const lines: string[] = [];
+		const cause = Object.assign(new Error('Invalid Field: private application answer and OAuth secret'), {
+			name: 'DiscordAPIError',
+			code: 50035,
+			status: 400
+		});
+		createLogger('test', (line) => lines.push(line)).error('Review post failed', cause);
+		expect(lines[0]).toContain('Review post failed | DiscordAPIError code=50035 status=400');
+		expect(lines[0]).not.toContain('private application answer');
+		expect(lines[0]).not.toContain('OAuth secret');
+	});
 });

@@ -107,9 +107,10 @@ Rules the tool keeps:
   `@everyone` gains View Channel last, after every channel has its new permissions.
 - Planning again after a run lists only what is left; a run that stopped half-way never
   creates a role or channel twice.
-- `reset-roles` removes every role from everyone except the server owner and bot accounts,
-  keeps roles managed by Discord or an integration, then deletes `finalDeleteRoles` once no
-  channel permission uses them. Each member's removed roles are saved in `role-reset-*.json`
+- `reset-roles` lists the exact member and role IDs in the private `role-reset-details.json`.
+  It keeps the protected Rionnag role and managed roles, and skips the server owner and bot
+  accounts. It deletes `finalDeleteRoles` only when no channel permission uses them and neither
+  the owner nor any bot holds them. Each member's removed roles are saved in `role-reset-*.json`
   before the change, so they can be given back by hand. `--site` also resets the website for
   everyone but the owner: applications (and their review posts) and scrim joins are deleted,
   and upcoming confirmed scrims they are in are cancelled. Logins, profiles and weekly times stay.

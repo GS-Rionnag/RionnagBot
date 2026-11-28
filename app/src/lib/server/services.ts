@@ -99,7 +99,7 @@ async function start(options: StartOptions) {
 			lock = await acquireLock(botLockName(config.clientId));
 			if (!lock) throw new Error('Another instance of this bot is already running.');
 			const botLog = createLogger('bot');
-			const discord = options.discord ?? restDiscord(rest, config.guilds.rionnag);
+			const discord = options.discord ?? restDiscord(rest, config.guilds.rionnag, config.clientId);
 			const modules = buildModules(config, db, botLog, { discord, changed });
 			const servers = loadServers(buildRegistry(config), modules);
 			bot = await startBot({ config, servers, log: botLog });

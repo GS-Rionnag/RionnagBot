@@ -6,6 +6,7 @@ import { nonceFor, restDiscord } from '../src/lib/server/servers/rionnag/discord
 const GUILD = '1554260744327929987';
 const CHANNEL = '200000000000000001';
 const USER = '100000000000000001';
+const MANAGER = '1554281222023421992';
 const VIEW = String(PermissionFlagsBits.ViewChannel);
 
 const apiError = (code: number) =>
@@ -16,7 +17,7 @@ const apiError = (code: number) =>
 
 function fake() {
 	const rest = { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() };
-	return { rest, discord: restDiscord(rest, GUILD) };
+	return { rest, discord: restDiscord(rest, GUILD, USER) };
 }
 
 function channelSetup(
@@ -34,7 +35,7 @@ function channelSetup(
 		expect(route).toBe(Routes.guildRoles(GUILD));
 		return [{ id: GUILD, permissions: everyonePermissions }];
 	});
-	return discord.reviewChannelProblem(CHANNEL);
+	return discord.reviewChannelProblem(CHANNEL, MANAGER);
 }
 
 const everyone = (allow: string, deny: string) => [{ id: GUILD, type: 0, allow, deny }];
@@ -43,6 +44,21 @@ describe('review channel safety', () => {
 	test('accepts a text channel of this server that everyone cannot see', async () => {
 		expect(await channelSetup({ permission_overwrites: everyone('0', VIEW) }, VIEW)).toBeNull();
 		expect(await channelSetup({}, '0')).toBeNull();
+	});
+
+	test('accepts only the manager role and the bot as explicit viewers', async () => {
+		const permission_overwrites = [
+			...everyone('0', VIEW),
+			{ id: MANAGER, type: 0, allow: VIEW, deny: '0' },
+			{ id: USER, type: 1, allow: VIEW, deny: '0' }
+		];
+		expect(await channelSetup({ permission_overwrites }, VIEW)).toBeNull();
+		for (const type of [0, 1]) {
+			const withExtraViewer = [...permission_overwrites, {
+				id: '100000000000000003', type, allow: VIEW, deny: '0'
+			}];
+			expect(await channelSetup({ permission_overwrites: withExtraViewer }, VIEW)).toEqual(expect.any(String));
+		}
 	});
 
 	test.each([
@@ -58,7 +74,7 @@ describe('review channel safety', () => {
 	test('reports an unreadable channel instead of throwing', async () => {
 		const { rest, discord } = fake();
 		rest.get.mockRejectedValue(apiError(10003));
-		expect(await discord.reviewChannelProblem(CHANNEL)).toEqual(expect.any(String));
+		expect(await discord.reviewChannelProblem(CHANNEL, MANAGER)).toEqual(expect.any(String));
 	});
 });
 
@@ -89,9 +105,35 @@ describe('messages', () => {
 
 	test('treats an already deleted message as removed', async () => {
 		const { rest, discord } = fake();
+		removalTarget(rest);
 		rest.delete.mockRejectedValueOnce(apiError(10008)).mockRejectedValueOnce(apiError(50001));
 		await expect(discord.remove(CHANNEL, '9')).resolves.toBeUndefined();
 		await expect(discord.remove(CHANNEL, '9')).rejects.toThrow();
+		expect(rest.delete).toHaveBeenCalledWith(Routes.channelMessage(CHANNEL, '9'));
+	});
+
+	function removalTarget(rest: ReturnType<typeof fake>['rest'], guildId = GUILD, authorId = USER) {
+		rest.get.mockImplementation(async (route: string) => {
+			if (route === Routes.channel(CHANNEL)) return { id: CHANNEL, guild_id: guildId, type: ChannelType.GuildText };
+			return { channel_id: CHANNEL, id: '9', author: { id: authorId } };
+		});
+	}
+
+	test('uses the recorded IDs but skips messages in another guild or from another author', async () => {
+		const { rest, discord } = fake();
+		removalTarget(rest, '1549838808680374293');
+		await discord.remove(CHANNEL, '9');
+		removalTarget(rest, GUILD, '100000000000000002');
+		await discord.remove(CHANNEL, '9');
+		expect(rest.delete).not.toHaveBeenCalled();
+	});
+
+	test('allows tracked bot-authored direct messages to be cleaned up', async () => {
+		const { rest, discord } = fake();
+		rest.get
+			.mockResolvedValueOnce({ id: CHANNEL, type: ChannelType.DM })
+			.mockResolvedValueOnce({ id: '9', channel_id: CHANNEL, author: { id: USER } });
+		await discord.remove(CHANNEL, '9');
 		expect(rest.delete).toHaveBeenCalledWith(Routes.channelMessage(CHANNEL, '9'));
 	});
 

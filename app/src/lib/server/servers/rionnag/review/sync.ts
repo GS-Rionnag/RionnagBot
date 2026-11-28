@@ -1,5 +1,6 @@
 /** Makes each game's review channel match the stored applications. */
 import type { Db } from '../../../db/index.ts';
+import { getGame } from '../../../forms/games.ts';
 import { nonceFor, type RionnagDiscord } from '../discord.ts';
 import type { Warn } from '../warn.ts';
 import { reviewMessage } from './message.ts';
@@ -29,11 +30,12 @@ const forget = (db: Db, row: ReviewRow) =>
 export async function syncReviews(deps: ReviewDeps): Promise<void> {
 	const { db, discord, channels, publicOrigin, warn } = deps;
 	const checked = new Map<string, string | null>();
-	const safe = async (channelId: string) => {
-		if (!checked.has(channelId)) {
-			checked.set(channelId, await discord.reviewChannelProblem(channelId));
+	const safe = async (channelId: string, managerRole: string) => {
+		const key = `${channelId}:${managerRole}`;
+		if (!checked.has(key)) {
+			checked.set(key, await discord.reviewChannelProblem(channelId, managerRole));
 		}
-		const problem = checked.get(channelId);
+		const problem = checked.get(key);
 		if (problem) {
 			warn(`channel:${channelId}`, `Review channel ${channelId} is not used: ${problem}`);
 		}
@@ -43,6 +45,9 @@ export async function syncReviews(deps: ReviewDeps): Promise<void> {
 	for (const listed of reviewsToShow(db)) {
 		try {
 			let row = listed;
+			const game = getGame(row.game);
+			if (!game) continue;
+			const { managerRole } = game.discord;
 			const pending = row.status === 'pending';
 			const channel = Object.hasOwn(channels, row.game) ? channels[row.game] : undefined;
 			if (pending && channel && row.reviewMessageId && row.reviewChannelId !== channel) {
@@ -57,7 +62,7 @@ export async function syncReviews(deps: ReviewDeps): Promise<void> {
 					.pluck()
 					.get(row.id);
 				if (current === shown(row)) continue;
-				if (pending && !(await safe(row.reviewChannelId))) continue;
+				if (!(await safe(row.reviewChannelId, managerRole))) continue;
 				const message = reviewMessage(db, row.id, publicOrigin);
 				if (!message) continue;
 				if (await discord.edit(row.reviewChannelId, row.reviewMessageId, message)) {
@@ -72,7 +77,7 @@ export async function syncReviews(deps: ReviewDeps): Promise<void> {
 				const key = `${row.game.toUpperCase().replaceAll('-', '_')}_REVIEW_CHANNEL_ID`;
 				warn(`unset:${row.game}`, `Applications are waiting: set ${key} to post them for review`);
 			}
-			if (!pending || !channel || !(await safe(channel))) continue;
+			if (!pending || !channel || !(await safe(channel, managerRole))) continue;
 			const message = reviewMessage(db, row.id, publicOrigin);
 			if (!message) continue;
 			const messageId = await discord.post(

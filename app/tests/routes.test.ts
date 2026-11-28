@@ -119,7 +119,7 @@ describe('error reporting', () => {
 				event: {}
 			});
 			const output = [...write.mock.calls, ...console_.mock.calls].join('\n');
-			expect(output).toContain('lookup failed');
+			expect(output).toContain('Request failed | Error');
 			expect(output).not.toContain('private-member-answer');
 			expect(output).not.toContain('Not Found');
 		} finally {

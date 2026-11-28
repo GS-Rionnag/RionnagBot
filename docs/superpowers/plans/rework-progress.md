@@ -18,8 +18,8 @@ Each group appends its section when it finishes. Newest at the bottom.
 | G3 Website: accounts and profile | done, owner tested | T3 chat, 2026-11-28 | Steps 13–18 |
 | G4 Scrims and dashboards | done, owner tested | T3 chat, 2026-11-28 | Steps 19–24 |
 | G5 Discord bot features | done, owner tested | T3 chat, 2026-11-28 | Steps 25–30 |
-| G6 Server rebuild tooling | done 2026-11-28, layout applied; role removal waits for G8 | T3 chat, 2026-11-28 | Steps 31–35 |
-| G7 Independent review | not started | | |
+| G6 Server rebuild tooling | done, owner tested | T3 chat, 2026-11-28 | Steps 31–35. Approved layout applied live. Role reset pending. |
+| G7 Independent review | done, offline verified | T3 chat, 2026-11-28 | Steps 36–38. Launch findings below. |
 | G8 Switch-over | not started | | |
 
 ## G1 Foundations (2026-11-28)
@@ -601,3 +601,122 @@ committed locally, **not pushed**. The coordinating chat relayed that the owner 
   review, `reset-roles --confirm <hash>`, as the very last step. If the layout was already applied
   earlier, `plan` must still show nothing to change. The hash changes when anyone joins or leaves,
   so review and confirm close together. Rollback for the layout is manual from `before-*.json`.
+
+## G7 Independent review (2026-11-28)
+
+Plan in [G7 review](2026-11-28-g7-review.md). The owner confirmed G6 testing was complete.
+G6 had already applied the approved layout to the live RIONNAG server. The role reset remains pending.
+
+### Done and verified
+
+- [x] 36. Reviewed the branch diff against `main`, including both guild routes, the supervisor,
+  Discord REST effects, data and logging boundaries, and the Node/sidecar database contracts.
+- [x] 37. Checked design goals and anti-goals. The remaining gaps and launch decisions are below.
+- [x] 38. Added offline regressions and fixed the focused issues below.
+- Message cleanup verifies the recorded target is a RIONNAG text channel or a DM and that the
+  message belongs to this bot. It uses stored message IDs and never scans DM history.
+- Review writes check channel audience for the selected game's manager role and the bot.
+  Unexpected role and member grants cause the write to be skipped. The server owner and members
+  with Administrator can still see private channels through Discord's permission model.
+- The rebuild CLI requires the canonical guild. App config rejects swapping the two known guilds.
+  Layout and role-reset hashes bind the guild. Role-reset previews save an exact role/member manifest
+  under the private rebuild directory. Execution removes roles by reviewed member/role pair, preserves
+  the protected Rionnag role, and refuses to delete a role held by the owner or a bot.
+- Logs keep error type and safe status/code fields. Error messages can quote external request data.
+- The sidecar's expiry for a start-only offer now uses the same half-hour rounding and two-hour
+  session as the Node board.
+- `rtk proxy npm.cmd run verify` in `app/` passed lint, type checking, 506 tests in 32 files and
+  the production build. At the root, `rtk proxy sidecar/.venv/Scripts/python.exe -m unittest discover -s sidecar/tests -q`
+  passed 32 tests, and `rtk proxy ruff check .` passed. The fake requests and database fixtures use temporary state.
+- Git-only audit checked the rework commit range and index for private paths and common credential
+  patterns. The credential comparison in `scripts/audit_public.py` reads private env files and was
+  deferred to G8. Before an approved public push, extend its comparison to `sidecar/sidecar.env`
+  and the selected private env files, then run it without logging their values. Rework history
+  contains guild/channel/role mappings and aggregate inventory metadata. Review that metadata with
+  the owner before publishing.
+
+### Ranked findings for the owner
+
+1. **High · one gateway across cutover and rollback.** The new app has one Discord client and an
+   OS lock keyed by the configured application ID. The old bot holds a different file lock.
+   The Node side checks a legacy heartbeat, while the old side has no reciprocal guard.
+   A stale heartbeat, a restarted old launcher or a mismatched application ID can bypass the
+   overlap protection. The application ID mismatch is detected after login.
+   See `app/src/lib/server/instance.ts`, `app/src/lib/server/services.ts`,
+   `app/src/lib/server/bot/bot.ts` and `rionnag/app.py`.
+   **Recommended fix:** acquire a common OS lock in both launch paths, and verify the bot identity
+   before login. For G8, disable the legacy sign-in entry as part of the cutover and confirm both
+   owned legacy children are stopped before starting the new supervisor. Rehearse stopping the
+   new service and starting the old one with a repaired Python environment before relying on rollback.
+2. **High · optional site reset approval covers counts.** The hash confirms three counts.
+   A different application, vote, or scrim can replace one in the reviewed set with the same
+   count. Discord writes run before the tool re-queries the website rows to delete or cancel.
+   A role reset alone can also leave accepted website accounts eligible to join scrims.
+   See `rebuild/commands.ts` and `rebuild/reset.ts` in the RIONNAG module.
+   **Recommended fix:** hash the exact application IDs/revisions, vote keys and session IDs, then
+   compare the approved manifest inside the same SQLite write transaction before changing those
+   rows. Prevent application review, role grants, and new bookings during the reset. The owner
+   still needs to choose the treatment of test sign-ups and accepted applications before G8.
+3. **High · cancellation after advert delivery is claimed.** Node queues confirmation and roster
+   together in an immediate transaction. The sidecar rechecks status, roster and profiles after
+   live lookups and claims the queued row under an immediate transaction. A withdrawal or
+   cancellation that commits after the claim can still precede the external POST. Node leaves the
+   claimed row recoverable, and the sidecar does not retry an uncertain send.
+   See `sidecar/adverts.py` and `scrims/booking.ts`.
+   **Recommended fix:** make the claim the explicit point after which delivery may occur, surface
+   that state in the cancellation prompt, and define owner-approved handling for any posted
+   advert whose session was subsequently cancelled. Keep outbound sending disabled during validation.
+4. **High · permissions after an application has been posted.** The new guard covers writes. An
+   existing review embed can remain visible if its channel permissions change or its channel is
+   removed from app config. RIONNAG's Archive and public newcomer access also depend on live
+   permissions. The layout skips unsupported channel types, and owners/admins bypass overwrites.
+   See `review/sync.ts` and `rebuild/layout.ts`.
+   **Recommended fix:** reconcile the audience of existing review posts, queue cleanup for posts
+   whose channel is unsafe, and periodically check the staff and archive permissions. Verify
+   effective access as a regular community member and as a manager before opening applications.
+5. **Medium · rebuild recovery and drift.** A create can succeed before its newly assigned Discord
+   ID is recorded. A later plan can then treat the object as unknown and create a duplicate.
+   The layout plan also previews named permission presets, while full overwrite changes and ordering
+   are only in memory. A plan can become stale during execution.
+   **Recommended fix:** write a private machine-readable layout change list, atomically persist
+   create mappings and reconcile a lost response against the guild inventory before retrying
+   creates. Stop on unexpected changes to relevant properties before modifying existing objects.
+   G8 should only need to verify the already applied layout and review any drift it finds.
+6. **Medium · stale membership and departure race.** The website accepts an expired cached
+   positive result on repeated REST failures. The hourly sweep records missing IDs, then deletes
+   them after the sweep, so a member who rejoined in the meantime can lose new site data.
+   See `web/membership.ts` and `departures.ts`.
+   **Recommended fix:** bound outage grace and protect sweeps with a fresh membership check and
+   member generation check before the delete. Keep explicit guild-member-remove handling scoped.
+7. **Medium · scrim commitments and notification bursts.** A roster can be confirmed again in
+   an overlapping session. DM replacement uses stable Discord nonces but has no durable receipt
+   across a crash or a retry beyond Discord's nonce window. Startup can accumulate multiple
+   non-overlapping opponent notices with historical feed and test sign-ups.
+   **Recommended fix:** exclude overlapping confirmed players when building, showing and rechecking
+   proposed lineups. Reconcile interrupted sends against known bot messages and exercise a limited
+   recipient rollout before using `DM_RECIPIENTS=all`. Keep cleanup scoped to tracked messages.
+8. **Medium · collector speed and recovery.** Regular history refresh rereads the lookback and
+   all newer posts after the oldest retained source, even when the cursor is current. This can
+   delay live handling behind the per-channel replay lock. Real source formats, Codex behavior, and
+   Rivals latency were outside the offline tests.
+   **Recommended fix:** use the cursor for incremental history, check retained active messages
+   separately with a bounded batch, and verify provider behavior with the owner during G8.
+
+### Design check and handoff
+
+| Design area | Review result |
+| --- | --- |
+| Discord login, optional signup, member dashboard | Implemented with membership-gated routes and a weekly grid. Search accepts names and shows the selected UID. Initial public URL, OAuth configuration, external access and latency still need G8 verification. |
+| Start chatting immediately | The layout uses `@everyone` and the new bot has no join gate. Verify actual community and voice access after cutover. |
+| Applications stay in Discord | The per-game review flow, owner auto-accept, Tryout and promotion are implemented. See the permission and reset findings for launch conditions. |
+| Rebuild in place with existing chats | G6 applied the layout. The executor only deletes empty categories. Final role reset, the review of any layout drift, and the website data decision remain. |
+| Scrim finder, merged hosting, owner confirmation | The board, 2/2/2 solver, manual opponent contact, outbound queue, withdrawal and owner alert are implemented. Outstanding delivery and overlap behavior is listed above. |
+| Separate collector, fresh RIONNAG data and parked functionality | Source allowlist, deterministic parser, batched fallback, local username search and shared WAL queue are present. Legacy RIONNAG databases stay separate. No new match tracking, rank stats or voice monitoring. |
+| Two guilds, one identity and guild commands | The router selects by guild before any feature handler, and registers commands only for that guild. The sole global sync operation clears registrations. The Third Eye port and lock migration have offline coverage. One active connection across legacy and new startup still depends on the cutover procedure. |
+| Private data, reviewed destruction, and DM discipline | Private runtime paths are ignored. Cleanup scopes messages, and role planning exposes an exact private manifest. Remaining risks and the deferred source audit are listed above. |
+
+The owner can repeat the two offline suite commands above. For focused verification in `app/`,
+run `rtk proxy npm.cmd test -- tests/isolation.test.ts tests/discord-port.test.ts tests/rebuild-cli.test.ts tests/rebuild-reset.test.ts tests/log.test.ts`.
+G7 made no live Discord calls and left the live processes, configuration, data and logs untouched.
+No changes were pushed. G8 owns the owner's final live test, startup and tunnel changes, and any
+approved destructive run. G6's historical layout hash is obsolete because hashes now bind the guild.

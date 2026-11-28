@@ -12,7 +12,7 @@ import {
 	type RebuildDeps
 } from '../src/lib/server/servers/rionnag/rebuild/commands.ts';
 import { silentLogger } from './helpers.ts';
-import { fakeRest, GUILD, OWNER, sampleLayout, writesOf, type FakeRest } from './rebuild-fake.ts';
+import { fakeRest, GUILD, OTHER_BOT, OWNER, sampleLayout, writesOf, type FakeRest } from './rebuild-fake.ts';
 import { addPlayer } from './scrim-fixtures.ts';
 
 let folder: string;
@@ -25,6 +25,7 @@ beforeEach(() => {
 	const layoutPath = join(folder, 'layout.json');
 	writeFileSync(layoutPath, JSON.stringify(sampleLayout()));
 	rest = fakeRest();
+	rest.state.members.find((m) => m.id === OTHER_BOT)!.roles = [];
 	printed = [];
 	deps = {
 		rest,
@@ -95,6 +96,9 @@ describe('rebuild commands', () => {
 		expect(await resetRolesCommand(deps, { site: false })).toBe(0);
 		expect(writesOf(rest).length).toBe(before);
 		const hash = hashIn(output())!;
+		const details = JSON.parse(readFileSync(join(deps.outDir, 'role-reset-details.json'), 'utf8'));
+		expect(details).toMatchObject({ hash, guild: GUILD, owner: OWNER });
+		expect(details.roles.members).toContainEqual({ id: '100000000000000078', remove: ['1554272420959879188'], keep: [] });
 		expect(await resetRolesCommand(deps, { site: false, confirm: hash })).toBe(0);
 		expect(rest.state.members.find((m) => m.id === '100000000000000078')!.roles).toEqual([]);
 		expect(rest.state.roles.some((r) => r.id === '1554272420959879188')).toBe(false); // Visitor deleted

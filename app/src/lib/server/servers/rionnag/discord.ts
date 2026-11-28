@@ -22,7 +22,7 @@ export interface SentMessage {
 
 export interface RionnagDiscord {
 	/** Null when member answers may be posted there; otherwise why not. */
-	reviewChannelProblem(channelId: string): Promise<string | null>;
+	reviewChannelProblem(channelId: string, managerRole: string): Promise<string | null>;
 	post(channelId: string, message: Message, nonce: string): Promise<string>;
 	/** False when the message no longer exists. */
 	edit(channelId: string, messageId: string, message: Message): Promise<boolean>;
@@ -54,7 +54,7 @@ export function nonceFor(...parts: (string | number)[]): string {
 
 type Rest = Pick<REST, 'get' | 'post' | 'patch' | 'put' | 'delete'>;
 
-export function restDiscord(rest: Rest, guildId: string): RionnagDiscord {
+export function restDiscord(rest: Rest, guildId: string, botId: string): RionnagDiscord {
 	const send = async (channelId: string, message: Message, nonce: string) => {
 		const sent = (await rest.post(Routes.channelMessages(channelId), {
 			body: { ...message, allowed_mentions: { parse: [] }, nonce, enforce_nonce: true }
@@ -63,12 +63,12 @@ export function restDiscord(rest: Rest, guildId: string): RionnagDiscord {
 	};
 
 	return {
-		async reviewChannelProblem(channelId) {
+		async reviewChannelProblem(channelId, managerRole) {
 			try {
 				const channel = (await rest.get(Routes.channel(channelId))) as {
 					guild_id?: string;
 					type: number;
-					permission_overwrites?: { id: string; allow: string; deny: string }[];
+					permission_overwrites?: { id: string; type: number; allow: string; deny: string }[];
 				};
 				if (channel.guild_id !== guildId) return 'it is not in the RIONNAG server';
 				if (channel.type !== ChannelType.GuildText) return 'it is not a text channel';
@@ -77,13 +77,21 @@ export function restDiscord(rest: Rest, guildId: string): RionnagDiscord {
 					permissions: string;
 				}[];
 				// The @everyone role has the server's ID.
-				const own = channel.permission_overwrites?.find((overwrite) => overwrite.id === guildId);
+				const overwrites = channel.permission_overwrites ?? [];
+				const own = overwrites.find((overwrite) => overwrite.id === guildId && overwrite.type === 0);
 				const view = PermissionFlagsBits.ViewChannel;
 				const has = (bits: string | undefined) => (BigInt(bits ?? 0) & view) !== 0n;
 				const base = roles.find((role) => role.id === guildId);
 				if (!base) return 'the server roles cannot be read';
-				const visible = !has(own?.deny) && (has(own?.allow) || has(base.permissions));
-				return visible ? 'everyone can see it; make it a private staff channel' : null;
+				if ((BigInt(base.permissions) & PermissionFlagsBits.Administrator) !== 0n ||
+					has(own?.allow) || (!has(own?.deny) &&
+						roles.some(({ id, permissions }) => id !== managerRole && has(permissions)))) {
+					return 'members outside the manager role can see it; make it a private staff channel';
+				}
+				const extraViewer = overwrites.some(({ id, type, allow }) =>
+					has(allow) && !(type === 0 ? id === managerRole : id === botId)
+				);
+				return extraViewer ? 'a channel permission grants access outside the manager role and bot' : null;
 			} catch (error) {
 				if (!(error instanceof DiscordAPIError)) throw error;
 				return 'the bot cannot read it';
@@ -103,7 +111,26 @@ export function restDiscord(rest: Rest, guildId: string): RionnagDiscord {
 		},
 		async remove(channelId, messageId) {
 			try {
-				await rest.delete(Routes.channelMessage(channelId, messageId));
+				const channel = (await rest.get(Routes.channel(channelId))) as {
+					id: string;
+					guild_id?: string;
+					type: ChannelType;
+				};
+				if (
+					channel.id !== channelId ||
+					!(channel.type === ChannelType.DM ||
+						(channel.guild_id === guildId && channel.type === ChannelType.GuildText))
+				) return;
+				const route = Routes.channelMessage(channelId, messageId);
+				const message = (await rest.get(route)) as {
+					id: string;
+					channel_id: string;
+					author: { id: string };
+				};
+				if (message.id !== messageId || message.channel_id !== channelId || message.author.id !== botId) {
+					return;
+				}
+				await rest.delete(route);
 			} catch (error) {
 				if (!isCode(error, GONE)) throw error;
 			}
