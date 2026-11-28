@@ -1,6 +1,6 @@
 # Rionnag multi-team scrim platform: design
 
-Date: 2026-11-28. Status: draft for owner approval. Nothing here is built yet.
+Date: 2026-11-28. Status: approved by the owner on 2026-11-28. Nothing here is built yet.
 
 This supersedes the single-server parts of
 [2026-11-28-rework-design.md](2026-11-28-rework-design.md). That design still describes the parts kept
@@ -243,7 +243,7 @@ DM if you're interested
   **(owner: anyone can invite)**
 - Server 1238065957885448303 is an external scrim community, not a team. The advert channel is in it
   and DMs are accepted only from its members. It may also be a finder source. **(designer's call,
-  owner to confirm)**
+  approved with the doc)**
 
 ## 10. DM intake, matching and AI safety
 
