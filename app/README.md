@@ -35,6 +35,9 @@ Add `--env other.env` to `npm start` or `npm run service` for a separate setup.
 The supervisor logs to `app/.runtime/logs/service.log`, restarts a crashed process after
 15 seconds, and ends only the processes it started.
 
+For the optional Python child and its offline test instructions, see the
+[sidecar README](../sidecar/README.md).
+
 `npm run dev` serves the site with live reload and never connects the bot. It listens on
 port 5173, so set `PUBLIC_ORIGIN=http://localhost:5173` while using it.
 

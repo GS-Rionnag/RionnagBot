@@ -48,6 +48,7 @@ describe('loadConfig', () => {
 	test('applies safe defaults', () => {
 		const config = load();
 		expect(config.botEnabled).toBe(false);
+		expect(config.sidecarEnabled).toBe(false);
 		expect(config.host).toBe('127.0.0.1');
 		expect(config.port).toBe(8100);
 		expect(config.sidecarPort).toBe(8101);
@@ -70,11 +71,13 @@ describe('loadConfig', () => {
 			PUBLIC_ORIGIN: 'https://esports.rionnag.net/',
 			PORT: '9000',
 			COMMAND_SYNC: 'replace',
+			SIDECAR_ENABLED: 'true',
 			RIONNAG_GUILD_ID: '222222222222222222',
 			THIRD_EYE_GUILD_ID: '333333333333333333',
 			DATA_DIR: 'test-data'
 		});
 		expect(config.botEnabled).toBe(true);
+		expect(config.sidecarEnabled).toBe(true);
 		expect(config.publicOrigin).toBe('https://esports.rionnag.net');
 		expect(config.port).toBe(9000);
 		expect(config.commandSync).toBe('replace');
@@ -130,6 +133,7 @@ describe('loadConfig', () => {
 		['SIDECAR_PORT', '8100'],
 		['BOT_ENABLED', 'yes-please'],
 		['COMMAND_SYNC', 'wipe'],
+		['SIDECAR_ENABLED', 'maybe'],
 		['DISCORD_CLIENT_ID', 'not-a-snowflake'],
 		['RIONNAG_GUILD_ID', 'abc'],
 		['THIRD_EYE_GUILD_ID', '1554260744327929987'],

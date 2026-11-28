@@ -1,7 +1,8 @@
 /** What the supervisor runs, and how it starts and ends exactly those processes. */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+import type { Config } from '../src/lib/server/config.ts';
 
 export interface ChildSpec {
 	name: string;
@@ -22,9 +23,12 @@ export interface Child {
 	on?(event: 'error', listener: (error: Error) => void): unknown;
 }
 
-/** The Python sidecar joins this list in G2. */
-export function childSpecs(appDir: string, envFile: string): ChildSpec[] {
-	return [
+export function childSpecs(
+	appDir: string,
+	envFile: string,
+	sidecar?: Pick<Config, 'databasePath' | 'sidecarPort' | 'guilds'>
+): ChildSpec[] {
+	const specs: ChildSpec[] = [
 		{
 			name: 'app',
 			command: process.execPath,
@@ -33,6 +37,24 @@ export function childSpecs(appDir: string, envFile: string): ChildSpec[] {
 			ipc: true
 		}
 	];
+	if (sidecar) {
+		const root = dirname(appDir);
+		const python = process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python';
+		specs.push({
+			name: 'sidecar',
+			command: join(root, 'sidecar', '.venv', python),
+			args: [
+				'-m', 'sidecar',
+				'--database', sidecar.databasePath,
+				'--port', String(sidecar.sidecarPort),
+				'--rionnag-guild', sidecar.guilds.rionnag,
+				'--third-eye-guild', sidecar.guilds.thirdEye
+			],
+			cwd: root,
+			ipc: false
+		});
+	}
+	return specs;
 }
 
 export function spawnChild(spec: ChildSpec, output: number | 'ignore'): ChildProcess {

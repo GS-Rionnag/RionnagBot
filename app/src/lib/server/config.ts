@@ -45,6 +45,7 @@ export interface Config {
 	dataDir: string;
 	databasePath: string;
 	botEnabled: boolean;
+	sidecarEnabled: boolean;
 	discordToken: Secret;
 	clientId: string;
 	clientSecret: Secret;
@@ -149,6 +150,7 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		dataDir,
 		databasePath: resolve(dataDir, 'servers/rionnag/esports.sqlite3'),
 		botEnabled: oneOf('BOT_ENABLED', ['true', 'false'], 'false') === 'true',
+		sidecarEnabled: oneOf('SIDECAR_ENABLED', ['true', 'false'], 'false') === 'true',
 		discordToken,
 		clientId,
 		clientSecret,

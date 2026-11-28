@@ -206,13 +206,37 @@ describe('stopChild', () => {
 describe('service definitions', () => {
 	test('runs the app with Node and passes only file paths', () => {
 		const appDir = resolve('some app');
-		const [app] = childSpecs(appDir, resolve(appDir, 'esports.env'));
+		const specs = childSpecs(appDir, resolve(appDir, 'esports.env'));
+		expect(specs).toHaveLength(1);
+		const [app] = specs;
 		expect(app).toEqual({
 			name: 'app',
 			command: process.execPath,
 			args: [resolve(appDir, 'src/main.ts'), '--env', resolve(appDir, 'esports.env')],
 			cwd: appDir,
 			ipc: true
+		});
+	});
+
+	test('opts into the independent sidecar with the same database, port and guilds', () => {
+		const root = resolve('some bot');
+		const appDir = resolve(root, 'app');
+		const databasePath = resolve(root, 'runtime/servers/rionnag/esports.sqlite3');
+		const [, sidecar] = childSpecs(appDir, resolve(appDir, 'esports.env'), {
+			databasePath,
+			sidecarPort: 8101,
+			guilds: { rionnag: '111111111111111111', thirdEye: '222222222222222222' }
+		});
+		expect(sidecar).toEqual({
+			name: 'sidecar',
+			command: resolve(root, process.platform === 'win32'
+				? 'sidecar/.venv/Scripts/python.exe' : 'sidecar/.venv/bin/python'),
+			args: [
+				'-m', 'sidecar', '--database', databasePath, '--port', '8101',
+				'--rionnag-guild', '111111111111111111', '--third-eye-guild', '222222222222222222'
+			],
+			cwd: root,
+			ipc: false
 		});
 	});
 

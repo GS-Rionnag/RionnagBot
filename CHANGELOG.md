@@ -1,5 +1,13 @@
 # Change timeline
 
+## 2026-11-28 - rework Python sidecar
+
+- Add the external scrim collector with durable history catch-up, edit and delete handling,
+  exact-time parsing, and batched fallback extraction.
+- Validate approved scrim adverts against current rosters and guild membership. Recover
+  interrupted sends from account history without reposting.
+- Add loopback Rivals username search and optional supervision of the separate Python process.
+
 ## 2026-11-28 - rework foundations (`rework` branch, not live)
 
 - Add the Node/TypeScript app in `app/`: SvelteKit site and discord.js bot in one process.

@@ -42,13 +42,14 @@ function checkReady(): void {
 }
 
 async function run(): Promise<void> {
+	const config = loadConfig({ envFile, rootDir });
 	const logs = join(appDir, '.runtime', 'logs');
 	mkdirSync(logs, { recursive: true });
 	const output = openSync(join(logs, 'service.log'), 'a');
 	const log = (message: string) =>
 		writeSync(output, `${new Date().toISOString()} INFO supervisor: ${message}\n`);
 	const supervisor = new Supervisor({
-		specs: () => childSpecs(appDir, envFile),
+		specs: () => childSpecs(appDir, envFile, config.sidecarEnabled ? config : undefined),
 		spawn: (spec) => spawnChild(spec, output),
 		stopChild,
 		blocked: () =>

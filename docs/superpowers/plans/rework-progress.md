@@ -13,8 +13,8 @@ Each group appends its section when it finishes. Newest at the bottom.
 
 | Group | Status | Chat | Notes |
 | --- | --- | --- | --- |
-| G1 Foundations | done 2026-11-28, awaiting owner test | T3 chat, 2026-11-28 | Steps 1-6 |
-| G2 Python sidecar | not started | | |
+| G1 Foundations | done, owner tested | T3 chat, 2026-11-28 | Steps 1–6 |
+| G2 Python sidecar | done 2026-11-28, awaiting owner test | T3 chat, 2026-11-28 | Steps 7–12 |
 | G3 Website: accounts and profile | not started | | |
 | G4 Scrim logic and dashboards | not started | | |
 | G5 Discord bot features | not started | | |
@@ -138,3 +138,56 @@ no answer; The Third Eye's `/uwuify` does not work until G5. Do not run `-- inst
   Set `PUBLIC_ORIGIN=https://esports.rionnag.net` and add that redirect in the portal. Point
   cloudflared at `http://127.0.0.1:8100`. Run once with `COMMAND_SYNC=replace` to drop old
   commands, only after G5. Update AGENTS.md, which still names the Python supervisor.
+
+## G2 Python sidecar (2026-11-28)
+
+Plan: [2026-11-28-g2-sidecar.md](2026-11-28-g2-sidecar.md).
+Setup, offline smoke test and integration contracts: [sidecar README](../../../sidecar/README.md).
+
+### Done
+
+- [x] 7. Separate Python environment and requirements under `sidecar/`.
+- [x] 8. External-channel allowlist, new messages, edits and deletes, durable catch-up, and an OS instance lock.
+- [x] 9. Exact Discord and explicit-zone times, Eastern DST, rank aliases and divisions, with parser fixtures.
+- [x] 10. Batched Codex fallback with per-post schema and evidence checks. Deterministic extraction continues while a model call is in flight.
+- [x] 11. Owner-approved queue, live membership and current profile verification, single-attempt delivery and history reconciliation.
+- [x] 12. Loopback-only Rivals username search and the opt-in supervisor child.
+
+### Verified here
+
+- 29 sidecar tests, including fake Discord and fake provider flows, and a real loopback socket.
+- Offline CLI smoke with the real Node migrator and a temporary SQLite file. Confirmed it
+  waits without creating the database, serves health after migration, rejects a second
+  instance, and returns HTTP 400 for an invalid search.
+- `npm run verify` in `app/` passed with 116 tests. Repository-wide Ruff and 22 affected
+  legacy parser, server-isolation and supervisor tests also passed.
+- The owner asked to fix RTK. Installed RTK 1.2.1 on the Windows user PATH and verified a
+  fresh shell resolves `rtk`.
+
+### Decisions made on the owner's behalf
+
+- Use the working uv-managed Python 3.13.18 for the sidecar. Python 3.15 resolved the
+  dependencies but failed installing `zstandard` from the Camoufox dependency chain without
+  Visual C++ build tools. The old virtual environment still points at a removed interpreter.
+- Keep the existing Node-owned SQLite schema. Run the sidecar as an independent
+  supervisor child only with `SIDECAR_ENABLED=true`. Discord login and advert delivery
+  default to off and have separate private switches.
+- Keep Codex CLI gpt-5.5 at medium effort. Batch up to 12 posts, with tool access disabled
+  and source metadata omitted. Validate the model's exact times against the post before saving.
+- Use one configured external advert destination. A null queue destination uses that
+  configured channel, which is recorded before the single POST. A lost response is
+  reconciled against owner history. Already published adverts are left in the external channel.
+
+### Open items and handoff
+
+- Owner test stop. Follow the offline commands in the sidecar README. A live Discord
+  account connection needs owner approval. Advert delivery stays disabled for testing.
+  Live Discord, the real Codex/Rivals providers, and the Linux CI job were unverified here.
+- **G3.** Use the Node server to call `POST /search` with `{"username":"…"}` on
+  `127.0.0.1:<SIDECAR_PORT>`. Results are `{players: [{uid, name}]}`. Keep the current
+  accepted application UID and profile UID in sync. See the sidecar README for the HTTP contract.
+- **G4.** Queue atomically with the owner-confirmed session and its six players. Use
+  `vanguard`, `duelist` and `strategist` in the lineup object. Only cancel queue rows
+  still in `queued`; preserve in-flight content, destination and claim time for recovery.
+- **G8.** Configure the new supervisor before starting it and use stop/start after shared
+  settings change. The old supervisor and collector were left alone for G2.
