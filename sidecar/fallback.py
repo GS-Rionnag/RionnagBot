@@ -1,20 +1,22 @@
-"""Select offers for a batch using Codex and verify each against source evidence."""
+"""Select offers for a batch with an OpenAI model and verify each against source evidence."""
 
 import json
-import os
+import logging
 import re
-import shutil
-import subprocess
-import tempfile
 from datetime import UTC, datetime
-from pathlib import Path
 
 import jsonschema
+import openai
 
 from .offers import CANONICAL_RANKS, Offer, evidence, rank_range, source_text
 
+log = logging.getLogger(__name__)
+
 UTC_PATTERN = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"
 STAMP = {"type": "string", "pattern": UTC_PATTERN}
+# Bounds on one call: the tokens it may spend and the answer that is read.
+MAX_OUTPUT_TOKENS = 16_000
+MAX_ANSWER_CHARS = 96_000
 
 
 def object_schema(properties):
@@ -85,26 +87,18 @@ def decode(data, sources, now):
     return result
 
 
-def command(executable):
-    path = shutil.which(executable)
-    if not path:
-        raise RuntimeError("Codex executable is unavailable")
-    # npm installs a cmd shim on Windows. Invoke its JS entry point directly to avoid a shell.
-    if os.name == "nt" and Path(path).suffix.lower() in {".cmd", ".bat"}:
-        entry = Path(path).parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
-        node = shutil.which("node")
-        if node is None or not entry.is_file():
-            raise RuntimeError("Codex npm entry point is unavailable")
-        return [node, str(entry)]
-    return [path]
+class OpenAIExtractor:
+    """One batch is one request. `Extractor` decides when to try again.
 
+    Raises RuntimeError when the provider gave no answer, and ValueError when it answered
+    with something unusable.
+    """
 
-class Codex:
-    def __init__(self, executable="codex", model="gpt-5.5", effort="medium", timeout=120):
-        self.executable = executable
+    def __init__(self, api_key, model, *, timeout=120, http_client=None):
         self.model = model
-        self.effort = effort
-        self.timeout = timeout
+        self.client = openai.OpenAI(
+            api_key=api_key, timeout=timeout, max_retries=0, http_client=http_client
+        )
 
     def __call__(self, sources, now):
         batch = [
@@ -112,28 +106,30 @@ class Codex:
              "post": PRIVATE_TEXT.sub("[redacted]", source_text(source))[:2400]}
             for index, source in enumerate(sources)
         ]
-        prompt = (INSTRUCTIONS + f"Current UTC time {datetime.fromtimestamp(now, UTC).isoformat()}\n"
+        prompt = (f"Current UTC time {datetime.fromtimestamp(now, UTC).isoformat()}\n"
                   "INPUT:\n" + json.dumps(batch, ensure_ascii=False))
-        allowed_env = {
-            "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "TEMP", "TMP", "USERPROFILE",
-            "APPDATA", "LOCALAPPDATA", "HOME", "CODEX_HOME", "LANG", "LC_ALL",
-        }
-        env = {key: value for key, value in os.environ.items() if key.upper() in allowed_env}
-        with tempfile.TemporaryDirectory(prefix="rionnag-extract-") as directory:
-            schema = Path(directory) / "schema.json"
-            output = Path(directory) / "output.json"
-            schema.write_text(json.dumps(SCHEMA), encoding="utf-8")
-            args = [
-                *command(self.executable), "exec", "--ignore-user-config", "--skip-git-repo-check",
-                "--ephemeral", "--sandbox", "read-only", "--disable", "shell_tool",
-                "-c", 'web_search="disabled"', "--model", self.model, "-c",
-                f"model_reasoning_effort={json.dumps(self.effort)}",
-                "--output-schema", str(schema), "--output-last-message", str(output), "-",
-            ]
-            run = subprocess.run(
-                args, input=prompt, text=True, encoding="utf-8", cwd=Path(directory), env=env,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=self.timeout,
+        try:
+            response = self.client.responses.create(
+                model=self.model, instructions=INSTRUCTIONS, input=prompt,
+                text={"format": {
+                    "type": "json_schema", "name": "scrim_offers", "strict": True, "schema": SCHEMA,
+                }},
+                max_output_tokens=MAX_OUTPUT_TOKENS, store=False,
             )
-            if run.returncode != 0 or not output.is_file() or output.stat().st_size > 96_000:
-                raise RuntimeError("Codex extraction failed")
-            return json.loads(output.read_text(encoding="utf-8"))
+        except openai.OpenAIError as error:
+            # Provider errors can quote the request or part of the key, so only the type goes on.
+            raise RuntimeError(f"OpenAI extraction failed ({type(error).__name__})") from None
+        answer = response.output_text
+        if response.status != "completed" or len(answer) > MAX_ANSWER_CHARS:
+            raise ValueError("Unfinished extraction answer")
+        return json.loads(answer)
+
+
+def configured_fallback(settings):
+    """The extractor the settings ask for, or None to rely on the parser alone."""
+    if not settings.llm_enabled:
+        return None
+    if not settings.openai_api_key:
+        log.warning("SCRIM_LLM_ENABLED is on but OPENAI_API_KEY is empty; only the parser runs")
+        return None
+    return OpenAIExtractor(settings.openai_api_key, settings.openai_model)

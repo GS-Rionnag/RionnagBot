@@ -24,6 +24,7 @@ interface Entry {
 export class Supervisor {
 	readonly #options;
 	readonly #entries = new Map<string, Entry>();
+	#shared: Record<string, string> = {};
 	#stopped = false;
 	#blockedBy: string | null = null;
 	#queue: Promise<unknown> = Promise.resolve();
@@ -37,8 +38,16 @@ export class Supervisor {
 		now?: () => number;
 		restartDelayMs?: number;
 		log?: (message: string) => void;
+		/** Environment the children share, made anew when one starts while none is running. */
+		sharedEnv?: () => Record<string, string>;
 	}) {
-		this.#options = { now: Date.now, restartDelayMs: 15_000, log: () => {}, ...options };
+		this.#options = {
+			now: Date.now,
+			restartDelayMs: 15_000,
+			log: () => {},
+			sharedEnv: () => ({}),
+			...options
+		};
 	}
 
 	/** Start what is due and notice what has exited. */
@@ -115,7 +124,9 @@ export class Supervisor {
 			}
 			if (entry.child || now() < entry.nextStart) continue;
 			try {
-				const child = spawn(spec);
+				const alone = ![...this.#entries.values()].some((e) => e.child && running(e.child));
+				if (alone) this.#shared = this.#options.sharedEnv();
+				const child = spawn({ ...spec, env: { ...spec.env, ...this.#shared } });
 				if (child.pid === undefined) throw new Error('no process was created');
 				entry.child = child;
 				log(`Started ${spec.name} (pid ${child.pid})`);

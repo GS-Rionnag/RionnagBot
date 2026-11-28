@@ -1,8 +1,10 @@
 /** What the supervisor runs, and how it starts and ends exactly those processes. */
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
-import type { Config } from '../src/lib/server/config.ts';
+import { parseEnv, promisify } from 'node:util';
+import { ConfigError, type Config } from '../src/lib/server/config.ts';
 
 export interface ChildSpec {
 	name: string;
@@ -11,6 +13,8 @@ export interface ChildSpec {
 	cwd: string;
 	/** Node children get an IPC channel so they can be asked to shut down cleanly. */
 	ipc: boolean;
+	/** Added to the environment the child inherits. */
+	env?: Record<string, string>;
 }
 
 /** The parts of a ChildProcess the supervisor relies on. */
@@ -55,9 +59,40 @@ export function childSpecs(
 	return specs;
 }
 
+/**
+ * Where the app listens for the sidecar's wake calls, from the app's env file. The app gets
+ * the value from us in its environment, together with the secret.
+ */
+export function nodeLinkPort(envFile: string, taken: Pick<Config, 'port' | 'sidecarPort'>): number {
+	// The same trailing-blank rule as the app's own settings reader.
+	const values = parseEnv(readFileSync(envFile, 'utf8').replace(/[ \t]+(?=\r?$)/gm, ''));
+	const text = (values.NODE_LINK_PORT ?? '').trim();
+	const value = Number(text || 8102);
+	if ((text && !/^\d+$/.test(text)) || value < 1 || value > 65535) {
+		throw new ConfigError(`NODE_LINK_PORT must be a port number from 1 to 65535 (${envFile})`);
+	}
+	if (value === taken.port || value === taken.sidecarPort) {
+		throw new ConfigError(`NODE_LINK_PORT must differ from PORT and SIDECAR_PORT (${envFile})`);
+	}
+	return value;
+}
+
+/** What the app and the sidecar need to reach each other, with a new secret on every call. */
+export function linkEnv(ports: {
+	nodeLinkPort: number;
+	sidecarPort: number;
+}): Record<string, string> {
+	return {
+		LINK_SECRET: randomBytes(32).toString('hex'),
+		NODE_LINK_PORT: String(ports.nodeLinkPort),
+		SIDECAR_PORT: String(ports.sidecarPort)
+	};
+}
+
 export function spawnChild(spec: ChildSpec, output: number | 'ignore'): ChildProcess {
 	const child = spawn(spec.command, spec.args, {
 		cwd: spec.cwd,
+		env: { ...process.env, ...spec.env },
 		stdio: spec.ipc ? ['ignore', output, output, 'ipc'] : ['ignore', output, output],
 		windowsHide: true,
 		// Elsewhere a process group is what lets the whole tree be ended.

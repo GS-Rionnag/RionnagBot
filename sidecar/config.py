@@ -1,20 +1,32 @@
-"""Private sidecar settings. Read only the explicitly selected file."""
+"""Private sidecar settings, from the explicitly selected file, and the link to the app.
 
+The link settings come from the environment: the supervisor makes the secret at each start.
+"""
+
+import os
 import re
 from dataclasses import dataclass, field
 
 from dotenv import dotenv_values
+
+# The server DMs are accepted from. It holds the advert channel and is not a team.
+SCRIM_POST_GUILD_ID = 1238065957885448303
 
 
 @dataclass(frozen=True)
 class Settings:
     user_token: str | None = field(repr=False)
     sources: frozenset[int]
-    destination: int | None
+    advert_channel: int | None
+    dm_source_guild: int
+    dm_mutual_cache_seconds: int
+    send_enabled: bool
     llm_enabled: bool
-    codex_executable: str
-    codex_model: str
+    openai_api_key: str | None = field(repr=False)
+    openai_model: str
     browser_fallback: bool
+    link_secret: str | None = field(repr=False)
+    node_link_port: int
 
 
 def snowflake(value):
@@ -23,7 +35,8 @@ def snowflake(value):
     return int(value)
 
 
-def load_settings(path):
+def load_settings(path, *, environ=None):
+    environ = os.environ if environ is None else environ
     if path.is_file():
         with path.open(encoding="utf-8-sig") as file:
             values = dotenv_values(stream=file, interpolate=False)
@@ -41,28 +54,49 @@ def load_settings(path):
             raise ValueError(f"{key} must be true or false")
         return value == "true"
 
+    def discord_id(key, value):
+        try:
+            return snowflake(value)
+        except ValueError:
+            raise ValueError(f"{key} must be a numeric Discord ID") from None
+
+    def number(key, value, maximum):
+        if not re.fullmatch(r"[0-9]{1,9}", value) or not 1 <= int(value) <= maximum:
+            raise ValueError(f"{key} must be a whole number from 1 to {maximum}")
+        return int(value)
+
     token = None
     if enabled("DISCORD_USER_SESSION_ENABLED"):
         token = get("DISCORD_USER_TOKEN")
         if not token:
-            raise ValueError("DISCORD_USER_TOKEN is required when the collector is enabled")
+            raise ValueError("DISCORD_USER_TOKEN is required when the account session is enabled")
+    send = enabled("ASSISTANT_SEND_ENABLED")
+    if send and not token:
+        raise ValueError("ASSISTANT_SEND_ENABLED requires DISCORD_USER_SESSION_ENABLED")
 
-    try:
-        sources = frozenset(snowflake(value.strip()) for value in get("SCRIM_SOURCE_CHANNEL_IDS").split(",")
-                            if value.strip())
-    except ValueError:
-        raise ValueError("SCRIM_SOURCE_CHANNEL_IDS must contain comma-separated Discord IDs") from None
-
-    destination = None
-    if enabled("ADVERT_SEND_ENABLED"):
-        if not token:
-            raise ValueError("ADVERT_SEND_ENABLED requires DISCORD_USER_SESSION_ENABLED")
-        try:
-            destination = snowflake(get("SCRIM_ADVERT_CHANNEL_ID"))
-        except ValueError:
-            raise ValueError("SCRIM_ADVERT_CHANNEL_ID must be a numeric Discord ID") from None
+    sources = frozenset(
+        discord_id("SCRIM_SOURCE_CHANNEL_IDS", value.strip())
+        for value in get("SCRIM_SOURCE_CHANNEL_IDS").split(",") if value.strip()
+    )
+    advert = get("ADVERT_CHANNEL_ID")
 
     return Settings(
-        token, sources, destination, enabled("SCRIM_LLM_ENABLED", True), get("CODEX_EXECUTABLE", "codex"),
-        get("CODEX_MODEL", "gpt-5.5"), enabled("RIVALS_BROWSER_FALLBACK", True),
+        user_token=token,
+        sources=sources,
+        advert_channel=discord_id("ADVERT_CHANNEL_ID", advert) if advert else None,
+        dm_source_guild=discord_id(
+            "DM_SOURCE_GUILD_ID", get("DM_SOURCE_GUILD_ID", str(SCRIM_POST_GUILD_ID))
+        ),
+        dm_mutual_cache_seconds=number(
+            "DM_MUTUAL_CACHE_SECONDS", get("DM_MUTUAL_CACHE_SECONDS", "600"), 86_400
+        ),
+        send_enabled=send,
+        llm_enabled=enabled("SCRIM_LLM_ENABLED", True),
+        openai_api_key=get("OPENAI_API_KEY") or None,
+        openai_model=get("OPENAI_MODEL", "gpt-6-luna"),
+        browser_fallback=enabled("RIVALS_BROWSER_FALLBACK", True),
+        link_secret=(environ.get("LINK_SECRET") or "").strip() or None,
+        node_link_port=number(
+            "NODE_LINK_PORT", (environ.get("NODE_LINK_PORT") or "").strip() or "8102", 65535
+        ),
     )

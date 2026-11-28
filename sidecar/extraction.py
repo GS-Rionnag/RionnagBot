@@ -2,13 +2,16 @@
 
 import asyncio
 import logging
-import subprocess
+from collections import Counter
 from time import monotonic, time
 
 from .fallback import decode
 from .offers import evidence, parse
 
 log = logging.getLogger(__name__)
+
+# How often one post revision may be paid for when the answers about it are unusable.
+UNUSABLE_LIMIT = 3
 
 
 class Extractor:
@@ -19,6 +22,7 @@ class Extractor:
         self.retry_seconds = retry_seconds
         self.retry_at = 0
         self.fallback_ready = asyncio.Event()
+        self.unusable = Counter()
 
     def classify(self, now):
         batch = self.store.pending(self.batch_size)
@@ -45,14 +49,24 @@ class Extractor:
         try:
             raw = await asyncio.to_thread(self.fallback, batch, now)
             result = decode(raw, batch, now + int(monotonic() - started))
-        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError):
+        except (ValueError, RuntimeError, OSError) as error:
             finished = now + int(monotonic() - started)
             self.retry_at = finished + self.retry_seconds
-            log.warning("Scrim extraction provider failed; retrying after its cooldown")
+            log.warning("Scrim extraction provider failed (%s); retrying after its cooldown",
+                        type(error).__name__)
             for source in batch:
-                self.store.complete(source, [], "failed", now=finished)
+                state = "failed"
+                # A ValueError means the provider answered, at a cost, with nothing usable.
+                if isinstance(error, ValueError):
+                    key = source.message_id, source.revision
+                    self.unusable[key] += 1
+                    if self.unusable[key] >= UNUSABLE_LIMIT:
+                        del self.unusable[key]
+                        state = "none"
+                self.store.complete(source, [], state, now=finished)
         else:
             for source in batch:
+                self.unusable.pop((source.message_id, source.revision), None)
                 offers = result[source.message_id]
                 self.store.complete(source, offers, "llm" if offers else "none", now=now)
         return len(batch)
