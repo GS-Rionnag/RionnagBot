@@ -6,15 +6,18 @@ import {
 	HORIZON_SECONDS, SCRIM_GAME, SESSION_SECONDS, SLOT_SECONDS, candidateStarts, isCandidateStart
 } from '../src/lib/scrims.ts';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
-import { getProfile, saveSignup } from '../src/lib/server/profiles/store.ts';
-import { removeMember } from '../src/lib/server/servers/rionnag/departures.ts';
 import {
-	cancelBooking, confirmBooking, memberBookings, opponentAudience, ownerBookings, setVote, withdraw
-} from '../src/lib/server/servers/rionnag/scrims/booking.ts';
-import { availableStarts } from '../src/lib/server/servers/rionnag/scrims/eligibility.ts';
-import { fullTeam, roleCounts, selectLineup, type Volunteer } from '../src/lib/server/servers/rionnag/scrims/lineup.ts';
-import { opponentSnapshot } from '../src/lib/server/servers/rionnag/scrims/opponents.ts';
-import { addOffer, addPlayer, currentKey, NOW, OWNER, readyTeam, START } from './scrim-fixtures.ts';
+	cancelBooking, confirmBooking, memberBookings, opponentAudience, setVote, teamBookings, withdraw
+} from '../src/lib/server/features/scrims/booking.ts';
+import { availableStarts, eligibleMember, volunteersAt } from '../src/lib/server/features/scrims/eligibility.ts';
+import { fullTeam, roleCounts, selectLineup, type Volunteer } from '../src/lib/server/features/scrims/lineup.ts';
+import { opponentSnapshot } from '../src/lib/server/features/scrims/opponents.ts';
+import { readyTimes, scrimBoard } from '../src/lib/server/features/scrims/views.ts';
+import { getProfile, saveProfile } from '../src/lib/server/profiles/store.ts';
+import {
+	addOffer, addPlayer, addTeam, currentKey, GUILD, joinTeam, MANAGER, NOW, OTHER_GUILD, readyTeam,
+	START
+} from './scrim-fixtures.ts';
 
 let db: Db;
 beforeEach(() => { db = openDatabase(':memory:'); });
@@ -26,11 +29,11 @@ const base = [
 	volunteer('1', 'vanguard'), volunteer('2', 'vanguard'), volunteer('3', 'duelist'),
 	volunteer('4', 'duelist', 'strategist'), volunteer('5', 'strategist')
 ];
-const noRanks = { minimum: '', maximum: '' };
 const scalar = (sql: string) => db.prepare(sql).pluck().get();
-const readyEvents = () => scalar("SELECT count(*) FROM scrim_owner_events WHERE kind = 'ready'");
-const breaks = () => scalar("SELECT count(*) FROM scrim_owner_events WHERE kind = 'team_broken'");
-const confirm = () => confirmBooking(db, OWNER, START, noRanks, currentKey(db), NOW);
+const join_ = (id: string, guild = GUILD, start = START) => setVote(db, guild, id, start, true, NOW);
+const leave = (id: string, guild = GUILD, start = START) => setVote(db, guild, id, start, false, NOW);
+const confirm = (guild = GUILD, opponentId: string | null = null) =>
+	confirmBooking(db, guild, MANAGER, START, currentKey(db, START, guild), NOW, opponentId);
 
 test('uses the next 30-minute tick and a rolling 14-day start window', () => {
 	const starts = candidateStarts(NOW + 1);
@@ -135,127 +138,192 @@ describe('opponent matching', () => {
 		}
 	});
 
-	test('returns only fitting accepted members who have not joined while there are seats', () => {
+	test('returns only fitting team members who have not joined while there are seats', () => {
 		const joined = addPlayer(db, 1);
 		const fits = addPlayer(db, 2);
-		addPlayer(db, 3, { status: 'pending' });
+		addPlayer(db, 3, { tier: null });
 		addPlayer(db, 4, { availability: [{ day: 5, start: 18 * 60, end: 19 * 60 }] });
-		expect(setVote(db, joined, START, true, NOW)).toBe('ok');
-		expect(opponentAudience(db, START, NOW)).toBeNull();
+		addPlayer(db, 5, { guildId: OTHER_GUILD });
+		expect(join_(joined)).toBe('ok');
+		expect(opponentAudience(db, GUILD, START, NOW)).toBeNull();
 		addOffer(db, '1');
-		expect(opponentAudience(db, START, NOW)).toEqual({ filled: 1, discordIds: [fits] });
+		expect(opponentAudience(db, GUILD, START, NOW)).toEqual({ filled: 1, discordIds: [fits] });
 	});
 
-	test('suppresses the opponent audience for a ready team', () => {
+	test('suppresses the opponent audience for a ready team only', () => {
 		readyTeam(db);
-		addPlayer(db, 7);
+		const other = addPlayer(db, 7, { guildId: OTHER_GUILD });
 		addOffer(db, '1');
-		expect(opponentAudience(db, START, NOW)).toBeNull();
+		expect(opponentAudience(db, GUILD, START, NOW)).toBeNull();
+		expect(opponentAudience(db, OTHER_GUILD, START, NOW)).toEqual({ filled: 0, discordIds: [other] });
 	});
 });
 
-describe('booking workflow', () => {
-	test('checks eligibility, records one ready event per start and handles repeated votes', () => {
-		const pending = addPlayer(db, 9, { status: 'pending' });
-		expect(setVote(db, pending, START, true, NOW)).toBe('ineligible');
-		expect(setVote(db, pending, NOW, true, NOW)).toBe('invalid_time');
-		const ids = readyTeam(db);
-		expect(setVote(db, ids[0], START, true, NOW + 1)).toBe('ok');
-		expect(scalar('SELECT count(*) FROM host_votes')).toBe(6);
-		expect(readyEvents()).toBe(1);
-		setVote(db, ids[0], START, false, NOW + 2);
-		setVote(db, ids[0], START, true, NOW + 3);
-		expect(readyEvents()).toBe(1);
+describe('joining a team’s time', () => {
+	test.each(['tryout', 'member', 'manager'] as const)('is open to a %s', (tier) => {
+		expect(join_(addPlayer(db, 1, { tier }))).toBe('ok');
+		expect(scalar('SELECT count(*) FROM host_votes')).toBe(1);
 	});
 
-	test('an accepted profile edit can complete an existing lineup', () => {
+	test('needs team membership and a game account', () => {
+		const outsider = addPlayer(db, 1, { tier: null });
+		const elsewhere = addPlayer(db, 2, { guildId: OTHER_GUILD });
+		const noAccount = addPlayer(db, 3);
+		db.prepare('UPDATE profiles SET account_uid = NULL WHERE discord_id = ?').run(noAccount);
+		const noName = addPlayer(db, 4);
+		db.prepare("UPDATE profiles SET account_name = '' WHERE discord_id = ?").run(noName);
+		for (const id of [outsider, elsewhere, noAccount, noName, '99']) {
+			expect(join_(id), id).toBe('ineligible');
+		}
+		expect(join_(elsewhere, OTHER_GUILD)).toBe('ok');
+		expect(join_(outsider, GUILD, NOW)).toBe('invalid_time');
+		expect(eligibleMember(db, GUILD, elsewhere)).toBeUndefined();
+		expect(eligibleMember(db, OTHER_GUILD, elsewhere)).toMatchObject({ discordId: elsewhere });
+	});
+
+	test('keeps each team’s votes apart for a member of two teams', () => {
 		const ids = readyTeam(db);
-		setVote(db, ids[5], START, false, NOW);
-		db.prepare('DELETE FROM scrim_owner_events').run();
+		joinTeam(db, ids[0], 'tryout', OTHER_GUILD);
+		expect(volunteersAt(db, OTHER_GUILD, START)).toEqual([]);
+		expect(join_(ids[0], OTHER_GUILD)).toBe('ok');
+		expect(volunteersAt(db, OTHER_GUILD, START).map((v) => v.discordId)).toEqual([ids[0]]);
+		expect(leave(ids[0], OTHER_GUILD)).toBe('ok');
+		expect(volunteersAt(db, GUILD, START)).toHaveLength(6);
+		expect(fullTeam(selectLineup(volunteersAt(db, OTHER_GUILD, START)))).toBe(false);
+	});
+
+	test('counts repeated votes once and allows leaving', () => {
+		const ids = readyTeam(db);
+		expect(join_(ids[0])).toBe('ok');
+		expect(scalar('SELECT count(*) FROM host_votes')).toBe(6);
+		expect(leave(ids[0])).toBe('ok');
+		expect(scalar('SELECT count(*) FROM host_votes')).toBe(5);
+	});
+
+	test('stops counting someone who left the team', () => {
+		const ids = readyTeam(db);
+		db.prepare('DELETE FROM team_members WHERE discord_id = ?').run(ids[0]);
+		expect(volunteersAt(db, GUILD, START)).toHaveLength(5);
+	});
+
+	test('a profile edit can complete an existing lineup', () => {
+		const ids = readyTeam(db);
+		leave(ids[5]);
 		const flex = addPlayer(db, 7, { bestRole: 'vanguard' });
-		setVote(db, flex, START, true, NOW);
-		expect(readyEvents()).toBe(0);
+		join_(flex);
+		const ready = () => fullTeam(selectLineup(volunteersAt(db, GUILD, START)));
+		expect(ready()).toBe(false);
 		const profile = getProfile(db, flex, SCRIM_GAME)!;
-		saveSignup(db, {
-			discordId: flex, game: SCRIM_GAME, expectedStatus: 'accepted',
+		saveProfile(db, {
+			discordId: flex, game: SCRIM_GAME,
 			input: {
 				...profile,
 				account: { uid: profile.accountUid!, name: profile.accountName! },
 				secondRole: 'strategist'
 			}
 		}, NOW);
-		expect(readyEvents()).toBe(1);
+		expect(ready()).toBe(true);
 	});
+});
 
-	test('rejects a changed lineup and changed opponent choices before booking', () => {
+describe('booking workflow', () => {
+	test('rejects a time that is not ready or whose lineup changed', () => {
 		const ids = readyTeam(db);
 		const before = currentKey(db);
-		setVote(db, ids[0], START, false, NOW);
-		setVote(db, addPlayer(db, 7), START, true, NOW);
-		expect(confirmBooking(db, OWNER, START, noRanks, before, NOW)).toBe('lineup_changed');
-		expect(confirmBooking(db, OWNER, START, { messageId: '1' }, currentKey(db), NOW)).toBe('opponents_changed');
-		const link = addOffer(db, '1');
-		expect(confirm()).toBe('opponents_changed');
-		expect(confirmBooking(db, OWNER, START, { messageId: '1' }, currentKey(db), NOW)).toBe('ok');
-		expect(ownerBookings(db, NOW)[0].opponentUrl).toBe(link);
-		expect(scalar('SELECT count(*) FROM advert_queue')).toBe(0);
+		leave(ids[0]);
+		expect(confirm()).toBe('not_ready');
+		join_(addPlayer(db, 7));
+		expect(confirmBooking(db, GUILD, MANAGER, START, before, NOW)).toBe('lineup_changed');
+		expect(confirmBooking(db, GUILD, MANAGER, NOW, before, NOW)).toBe('invalid_time');
+		expect(scalar('SELECT count(*) FROM scrim_sessions')).toBe(0);
 	});
 
-	test('atomically freezes the roster and queues an anonymous advert once', () => {
+	test('atomically freezes the roster and records the opponent once', () => {
 		const ids = readyTeam(db);
 		const key = currentKey(db);
-		const ranks = { minimum: 'Grandmaster', maximum: 'Celestial' };
-		expect(confirmBooking(db, OWNER, START, { minimum: '<@1>', maximum: 'Celestial' }, key, NOW))
-			.toBe('invalid_rank');
-		expect(confirmBooking(db, OWNER, START, ranks, key, NOW)).toBe('ok');
-		expect(confirmBooking(db, OWNER, START, ranks, key, NOW)).toBe('booked');
+		expect(confirmBooking(db, GUILD, MANAGER, START, key, NOW, '300000000000000001')).toBe('ok');
+		expect(confirmBooking(db, GUILD, MANAGER, START, key, NOW)).toBe('booked');
+		expect(join_(ids[0])).toBe('booked');
 		expect(scalar('SELECT count(*) FROM host_votes')).toBe(0);
 		expect(scalar('SELECT count(*) FROM session_players')).toBe(6);
-		expect(db.prepare('SELECT content, requested_by, status, lineup FROM advert_queue').get()).toEqual({
-			content: `LFS Grandmaster - Celestial at <t:${START}:F>`, requested_by: OWNER, status: 'queued',
-			lineup: JSON.stringify({
-				[ids[0]]: 'vanguard', [ids[1]]: 'vanguard', [ids[2]]: 'duelist', [ids[3]]: 'duelist',
-				[ids[4]]: 'strategist', [ids[5]]: 'strategist'
-			})
+		expect(db.prepare(`SELECT guild_id, confirmed_by, opponent_discord_id, ends_at
+			FROM scrim_sessions`).get()).toEqual({
+			guild_id: GUILD, confirmed_by: MANAGER, opponent_discord_id: '300000000000000001',
+			ends_at: START + SESSION_SECONDS
 		});
-		expect(memberBookings(db, ids[0], NOW)).toMatchObject([{ status: 'confirmed', role: 'vanguard' }]);
+		expect(memberBookings(db, GUILD, ids[0], NOW)).toMatchObject([
+			{ status: 'confirmed', role: 'vanguard' }
+		]);
+		expect(memberBookings(db, OTHER_GUILD, ids[0], NOW)).toEqual([]);
 	});
 
-	test('rolls back the booking and keeps the votes if the queue insert fails', () => {
+	test('lets two teams confirm the same time without touching each other', () => {
+		const ids = readyTeam(db);
+		for (const [index, id] of ids.entries()) {
+			joinTeam(db, id, 'member', OTHER_GUILD);
+			expect(join_(id, OTHER_GUILD), String(index)).toBe('ok');
+		}
+		expect(confirm()).toBe('ok');
+		expect(volunteersAt(db, OTHER_GUILD, START)).toHaveLength(6);
+		expect(confirm(OTHER_GUILD)).toBe('ok');
+		expect(scalar('SELECT count(*) FROM scrim_sessions')).toBe(2);
+	});
+
+	test('rolls back the booking and keeps the votes if a player cannot be saved', () => {
 		readyTeam(db);
-		db.exec("CREATE TRIGGER fail_advert BEFORE INSERT ON advert_queue BEGIN SELECT raise(ABORT, 'test'); END");
-		expect(confirm).toThrow('test');
+		db.exec("CREATE TRIGGER fail_player BEFORE INSERT ON session_players BEGIN SELECT raise(ABORT, 'test'); END");
+		expect(() => confirm()).toThrow('test');
 		expect(scalar('SELECT count(*) FROM host_votes')).toBe(6);
 		expect(scalar('SELECT count(*) FROM scrim_sessions')).toBe(0);
-		expect(scalar('SELECT count(*) FROM session_players')).toBe(0);
 	});
 
-	test('withdrawal breaks the team once and stops an unclaimed advert', () => {
+	test('lets a player withdraw once, only from their own team’s scrim', () => {
 		const ids = readyTeam(db);
 		expect(confirm()).toBe('ok');
-		expect(withdraw(db, '99', 1, NOW)).toBe('not_booked');
-		expect(withdraw(db, ids[0], 1, NOW + 1)).toBe('ok');
-		expect(withdraw(db, ids[0], 1, NOW + 2)).toBe('not_booked');
-		expect(withdraw(db, ids[1], 1, NOW + 3)).toBe('ok');
-		expect(breaks()).toBe(1);
-		expect(memberBookings(db, ids[0], NOW)).toMatchObject([{ playerStatus: 'withdrawn' }]);
-		expect(scalar('SELECT status FROM advert_queue')).toBe('cancelled');
-		expect(ownerBookings(db, NOW)[0].players.filter(({ status }) => status === 'playing')).toHaveLength(4);
+		expect(withdraw(db, GUILD, '99', 1, NOW)).toBe('not_booked');
+		expect(withdraw(db, OTHER_GUILD, ids[0], 1, NOW)).toBe('not_booked');
+		expect(withdraw(db, GUILD, ids[0], 1, NOW + 1)).toBe('ok');
+		expect(withdraw(db, GUILD, ids[0], 1, NOW + 2)).toBe('not_booked');
+		expect(memberBookings(db, GUILD, ids[0], NOW)).toMatchObject([{ playerStatus: 'withdrawn' }]);
+		const [session] = teamBookings(db, GUILD, NOW);
+		expect(session.players.filter(({ status }) => status === 'playing')).toHaveLength(5);
 	});
 
-	test('departure records a broken team and cancellation preserves a claimed queue item', () => {
+	test('cancels only this team’s upcoming scrim, once', () => {
 		const ids = readyTeam(db);
 		expect(confirm()).toBe('ok');
-		db.prepare(`UPDATE advert_queue SET status = 'uncertain', destination_channel_id = '123',
-			updated_at = ?`).run(NOW + 1);
-		expect(removeMember(db, ids[0], NOW + 2)).toBe(true);
-		expect(breaks()).toBe(1);
-		expect(scalar('SELECT count(*) FROM session_players')).toBe(5);
-		expect(cancelBooking(db, 1, NOW + 3)).toBe('advert_claimed');
-		expect(cancelBooking(db, 1, NOW + 3, true)).toBe('ok');
-		expect(cancelBooking(db, 1, NOW + 4)).toBe('not_booked');
-		expect(db.prepare('SELECT status, destination_channel_id, content, updated_at FROM advert_queue').get())
-			.toEqual({ status: 'uncertain', destination_channel_id: '123', content: `LFS at <t:${START}:F>`, updated_at: NOW + 1 });
-		expect(memberBookings(db, ids[1], NOW)).toMatchObject([{ status: 'cancelled' }]);
+		addTeam(db, OTHER_GUILD);
+		expect(cancelBooking(db, OTHER_GUILD, 1, NOW)).toBe('not_booked');
+		expect(cancelBooking(db, GUILD, 1, START + SESSION_SECONDS)).toBe('not_booked');
+		expect(cancelBooking(db, GUILD, 1, NOW + 3)).toBe('ok');
+		expect(cancelBooking(db, GUILD, 1, NOW + 4)).toBe('not_booked');
+		expect(memberBookings(db, GUILD, ids[1], NOW)).toMatchObject([{ status: 'cancelled' }]);
+		expect(teamBookings(db, OTHER_GUILD, NOW)).toEqual([]);
+	});
+});
+
+describe('team views', () => {
+	const board = (discordId: string, guildId = GUILD) => scrimBoard(db, {
+		guildId, discordId, timeZone: 'UTC', now: NOW, available: new Set([START]), showAll: false,
+		day: null, at: NaN
+	});
+
+	test('show each team its own fill, readiness and confirmation', () => {
+		const [first] = readyTeam(db);
+		joinTeam(db, first, 'member', OTHER_GUILD);
+		addOffer(db, '1');
+		expect(board(first).times).toMatchObject([{
+			start: START, filled: 6, ready: true, confirmed: false, myRole: 'vanguard',
+			opponents: [{ messageId: '1' }]
+		}]);
+		expect(board(first, OTHER_GUILD).times).toMatchObject([{
+			filled: 0, ready: false, joined: false, opponents: [{ messageId: '1' }]
+		}]);
+		expect(readyTimes(db, GUILD, NOW)).toMatchObject([{ start: START, lineupKey: currentKey(db) }]);
+		expect(readyTimes(db, OTHER_GUILD, NOW)).toEqual([]);
+		confirm();
+		expect(board(first).times).toMatchObject([{ confirmed: true, filled: 6 }]);
+		expect(readyTimes(db, GUILD, NOW)).toEqual([]);
+		expect(board(first, OTHER_GUILD).times).toMatchObject([{ confirmed: false }]);
 	});
 });

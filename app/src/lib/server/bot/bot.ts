@@ -1,16 +1,15 @@
-import { Client, Events, GatewayIntentBits, Partials, Routes } from 'discord.js';
+import { Client, Events, GatewayIntentBits, Routes } from 'discord.js';
 import type { Config } from '../config.ts';
 import type { Logger } from '../log.ts';
 import { restCommandApi, syncCommands, type CommandApi } from './commands.ts';
-import type { LoadedServer } from './registry.ts';
-import { bindGuildEvents, routeInteraction } from './router.ts';
+import type { LoadedFeatures } from './features.ts';
+import { bindFeatureEvents, routeInteraction } from './router.ts';
 
-/** One client serves every server; intents are the union of what the modules need. */
-export function createClient(servers: LoadedServer[]): Client {
+/** One client serves every server; intents and partials are the union of what features need. */
+export function createClient({ features }: LoadedFeatures): Client {
 	return new Client({
-		intents: [...new Set([GatewayIntentBits.Guilds, ...servers.flatMap((s) => s.module.intents)])],
-		// Without this, leave events for members that are not cached are dropped.
-		partials: [Partials.GuildMember],
+		intents: [...new Set([GatewayIntentBits.Guilds, ...features.flatMap((f) => f.intents)])],
+		partials: [...new Set(features.flatMap((f) => f.partials ?? []))],
 		allowedMentions: { parse: [] }
 	});
 }
@@ -22,13 +21,13 @@ export interface BotHandle {
 
 export async function startBot(options: {
 	config: Config;
-	servers: LoadedServer[];
+	features: LoadedFeatures;
 	log: Logger;
 	client?: Client;
 	api?: CommandApi;
 }): Promise<BotHandle> {
-	const { config, servers, log } = options;
-	const client = options.client ?? createClient(servers);
+	const { config, features, log } = options;
+	const client = options.client ?? createClient(features);
 	const token = config.discordToken.reveal();
 	try {
 		const application = await client.rest.setToken(token).get(Routes.oauth2CurrentApplication()) as {
@@ -44,15 +43,12 @@ export async function startBot(options: {
 	const api = options.api ?? restCommandApi(client.rest, config.clientId);
 
 	client.on(Events.InteractionCreate, (interaction) => {
-		void routeInteraction(servers, interaction, log);
+		void routeInteraction(interaction, features, log);
 	});
-	bindGuildEvents(client, servers, log);
-	client.on(Events.GuildCreate, (guild) => {
-		void syncCommands(api, servers, config.commandSync, log, guild.id);
-	});
+	bindFeatureEvents(client, features, log);
 	client.once(Events.ClientReady, () => {
 		log.info('Gateway connected');
-		void syncCommands(api, servers, config.commandSync, log);
+		void syncCommands(api, features, config.commandSync, log, [...client.guilds.cache.keys()]);
 	});
 	client.on(Events.Error, (error) => log.error('Discord client error', error));
 

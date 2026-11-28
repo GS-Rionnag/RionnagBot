@@ -29,8 +29,6 @@
 	{@render children()}
 </main>
 
-<footer>If you leave the RIONNAG Discord server, your sign-up on this site is deleted.</footer>
-
 <style>
 	header {
 		color: white;
@@ -85,14 +83,6 @@
 		max-width: 44rem;
 		margin: 0 auto;
 		padding: 1rem 0.75rem 2rem;
-	}
-	footer {
-		max-width: 44rem;
-		margin: 0 auto;
-		padding: 0 0.75rem 2rem;
-		font-size: 0.85rem;
-		text-align: center;
-		color: var(--muted);
 	}
 	/* On narrow phones the picture is enough to show who is logged in. */
 	@media (max-width: 28rem) {

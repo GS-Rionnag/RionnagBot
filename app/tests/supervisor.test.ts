@@ -218,23 +218,19 @@ describe('service definitions', () => {
 		});
 	});
 
-	test('opts into the independent sidecar with the same database, port and guilds', () => {
+	test('opts into the independent sidecar with the same database and port', () => {
 		const root = resolve('some bot');
 		const appDir = resolve(root, 'app');
-		const databasePath = resolve(root, 'runtime/servers/rionnag/esports.sqlite3');
+		const databasePath = resolve(root, 'runtime/esports.sqlite3');
 		const [, sidecar] = childSpecs(appDir, resolve(appDir, 'esports.env'), {
 			databasePath,
-			sidecarPort: 8101,
-			guilds: { rionnag: '111111111111111111', thirdEye: '222222222222222222' }
+			sidecarPort: 8101
 		});
 		expect(sidecar).toEqual({
 			name: 'sidecar',
 			command: resolve(root, process.platform === 'win32'
 				? 'sidecar/.venv/Scripts/python.exe' : 'sidecar/.venv/bin/python'),
-			args: [
-				'-m', 'sidecar', '--database', databasePath, '--port', '8101',
-				'--rionnag-guild', '111111111111111111', '--third-eye-guild', '222222222222222222'
-			],
+			args: ['-m', 'sidecar', '--database', databasePath, '--port', '8101'],
 			cwd: root,
 			ipc: false
 		});

@@ -18,8 +18,6 @@ Never kill Python processes by name.
 - `app/src/lib/server/servers/rionnag/`, the website, its game/layout config, and `sidecar/` serve
   RIONNAG eSports. Read `rionnag/servers/rionnag/AGENTS.md` and its linked server docs before changing
   the organization's behavior. Legacy root cogs, services, UI, scrims, storage and forms are RIONNAG only.
-- `app/src/lib/server/servers/third_eye/` serves The Third Eye. Read
-  `rionnag/servers/third_eye/AGENTS.md` before changing it.
 - Add future server features under `app/src/lib/server/servers/<key>/` with separate configuration,
   tests and scoped docs. Keep private state under ignored `data/servers/<key>/`.
   Never use RIONNAG role IDs, forms, membership policy, or databases as shared defaults.

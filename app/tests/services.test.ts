@@ -2,20 +2,16 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { openDatabase } from '../src/lib/server/db/index.ts';
 import { acquireLock, siteLockName } from '../src/lib/server/instance.ts';
 import {
 	getServices,
 	startServices as start,
 	type StartOptions
 } from '../src/lib/server/services.ts';
-import { upsertMember } from '../src/lib/server/web/members.ts';
-import { fakeDiscord, REVIEWS } from './discord-fake.ts';
 import { silentLogger } from './helpers.ts';
-import { addPlayer, OWNER } from './scrim-fixtures.ts';
 
 const startServices = (options: StartOptions) => start({
-	log: silentLogger, discord: fakeDiscord(), acquireGatewayLock: () => acquireLock(gatewayLock), ...options
+	log: silentLogger, acquireGatewayLock: () => acquireLock(gatewayLock), ...options
 });
 
 let root: string;
@@ -63,7 +59,7 @@ describe('startServices', () => {
 	test('opens the database and leaves Discord alone while the bot is off', async () => {
 		const bot = fakeBot();
 		await startServices({ dev: false, env: env(false), startBot: bot.start });
-		expect(existsSync(join(root, 'data/servers/rionnag/esports.sqlite3'))).toBe(true);
+		expect(existsSync(join(root, 'data/esports.sqlite3'))).toBe(true);
 		expect(getServices().db.open).toBe(true);
 		expect(bot.start).not.toHaveBeenCalled();
 	});
@@ -74,24 +70,27 @@ describe('startServices', () => {
 		expect(bot.start).not.toHaveBeenCalled();
 	});
 
-	test('refuses to start even with the bot off while the site reset holds the database lease', async () => {
-		const path = join(root, 'data/servers/rionnag/esports.sqlite3');
+	test('refuses to start while another process holds the database lease', async () => {
+		const path = join(root, 'data/esports.sqlite3');
 		const held = await acquireLock(siteLockName(path));
 		expect(held).not.toBeNull();
 		try {
-			await expect(startServices({ dev: true, env: env(false) })).rejects.toThrow(/site database.*reset/i);
+			await expect(startServices({ dev: true, env: env(false) })).rejects.toThrow(/database.*in use/i);
 			expect(existsSync(path)).toBe(false);
 		} finally {
 			await held?.release();
 		}
 	});
 
-	test('connects once, and shutdown releases everything', async () => {
+	test('connects once with the loaded features, and shutdown releases everything', async () => {
 		const bot = fakeBot();
 		const options = { dev: false, env: env(true), startBot: bot.start };
 		await startServices(options);
 		await startServices(options);
 		expect(bot.start).toHaveBeenCalledTimes(1);
+		const [passed] = bot.start.mock.calls[0];
+		expect(passed.config.clientId).toBe(clientId);
+		expect([...passed.features.commands.keys()]).toContain('uwuify');
 		expect(await acquireLock(gatewayLock)).toBeNull();
 		const { db, shutdown } = getServices();
 		await shutdown();
@@ -125,50 +124,6 @@ describe('startServices', () => {
 		).rejects.toThrow(/old service/i);
 		expect(bot.start).not.toHaveBeenCalled();
 		expect(() => getServices()).toThrow();
-	});
-
-	test('checks for members who left only while the bot is on', async () => {
-		const path = join(root, 'data/servers/rionnag/esports.sqlite3');
-		const seed = openDatabase(path);
-		upsertMember(
-			seed,
-			{ id: '100000000000000001', username: 'p', displayName: 'P', avatar: null },
-			1
-		);
-		seed.close();
-		const fetchMember = vi.fn(async () => false);
-		await startServices({ dev: false, env: env(false), fetchMember });
-		expect(fetchMember).not.toHaveBeenCalled();
-		await getServices().shutdown();
-
-		const bot = fakeBot();
-		await startServices({ dev: false, env: env(true), startBot: bot.start, fetchMember });
-		const members = () => getServices().db.prepare('SELECT COUNT(*) FROM members').pluck().get();
-		await vi.waitFor(() => expect(members()).toBe(0));
-		expect(fetchMember).toHaveBeenCalledWith('100000000000000001');
-	});
-
-	test('does the Discord work only while the bot is on, waking for web changes', async () => {
-		const discord = fakeDiscord();
-		const fetchOwner = async () => OWNER;
-		const review = `MARVEL_RIVALS_REVIEW_CHANNEL_ID=${REVIEWS}`;
-		await startServices({ dev: false, env: env(false, review), discord, fetchOwner });
-		addPlayer(getServices().db, 1, { status: 'pending' });
-		getServices().changed();
-		await getServices().shutdown();
-		expect(discord.post).not.toHaveBeenCalled();
-
-		const bot = fakeBot();
-		await startServices({
-			dev: false, env: env(true, review), startBot: bot.start, discord, fetchOwner,
-			fetchMember: async () => true
-		});
-		await vi.waitFor(() => expect(discord.post).toHaveBeenCalledTimes(1));
-		addPlayer(getServices().db, 2, { status: 'pending' });
-		getServices().changed();
-		await vi.waitFor(() => expect(discord.post).toHaveBeenCalledTimes(2));
-		await getServices().shutdown();
-		expect(bot.stop).toHaveBeenCalled();
 	});
 
 	test('releases the lock if the login fails', async () => {

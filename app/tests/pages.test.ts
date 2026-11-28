@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { getApplication, getProfile } from '../src/lib/server/profiles/store.ts';
+import { getProfile } from '../src/lib/server/profiles/store.ts';
 import { getServices, startServices, type Services } from '../src/lib/server/services.ts';
 import { upsertMember, type Member } from '../src/lib/server/web/members.ts';
 import { POST as search } from '../src/routes/api/rivals-search/+server.ts';
@@ -49,8 +49,6 @@ beforeEach(() => {
 	);
 	// Discord and the sidecar are replaced: nothing here leaves the machine.
 	services.membership = vi.fn(async () => 'member' as const);
-	services.guildOwner = vi.fn(async () => '100000000000000099');
-	services.changed = vi.fn();
 	services.rivals = vi.fn(async () => ({ ok: true as const, players: [account] }));
 });
 
@@ -140,7 +138,6 @@ function submit(
 	game = GAME
 ) {
 	const values: Record<string, string | string[] | null> = {
-		expected_status: 'none',
 		account: services.picks.sign(ME, account),
 		time_zone: 'America/New_York',
 		best_role: 'vanguard',
@@ -167,28 +164,24 @@ describe('dashboard', () => {
 		expect(await openDashboard(unverified)).toEqual({ error: 503 });
 	});
 
-	test('invites a new member to sign up', async () => {
+	test('invites a new member to set up a profile', async () => {
 		expect((await openDashboard()).value).toEqual({
 			name: 'Pat',
 			notice: null,
-			bookings: [],
-			games: [
-				{ key: GAME, name: 'Marvel Rivals', status: 'none', profile: null, week: [], missing: [] }
-			]
+			games: [{ key: GAME, name: 'Marvel Rivals', profile: null, week: [], missing: [] }]
 		});
 	});
 
-	test('shows a saved sign-up in plain words', async () => {
+	test('shows a saved profile in plain words', async () => {
 		await submit({ second_role: 'strategist' });
-		const data = (await openDashboard(signedIn, '?saved=applied')).value as {
+		const data = (await openDashboard(signedIn, '?saved=profile')).value as {
 			notice: string;
 			games: object[];
 		};
-		expect(data.notice).toMatch(/application sent/i);
+		expect(data.notice).toMatch(/saved/i);
 		expect(data.games[0]).toEqual({
 			key: GAME,
 			name: 'Marvel Rivals',
-			status: 'pending',
 			profile: {
 				accountName: 'Player',
 				accountUid: '555',
@@ -210,21 +203,6 @@ describe('dashboard', () => {
 });
 
 describe('profile page', () => {
-	test('wakes the bot after a saved sign-up', async () => {
-		expect(await submit()).toEqual({ redirect: '/dashboard?saved=applied' });
-		expect(services.changed).toHaveBeenCalledTimes(1);
-		expect(getApplication(services.db, ME, GAME)?.status).toBe('pending');
-	});
-
-	test('accepts the server owner at once, checking ownership afresh', async () => {
-		services.guildOwner = vi.fn(async () => ME);
-		expect(await submit()).toEqual({ redirect: '/dashboard?saved=accepted' });
-		expect(services.guildOwner).toHaveBeenCalledWith(true);
-		expect(getApplication(services.db, ME, GAME)?.status).toBe('accepted');
-		expect((await openDashboard(signedIn, '?saved=accepted')).value)
-			.toMatchObject({ notice: expect.stringMatching(/accepted/i) });
-	});
-
 	test('is only for confirmed members and known games', async () => {
 		expect(await openProfile(signedOut)).toEqual({ redirect: '/' });
 		expect(await openProfile(unverified)).toEqual({ error: 503 });
@@ -236,11 +214,10 @@ describe('profile page', () => {
 
 	test('starts empty, then reopens with the saved answers', async () => {
 		const empty = (await openProfile()).value as { timeZones: string[] };
-		expect(empty).toMatchObject({ status: 'none', saved: null, game: { key: GAME } });
+		expect(empty).toMatchObject({ saved: null, game: { key: GAME } });
 		expect(empty.timeZones).toEqual(expect.arrayContaining(['America/New_York', 'UTC']));
 		await submit();
 		expect((await openProfile()).value).toMatchObject({
-			status: 'pending',
 			saved: {
 				account,
 				timeZone: 'America/New_York',
@@ -253,17 +230,16 @@ describe('profile page', () => {
 });
 
 describe('saving the profile', () => {
-	test('sends a new application and returns to the dashboard', async () => {
-		expect(await submit()).toEqual({ redirect: '/dashboard?saved=applied' });
-		expect(getApplication(services.db, ME, GAME)?.status).toBe('pending');
+	test('saves and returns to the dashboard, checking membership afresh', async () => {
+		expect(await submit()).toEqual({ redirect: '/dashboard?saved=profile' });
+		expect(saved()).toMatchObject({ accountUid: '555' });
 		expect(services.membership).toHaveBeenCalledWith(ME, true);
 	});
 
 	test('keeps the saved account when it is not changed', async () => {
 		await submit();
-		expect(
-			await submit({ expected_status: 'pending', account: 'keep', best_role: 'duelist' })
-		).toEqual({ redirect: '/dashboard?saved=updated' });
+		expect(await submit({ account: 'keep', best_role: 'duelist' }))
+			.toEqual({ redirect: '/dashboard?saved=profile' });
 		expect(saved()).toMatchObject({ accountUid: '555', bestRole: 'duelist' });
 	});
 
@@ -281,9 +257,6 @@ describe('saving the profile', () => {
 		expect(await submit({ best_role: null, slot: null })).toEqual(
 			failure(400, { best_role: expect.any(String), availability: expect.any(String) })
 		);
-		expect(await submit({ expected_status: 'owner' })).toEqual(
-			failure(400, { form: expect.any(String) })
-		);
 		expect(saved()).toBeNull();
 	});
 
@@ -295,23 +268,14 @@ describe('saving the profile', () => {
 		);
 		services.db
 			.prepare(
-				`INSERT INTO applications(discord_id, game, status, account_uid, submitted_at, updated_at)
-				VALUES('100000000000000002', ?, 'accepted', '555', 1, 1)`
+				`INSERT INTO profiles(discord_id, game, account_uid, account_name, time_zone, best_role,
+					updated_at) VALUES('100000000000000002', ?, '555', 'Theirs', 'UTC', 'vanguard', 1)`
 			)
 			.run(GAME);
 		const result = await submit();
 		expect(result).toEqual(failure(409, { account: expect.any(String) }));
 		expect(JSON.stringify(result)).not.toContain('Other');
 		expect(saved()).toBeNull();
-	});
-
-	test('does not overwrite a review made while editing', async () => {
-		await submit();
-		services.db.prepare("UPDATE applications SET status='rejected'").run();
-		const result = await submit({ expected_status: 'pending', account: 'keep' });
-		expect(result).toEqual(failure(409, { form: expect.stringMatching(/reviewed/i) }));
-		expect(result.value).toMatchObject({ data: { stale: true } });
-		expect(getApplication(services.db, ME, GAME)?.status).toBe('rejected');
 	});
 
 	test('rechecks membership with Discord before saving', async () => {

@@ -2,9 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openDatabase } from '../src/lib/server/db/index.ts';
 import { acquireLock, siteLockName } from '../src/lib/server/instance.ts';
-import { getApplication } from '../src/lib/server/profiles/store.ts';
 import {
 	applyCommand,
 	inventoryCommand,
@@ -14,7 +12,7 @@ import {
 } from '../src/lib/server/servers/rionnag/rebuild/commands.ts';
 import { silentLogger } from './helpers.ts';
 import { fakeRest, GUILD, OTHER_BOT, OWNER, sampleLayout, writesOf, type FakeRest } from './rebuild-fake.ts';
-import { addPlayer } from './scrim-fixtures.ts';
+import { addLegacyPlayer, openLegacySite } from './legacy-site.ts';
 
 let folder: string;
 let rest: FakeRest;
@@ -109,8 +107,8 @@ describe('rebuild commands', () => {
 	});
 
 	it('refuses a same-count replacement and binds the site wipe to the role reset', async () => {
-		const db = openDatabase(deps.databasePath);
-		const other = addPlayer(db, 5);
+		const db = openLegacySite(deps.databasePath);
+		const other = addLegacyPlayer(db, 5);
 		db.close();
 		await planCommand(deps);
 		await applyCommand(deps, hashIn(output()));
@@ -119,9 +117,9 @@ describe('rebuild commands', () => {
 		expect(output()).toContain('for everyone, including the owner');
 		const before = writesOf(rest).length;
 		const oldHash = hashIn(output())!;
-		const changed = openDatabase(deps.databasePath);
+		const changed = openLegacySite(deps.databasePath);
 		changed.prepare('DELETE FROM members WHERE discord_id = ?').run(other);
-		const replacement = addPlayer(changed, 6);
+		const replacement = addLegacyPlayer(changed, 6);
 		changed.close();
 		expect(await resetRolesCommand(deps, { confirm: oldHash })).toBe(1);
 		expect(writesOf(rest)).toHaveLength(before);
@@ -130,8 +128,9 @@ describe('rebuild commands', () => {
 		await resetRolesCommand(deps, {});
 		expect(hashIn(output())).not.toBe(oldHash);
 		expect(await resetRolesCommand(deps, { confirm: hashIn(output()) })).toBe(0);
-		const check = openDatabase(deps.databasePath);
-		expect(getApplication(check, replacement, 'marvel-rivals')).toBeNull();
+		const check = openLegacySite(deps.databasePath);
+		expect(replacement).toBeTruthy();
+		expect(check.prepare('SELECT count(*) FROM applications').pluck().get()).toBe(0);
 		check.close();
 	});
 

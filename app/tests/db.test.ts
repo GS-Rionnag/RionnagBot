@@ -1,7 +1,6 @@
-import Database from 'better-sqlite3';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
 import { migrate, MIGRATIONS } from '../src/lib/server/db/migrations.ts';
@@ -12,7 +11,7 @@ const open: Db[] = [];
 
 beforeEach(() => {
 	folder = mkdtempSync(join(tmpdir(), 'esports-db-'));
-	path = join(folder, 'servers', 'rionnag', 'esports.sqlite3');
+	path = join(folder, 'data', 'esports.sqlite3');
 });
 afterEach(() => {
 	for (const db of open.splice(0)) if (db.open) db.close();
@@ -36,7 +35,11 @@ const insert = (db: Db, table: string, row: Record<string, unknown>) => {
 const count = (db: Db, table: string) =>
 	db.prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get() as number;
 
-const member = (db: Db, id = '100000000000000001') => {
+const PERSON = '100000000000000001';
+const GUILD = '200000000000000001';
+const OTHER_GUILD = '200000000000000002';
+
+const member = (db: Db, id = PERSON) => {
 	insert(db, 'members', {
 		discord_id: id,
 		username: 'player',
@@ -46,22 +49,28 @@ const member = (db: Db, id = '100000000000000001') => {
 	});
 	return id;
 };
-const application = (discord_id: string, status: string, account_uid = '555') => ({
+const team = (db: Db, guild_id = GUILD, changes: Record<string, unknown> = {}) => {
+	insert(db, 'teams', {
+		guild_id,
+		game: 'marvel-rivals',
+		name: 'Team',
+		rank_min: 'Diamond I',
+		rank_max: 'Grandmaster III',
+		invite_code: `invite-${guild_id}`,
+		created_by: PERSON,
+		created_at: 1,
+		...changes
+	});
+	return guild_id;
+};
+const profile = (discord_id: string, account_uid: string | null = '555') => ({
 	discord_id,
 	game: 'marvel-rivals',
-	status,
 	account_uid,
-	submitted_at: 1,
-	updated_at: 1
-});
-const profile = (discord_id: string) => ({
-	discord_id,
-	game: 'marvel-rivals',
-	account_uid: '555',
 	account_name: 'Name',
 	time_zone: 'America/New_York',
 	best_role: 'vanguard',
-	second_role: 'duelist',
+	second_role: null,
 	updated_at: 1
 });
 const block = (discord_id: string, start_minute: number, end_minute: number, day = 0) => ({
@@ -71,47 +80,81 @@ const block = (discord_id: string, start_minute: number, end_minute: number, day
 	start_minute,
 	end_minute
 });
-const session = (starts_at: number, status = 'confirmed') => ({
-	game: 'marvel-rivals',
+const session = (guild_id: string, starts_at: number, status = 'confirmed') => ({
+	guild_id,
 	starts_at,
 	ends_at: starts_at + 7200,
 	status,
-	confirmed_by: '100000000000000009',
+	confirmed_by: PERSON,
 	confirmed_at: 1
+});
+const conversation = (person_id: string, status = 'open', changes: Record<string, unknown> = {}) => ({
+	person_id,
+	kind: 'owner',
+	status,
+	opened_at: 1,
+	last_activity_at: 1,
+	...changes
+});
+const item = (guild_id: string, number: number, changes: Record<string, unknown> = {}) => ({
+	number,
+	guild_id,
+	starts_at: 100,
+	ends_at: 7300,
+	rank_min: 'Diamond I',
+	rank_max: 'Grandmaster III',
+	status: 'listed',
+	listed_at: 1,
+	...changes
 });
 
 describe('openDatabase', () => {
-	test('creates the file with WAL, foreign keys and every table', () => {
+	test('creates a version 1 file with WAL, foreign keys and every table', () => {
 		const db = database();
 		expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
 		expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
 		expect(db.pragma('busy_timeout', { simple: true })).toBe(5000);
-		expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
+		expect(MIGRATIONS).toHaveLength(1);
+		expect(db.pragma('user_version', { simple: true })).toBe(1);
 		const tables = db
 			.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
 			.pluck()
 			.all();
 		expect(tables.sort()).toEqual(
 			[
-				'advert_queue',
-				'applications',
-				'availability',
-				'discord_trash',
-				'feed_history',
-				'feed_messages',
-				'feed_offers',
-				'host_votes',
 				'members',
-				'notifications',
+				'web_sessions',
 				'profiles',
-				'scrim_advert_seen',
-				'scrim_feed_revision',
-				'scrim_owner_events',
+				'availability',
+				'teams',
+				'team_members',
+				'team_log',
+				'host_votes',
 				'scrim_sessions',
 				'session_players',
-				'web_sessions'
+				'notifications',
+				'discord_trash',
+				'scrim_advert_seen',
+				'feed_messages',
+				'feed_offers',
+				'feed_history',
+				'scrim_feed_revision',
+				'uwu_locks',
+				'sidecar_outbox',
+				'dm_inbox',
+				'dm_allow',
+				'advert_post',
+				'advert_items',
+				'outreach',
+				'conversations',
+				'conversation_messages',
+				'conversation_queue',
+				'owner_queue',
+				'dm_limits',
+				'dm_mutes'
 			].sort()
 		);
+		expect(db.pragma('foreign_key_check')).toEqual([]);
 	});
 
 	test('keeps data and version when reopened', () => {
@@ -120,71 +163,17 @@ describe('openDatabase', () => {
 		first.close();
 		const again = database();
 		expect(count(again, 'members')).toBe(1);
-		expect(again.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
+		expect(again.pragma('user_version', { simple: true })).toBe(1);
 	});
 });
 
 describe('migrate', () => {
-	test('makes the second role optional without losing profiles or times', () => {
-		mkdirSync(dirname(path), { recursive: true });
-		const db = new Database(path);
-		open.push(db);
-		db.pragma('foreign_keys = ON');
-		migrate(db, MIGRATIONS.slice(0, 1));
-		const id = member(db);
-		insert(db, 'profiles', profile(id));
-		insert(db, 'availability', block(id, 600, 660));
-
-		migrate(db);
-
-		expect(db.prepare('SELECT second_role FROM profiles').pluck().get()).toBe('duelist');
-		expect(count(db, 'availability')).toBe(1);
-		db.prepare('UPDATE profiles SET second_role = NULL').run();
-		expect(() => db.prepare('UPDATE profiles SET best_role = NULL').run()).toThrow(/NOT NULL/);
-		expect(db.pragma('foreign_key_check')).toEqual([]);
-	});
-
-	test('adds scrim state without changing an existing booking or advert queue', () => {
-		mkdirSync(dirname(path), { recursive: true });
-		const db = new Database(path);
-		open.push(db);
-		db.pragma('foreign_keys = ON');
-		migrate(db, MIGRATIONS.slice(0, 2));
-		const id = insert(db, 'scrim_sessions', session(100)).lastInsertRowid;
-		insert(db, 'advert_queue', {
-			session_id: id, content: 'LFS', lineup: '{}', status: 'sending',
-			requested_by: '1', requested_at: 1, updated_at: 2
-		});
-		migrate(db);
-		expect(db.prepare('SELECT status, opponent_url FROM scrim_sessions').get())
-			.toEqual({ status: 'confirmed', opponent_url: null });
-		expect(db.prepare('SELECT status, updated_at FROM advert_queue').get())
-			.toEqual({ status: 'sending', updated_at: 2 });
-		expect(db.pragma('foreign_key_check')).toEqual([]);
-	});
-
-	test('adds review tracking to applications that already exist', () => {
-		mkdirSync(dirname(path), { recursive: true });
-		const db = new Database(path);
-		open.push(db);
-		db.pragma('foreign_keys = ON');
-		migrate(db, MIGRATIONS.slice(0, 3));
-		const id = member(db);
-		insert(db, 'applications', application(id, 'pending'));
-		migrate(db);
-		expect(db.prepare('SELECT revision, review_state, role_pending FROM applications').get())
-			.toEqual({ revision: 1, review_state: null, role_pending: 0 });
-		expect(db.pragma('foreign_key_check')).toEqual([]);
-	});
-
 	test('rolls back a failing migration completely', () => {
 		const db = database();
 		const broken = [...MIGRATIONS, 'CREATE TABLE half(x); CREATE TABLE members(x);'];
 		expect(() => migrate(db, broken)).toThrow();
 		expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
-		expect(
-			db.prepare("SELECT 1 FROM sqlite_master WHERE name='half'").get()
-		).toBeUndefined();
+		expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name='half'").get()).toBeUndefined();
 	});
 
 	test('applies only newer migrations', () => {
@@ -202,87 +191,15 @@ describe('migrate', () => {
 	});
 });
 
-describe('schema rules', () => {
-	test('deleting a member removes all of their site data', () => {
-		const db = database();
-		const id = member(db);
-		insert(db, 'web_sessions', { token_hash: 'h', discord_id: id, created_at: 1, expires_at: 2 });
-		insert(db, 'profiles', profile(id));
-		insert(db, 'availability', block(id, 600, 720));
-		insert(db, 'applications', application(id, 'accepted'));
-		insert(db, 'host_votes', {
-			game: 'marvel-rivals',
-			starts_at: 100,
-			discord_id: id,
-			created_at: 1
-		});
-		const sessionId = insert(db, 'scrim_sessions', session(100)).lastInsertRowid;
-		insert(db, 'session_players', {
-			session_id: sessionId,
-			discord_id: id,
-			role: 'vanguard',
-			status: 'playing',
-			updated_at: 1
-		});
-		insert(db, 'notifications', {
-			discord_id: id,
-			subject: 'session:1',
-			status: 'pending',
-			updated_at: 1
-		});
-		db.prepare('DELETE FROM members WHERE discord_id=?').run(id);
-		for (const table of [
-			'web_sessions',
-			'profiles',
-			'availability',
-			'applications',
-			'host_votes',
-			'session_players',
-			'notifications'
-		]) {
-			expect(count(db, table), table).toBe(0);
-		}
-		expect(count(db, 'scrim_sessions')).toBe(1);
-	});
-
-	test('queues the Discord messages of a deleted member for removal', () => {
-		const db = database();
-		const id = member(db);
-		insert(db, 'applications', {
-			...application(id, 'pending'), review_channel_id: '7', review_message_id: '8'
-		});
-		insert(db, 'notifications', {
-			discord_id: id, subject: 'scrim:100', channel_id: '5', message_id: '6',
-			status: 'sent', updated_at: 1
-		});
-		insert(db, 'notifications', { discord_id: id, subject: 'scrim:200', status: 'pending', updated_at: 1 });
-		db.prepare('DELETE FROM members WHERE discord_id=?').run(id);
-		expect(db.prepare('SELECT channel_id, message_id FROM discord_trash ORDER BY message_id').raw().all())
-			.toEqual([['5', '6'], ['7', '8']]);
-	});
-
-	test('queues a replaced review post but not an unchanged one', () => {
-		const db = database();
-		const id = member(db);
-		insert(db, 'applications', {
-			...application(id, 'pending'), review_channel_id: '7', review_message_id: '8'
-		});
-		db.prepare("UPDATE applications SET review_state='pending:1', review_message_id='8'").run();
-		expect(count(db, 'discord_trash')).toBe(0);
-		db.prepare('UPDATE applications SET review_channel_id=NULL, review_message_id=NULL').run();
-		expect(db.prepare('SELECT channel_id, message_id FROM discord_trash').raw().all())
-			.toEqual([['7', '8']]);
-	});
-
-	test('one game account backs only one pending or accepted application', () => {
+describe('profiles', () => {
+	test('one game account backs only one Discord account per game', () => {
 		const db = database();
 		const first = member(db);
 		const second = member(db, '100000000000000002');
-		insert(db, 'applications', application(first, 'pending'));
-		expect(() => insert(db, 'applications', application(second, 'accepted'))).toThrow(/UNIQUE/);
-		db.prepare("UPDATE applications SET status='rejected' WHERE discord_id=?").run(first);
-		insert(db, 'applications', application(second, 'accepted'));
-		expect(() => insert(db, 'applications', application(first, 'maybe', '777'))).toThrow();
+		insert(db, 'profiles', profile(first));
+		expect(() => insert(db, 'profiles', profile(second))).toThrow(/UNIQUE/);
+		insert(db, 'profiles', { ...profile(second), game: 'another-game' });
+		expect(count(db, 'profiles')).toBe(2);
 	});
 
 	test('availability blocks may run overnight but never be empty or over a day', () => {
@@ -305,48 +222,244 @@ describe('schema rules', () => {
 		db.prepare('DELETE FROM profiles').run();
 		expect(count(db, 'availability')).toBe(0);
 	});
+});
 
-	test('one confirmed session per start and one advert per session', () => {
-		const db = database();
-		const sessionId = insert(db, 'scrim_sessions', session(100)).lastInsertRowid;
-		expect(() => insert(db, 'scrim_sessions', session(100))).toThrow(/UNIQUE/);
-		insert(db, 'scrim_sessions', session(100, 'cancelled'));
-		const advert = {
+describe('teams', () => {
+	function populate(db: Db) {
+		const id = member(db);
+		const guild = team(db);
+		insert(db, 'profiles', profile(id));
+		insert(db, 'availability', block(id, 600, 720));
+		insert(db, 'web_sessions', { token_hash: 'h', discord_id: id, created_at: 1, expires_at: 2 });
+		insert(db, 'team_members', { guild_id: guild, discord_id: id, tier: 'manager', joined_at: 1 });
+		insert(db, 'team_log', { guild_id: guild, text: 'joined', created_at: 1 });
+		insert(db, 'host_votes', { guild_id: guild, starts_at: 100, discord_id: id, created_at: 1 });
+		const sessionId = insert(db, 'scrim_sessions', session(guild, 100)).lastInsertRowid;
+		insert(db, 'session_players', {
 			session_id: sessionId,
-			content: 'LFS',
-			lineup: '[]',
-			requested_by: '1',
-			requested_at: 1,
+			discord_id: id,
+			role: 'vanguard',
+			status: 'playing',
 			updated_at: 1
-		};
-		insert(db, 'advert_queue', advert);
-		expect(() => insert(db, 'advert_queue', advert)).toThrow(/UNIQUE/);
-		expect(db.prepare('SELECT status FROM advert_queue').pluck().get()).toBe('queued');
+		});
+		insert(db, 'scrim_advert_seen', { guild_id: guild, starts_at: 100, message_id: '9' });
+		insert(db, 'advert_items', item(guild, 1));
+		insert(db, 'outreach', {
+			guild_id: guild, starts_at: 100, person_id: '5', offer_message_id: '9', status: 'open', at: 1
+		});
+		const conversationId = insert(db, 'conversations', conversation('5', 'open', {
+			kind: 'forum', guild_id: guild
+		})).lastInsertRowid;
+		insert(db, 'conversation_messages', {
+			person_id: '5', conversation_id: conversationId, direction: 'in', content: 'hi',
+			created_at: 1, status: 'delivered'
+		});
+		return { id, guild };
+	}
+
+	test('deleting a member removes their site data but not the team or its scrims', () => {
+		const db = database();
+		const { id } = populate(db);
+		insert(db, 'notifications', {
+			discord_id: id, subject: 'scrim:1:100', status: 'pending', updated_at: 1
+		});
+		db.prepare('DELETE FROM members WHERE discord_id=?').run(id);
+		for (const table of [
+			'web_sessions', 'profiles', 'availability', 'team_members', 'host_votes',
+			'session_players', 'notifications'
+		]) {
+			expect(count(db, table), table).toBe(0);
+		}
+		expect(count(db, 'teams')).toBe(1);
+		expect(count(db, 'scrim_sessions')).toBe(1);
 	});
+
+	test('deleting a team removes every team-owned row but keeps people and profiles', () => {
+		const db = database();
+		populate(db);
+		db.prepare('DELETE FROM teams').run();
+		for (const table of [
+			'team_members', 'team_log', 'host_votes', 'scrim_sessions', 'session_players',
+			'scrim_advert_seen', 'advert_items', 'outreach', 'conversations', 'conversation_messages'
+		]) {
+			expect(count(db, table), table).toBe(0);
+		}
+		expect(count(db, 'members')).toBe(1);
+		expect(count(db, 'profiles')).toBe(1);
+	});
+
+	test('team rows need an existing team, a known status and a known tier', () => {
+		const db = database();
+		const id = member(db);
+		expect(() => insert(db, 'host_votes', {
+			guild_id: GUILD, starts_at: 100, discord_id: id, created_at: 1
+		})).toThrow(/FOREIGN KEY/);
+		team(db);
+		expect(() => team(db, OTHER_GUILD, { status: 'gone' })).toThrow(/CHECK/);
+		expect(() => team(db, OTHER_GUILD, { invite_code: `invite-${GUILD}` })).toThrow(/UNIQUE/);
+		expect(() => insert(db, 'team_members', {
+			guild_id: GUILD, discord_id: id, tier: 'owner', joined_at: 1
+		})).toThrow(/CHECK/);
+	});
+
+	test('one confirmed session per team and start', () => {
+		const db = database();
+		team(db);
+		team(db, OTHER_GUILD);
+		insert(db, 'scrim_sessions', session(GUILD, 100));
+		expect(() => insert(db, 'scrim_sessions', session(GUILD, 100))).toThrow(/UNIQUE/);
+		insert(db, 'scrim_sessions', session(GUILD, 100, 'cancelled'));
+		insert(db, 'scrim_sessions', session(OTHER_GUILD, 100));
+		expect(count(db, 'scrim_sessions')).toBe(3);
+	});
+
+	test('uwu locks are saved per server', () => {
+		const db = database();
+		insert(db, 'uwu_locks', { guild_id: GUILD, user_id: PERSON });
+		insert(db, 'uwu_locks', { guild_id: OTHER_GUILD, user_id: PERSON });
+		expect(() => insert(db, 'uwu_locks', { guild_id: GUILD, user_id: PERSON })).toThrow(/UNIQUE/);
+	});
+});
+
+describe('adverts and conversations', () => {
+	test('a listed advert number and a listed team time are unique until removed', () => {
+		const db = database();
+		team(db);
+		team(db, OTHER_GUILD);
+		insert(db, 'advert_items', item(GUILD, 1));
+		expect(() => insert(db, 'advert_items', item(OTHER_GUILD, 1))).toThrow(/UNIQUE/);
+		expect(() => insert(db, 'advert_items', item(GUILD, 2))).toThrow(/UNIQUE/);
+		expect(() => insert(db, 'advert_items', item(OTHER_GUILD, 2, { status: 'removed' }))).toThrow(
+			/CHECK/
+		);
+		db.prepare("UPDATE advert_items SET status = 'removed', removed_at = 5").run();
+		insert(db, 'advert_items', item(OTHER_GUILD, 1));
+		insert(db, 'advert_items', item(GUILD, 2));
+	});
+
+	test('the advert post is a single row that starts with no messages from others', () => {
+		const db = database();
+		insert(db, 'advert_post', { id: 1, channel_id: '8' });
+		expect(db.prepare('SELECT others_since_post, message_id FROM advert_post').get())
+			.toEqual({ others_since_post: 0, message_id: null });
+		expect(() => insert(db, 'advert_post', { id: 2, channel_id: '8' })).toThrow(/CHECK/);
+	});
+
+	test('one open outreach per team and start', () => {
+		const db = database();
+		team(db);
+		const row = {
+			guild_id: GUILD, starts_at: 100, person_id: '5', offer_message_id: '9', status: 'open', at: 1
+		};
+		insert(db, 'outreach', row);
+		expect(() => insert(db, 'outreach', { ...row, person_id: '6' })).toThrow(/UNIQUE/);
+		insert(db, 'outreach', { ...row, status: 'done' });
+	});
+
+	test('a person has at most one open conversation', () => {
+		const db = database();
+		insert(db, 'conversations', conversation('5'));
+		expect(() => insert(db, 'conversations', conversation('5'))).toThrow(/UNIQUE/);
+		insert(db, 'conversations', conversation('6'));
+		insert(db, 'conversations', conversation('5', 'closed'));
+		insert(db, 'conversations', conversation('5', 'expired'));
+		db.prepare("UPDATE conversations SET status = 'closed' WHERE person_id = '5'").run();
+		insert(db, 'conversations', conversation('5'));
+	});
+
+	test('only a forum conversation belongs to a team', () => {
+		const db = database();
+		team(db);
+		expect(() => insert(db, 'conversations', conversation('5', 'open', { kind: 'forum' })))
+			.toThrow(/CHECK/);
+		expect(() => insert(db, 'conversations', conversation('5', 'open', { guild_id: GUILD })))
+			.toThrow(/CHECK/);
+	});
+
+	test('only one person is with the owner at a time', () => {
+		const db = database();
+		const queued = (person_id: string, status: string) =>
+			insert(db, 'owner_queue', { person_id, status, first_at: 1, updated_at: 1 });
+		queued('1', 'notified');
+		queued('2', 'waiting');
+		queued('3', 'waiting');
+		expect(() => queued('4', 'linked')).toThrow(/UNIQUE/);
+		expect(() => db.prepare("UPDATE owner_queue SET status = 'linked' WHERE person_id = '2'").run())
+			.toThrow(/UNIQUE/);
+		db.prepare("UPDATE owner_queue SET status = 'linked' WHERE person_id = '1'").run();
+	});
+
+	test('outbox rows hold JSON of a known kind and start queued', () => {
+		const db = database();
+		const row = { kind: 'dm_send', payload: '{}', created_at: 1, updated_at: 1 };
+		insert(db, 'sidecar_outbox', row);
+		expect(db.prepare('SELECT status FROM sidecar_outbox').pluck().get()).toBe('queued');
+		expect(() => insert(db, 'sidecar_outbox', { ...row, kind: 'friend_add' })).toThrow(/CHECK/);
+		expect(() => insert(db, 'sidecar_outbox', { ...row, payload: 'not json' })).toThrow(/CHECK/);
+		expect(() => insert(db, 'sidecar_outbox', { ...row, result: 'not json' })).toThrow(/CHECK/);
+	});
+});
+
+describe('messages the bot sent', () => {
+	test('a removed notification queues its DM for deletion', () => {
+		const db = database();
+		const id = member(db);
+		insert(db, 'notifications', {
+			discord_id: id, subject: 'scrim:1:100', channel_id: '5', message_id: '6',
+			status: 'sent', updated_at: 1
+		});
+		insert(db, 'notifications', {
+			discord_id: id, subject: 'scrim:1:200', status: 'pending', updated_at: 1
+		});
+		db.prepare('DELETE FROM members WHERE discord_id=?').run(id);
+		expect(db.prepare('SELECT channel_id, message_id FROM discord_trash').raw().all())
+			.toEqual([['5', '6']]);
+	});
+});
+
+describe('scrim finder feed', () => {
+	const message = {
+		message_id: '9',
+		channel_id: '8',
+		author_id: '7',
+		created_at: 1,
+		content: 'LFS',
+		url: 'https://discord.com/channels/1/8/9',
+		updated_at: 1
+	};
+	const offer = {
+		message_id: '9',
+		position: 0,
+		rank_minimum: 'Diamond',
+		rank_maximum: 'Celestial',
+		starts_at: 100
+	};
 
 	test('removing a collected message removes its offers', () => {
 		const db = database();
-		insert(db, 'feed_messages', {
-			message_id: '9',
-			channel_id: '8',
-			author_id: '7',
-			created_at: 1,
-			content: 'LFS',
-			url: 'https://discord.com/channels/1/8/9',
-			updated_at: 1
-		});
-		const offer = {
-			message_id: '9',
-			position: 0,
-			rank_minimum: 'Diamond',
-			rank_maximum: 'Celestial',
-			starts_at: 100
-		};
+		insert(db, 'feed_messages', message);
 		insert(db, 'feed_offers', offer);
 		expect(() => insert(db, 'feed_offers', { ...offer, position: 1, ends_at: 100 })).toThrow(
 			/CHECK/
 		);
 		db.prepare('DELETE FROM feed_messages').run();
 		expect(count(db, 'feed_offers')).toBe(0);
+	});
+
+	test('triggers bump the feed revision', () => {
+		const db = database();
+		const revision = () =>
+			db.prepare('SELECT revision FROM scrim_feed_revision').pluck().get() as number;
+		expect(revision()).toBe(0);
+		insert(db, 'feed_messages', message);
+		expect(revision()).toBe(0);
+		insert(db, 'feed_offers', offer);
+		expect(revision()).toBe(1);
+		db.prepare("UPDATE feed_offers SET rank_minimum = 'Platinum'").run();
+		expect(revision()).toBe(2);
+		db.prepare("UPDATE feed_messages SET url = 'https://discord.com/channels/1/8/10'").run();
+		expect(revision()).toBe(3);
+		db.prepare('DELETE FROM feed_offers').run();
+		expect(revision()).toBe(4);
 	});
 });

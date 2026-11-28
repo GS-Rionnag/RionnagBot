@@ -1,7 +1,4 @@
-/**
- * The only place that connects Discord to server modules, so every command,
- * component and event is checked against its guild here.
- */
+/** The only place that connects Discord to features. */
 import {
 	MessageFlags,
 	type Client,
@@ -10,8 +7,9 @@ import {
 	type RepliableInteraction
 } from 'discord.js';
 import type { Logger } from '../log.ts';
-import type { LoadedServer } from './registry.ts';
-import type { GuildEvent } from './types.ts';
+import type { LoadedFeatures } from './features.ts';
+
+const privately = (content: string) => ({ content, flags: MessageFlags.Ephemeral }) as const;
 
 async function run(
 	interaction: RepliableInteraction,
@@ -23,10 +21,7 @@ async function run(
 		await action();
 	} catch (error) {
 		log.error(`${what} failed`, error);
-		const answer = {
-			content: 'Something went wrong. Please try again.',
-			flags: MessageFlags.Ephemeral
-		} as const;
+		const answer = privately('Something went wrong. Please try again.');
 		try {
 			if (interaction.replied || interaction.deferred) await interaction.followUp(answer);
 			else await interaction.reply(answer);
@@ -37,38 +32,38 @@ async function run(
 	return 'handled';
 }
 
+/** Runs the command or component. Other interactions are left to feature event listeners. */
 export async function routeInteraction(
-	servers: LoadedServer[],
 	interaction: Interaction,
+	loaded: LoadedFeatures,
 	log: Logger
 ): Promise<'handled' | 'ignored'> {
-	const server = servers.find((s) => s.profile.guildId === interaction.guildId);
-	if (!server) return 'ignored';
-
 	if (interaction.isChatInputCommand()) {
-		// Only this guild's own registration: never a global or another server's command.
-		if (interaction.commandGuildId !== interaction.guildId) return 'ignored';
-		const command = server.module.commands.find(
-			(c) => c.definition.name === interaction.commandName
-		);
-		if (!command) return 'ignored';
-		return run(
-			interaction,
-			`/${interaction.commandName}`,
-			() => command.execute(interaction),
-			log
-		);
+		const name = interaction.commandName;
+		const answer = (text: string) =>
+			run(interaction, `/${name}`, () => interaction.reply(privately(text)), log);
+		const command = loaded.commands.get(name);
+		// Commands are global. One registered to a server is a leftover of the old design.
+		if (!command || interaction.commandGuildId) {
+			return answer('This command is no longer available.');
+		}
+		if (!interaction.guildId && command.definition.dm_permission !== true) {
+			return answer('Use this command in a server.');
+		}
+		return run(interaction, `/${name}`, () => command.execute(interaction), log);
 	}
 
 	if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
-		const [key, name, ...args] = interaction.customId.split(':');
-		if (key !== server.profile.key) return 'ignored';
-		const handler = server.module.components.find((c) => c.name === name);
-		if (!handler) return 'ignored';
+		const [feature, name, ...args] = interaction.customId.split(':');
+		const what = `${feature}:${name}`;
+		const handler = loaded.components.get(what);
 		return run(
 			interaction,
-			`${key}:${name}`,
-			() => handler.execute(interaction, args),
+			what,
+			() =>
+				handler
+					? handler.execute(interaction, args)
+					: interaction.reply(privately('This button is no longer active.')),
 			log
 		);
 	}
@@ -76,29 +71,23 @@ export async function routeInteraction(
 	return 'ignored';
 }
 
-const guildOf: { [E in GuildEvent]: (...args: ClientEvents[E]) => string | null } = {
-	guildMemberAdd: (member) => member.guild.id,
-	guildMemberRemove: (member) => member.guild.id,
-	messageCreate: (message) => message.guildId
-};
-
-export function bindGuildEvents(
+export function bindFeatureEvents(
 	client: Pick<Client, 'on'>,
-	servers: LoadedServer[],
+	{ features }: LoadedFeatures,
 	log: Logger
 ): void {
-	const bind = <E extends GuildEvent>(event: E) => {
-		const listening = servers.filter((s) => s.module.events[event]);
-		if (!listening.length) return;
+	const bind = <E extends keyof ClientEvents>(key: string, event: E, listener: unknown) => {
 		client.on(event, async (...args: ClientEvents[E]) => {
 			try {
-				const guildId = guildOf[event](...args);
-				const server = listening.find((s) => s.profile.guildId === guildId);
-				await server?.module.events[event]?.(...args);
+				await (listener as (...args: ClientEvents[E]) => unknown)(...args);
 			} catch (error) {
-				log.error(`${event} listener failed`, error);
+				log.error(`${key} ${event} listener failed`, error);
 			}
 		});
 	};
-	for (const event of Object.keys(guildOf) as GuildEvent[]) bind(event);
+	for (const { key, events } of features) {
+		for (const [event, listener] of Object.entries(events)) {
+			bind(key, event as keyof ClientEvents, listener);
+		}
+	}
 }

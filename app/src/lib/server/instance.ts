@@ -8,10 +8,13 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-/** Must match rionnag/instance.py. The app ID cannot select a different gateway lock. */
+/**
+ * Shared with the retired Python bot, so the two never connect together. The app ID cannot
+ * select a different gateway lock.
+ */
 export const GATEWAY_LOCK = 'rionnag-discord-gateway';
 
-/** The app and destructive rebuild commands are mutually exclusive on the same database. */
+/** One process per database: the app, or a rebuild reset of the old site database. */
 export function siteLockName(databasePath: string): string {
 	const path = resolve(databasePath);
 	const key = process.platform === 'win32' ? path.toLowerCase() : path;

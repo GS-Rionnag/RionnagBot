@@ -53,12 +53,9 @@ describe('loadConfig', () => {
 		expect(config.port).toBe(8100);
 		expect(config.sidecarPort).toBe(8101);
 		expect(config.commandSync).toBe('upsert');
-		expect(config.guilds).toEqual({
-			rionnag: '1554260744327929987',
-			thirdEye: '1549838808680374293'
-		});
+		expect(config.ownerDiscordId).toBeNull();
 		expect(config.dataDir).toBe(resolve(root, 'data'));
-		expect(config.databasePath).toBe(resolve(root, 'data/servers/rionnag/esports.sqlite3'));
+		expect(config.databasePath).toBe(resolve(root, 'data/esports.sqlite3'));
 		expect(config.discordToken.reveal()).toBe(TOKEN);
 		expect(config.clientSecret.reveal()).toBe(CLIENT_SECRET);
 		expect(config.publicOrigin).toBe('http://localhost:8100');
@@ -72,8 +69,7 @@ describe('loadConfig', () => {
 			PORT: '9000',
 			COMMAND_SYNC: 'replace',
 			SIDECAR_ENABLED: 'true',
-			RIONNAG_GUILD_ID: '222222222222222222',
-			THIRD_EYE_GUILD_ID: '333333333333333333',
+			OWNER_DISCORD_ID: '222222222222222222',
 			DATA_DIR: 'test-data'
 		});
 		expect(config.botEnabled).toBe(true);
@@ -81,7 +77,7 @@ describe('loadConfig', () => {
 		expect(config.publicOrigin).toBe('https://esports.rionnag.net');
 		expect(config.port).toBe(9000);
 		expect(config.commandSync).toBe('replace');
-		expect(config.guilds.rionnag).toBe('222222222222222222');
+		expect(config.ownerDiscordId).toBe('222222222222222222');
 		expect(config.dataDir).toBe(resolve(root, 'test-data'));
 	});
 
@@ -135,9 +131,7 @@ describe('loadConfig', () => {
 		['COMMAND_SYNC', 'wipe'],
 		['SIDECAR_ENABLED', 'maybe'],
 		['DISCORD_CLIENT_ID', 'not-a-snowflake'],
-		['RIONNAG_GUILD_ID', 'abc'],
-		['RIONNAG_GUILD_ID', '1549838808680374293'],
-		['THIRD_EYE_GUILD_ID', '1554260744327929987'],
+		['OWNER_DISCORD_ID', 'the-owner'],
 		['PUBLIC_ORIGIN', 'https://esports.rionnag.net/app'],
 		['PUBLIC_ORIGIN', 'http://esports.rionnag.net'],
 		['PUBLIC_ORIGIN', 'not a url'],
@@ -153,29 +147,23 @@ describe('loadConfig', () => {
 });
 
 describe('Discord delivery settings', () => {
-	test('send no DM and post no review until the owner sets them', () => {
-		const config = load();
-		expect(config.dmRecipients).toEqual([]);
-		expect(config.reviewChannels).toEqual({});
+	test('send no DM until the owner allows it', () => {
+		expect(load().dmRecipients).toEqual([]);
 		expect(load({ ...base, DM_RECIPIENTS: 'OFF' }).dmRecipients).toEqual([]);
 	});
 
-	test('read the review channel per game and the allowed DM recipients', () => {
+	test('read the allowed DM recipients', () => {
 		const config = load({
 			...base,
-			MARVEL_RIVALS_REVIEW_CHANNEL_ID: '444444444444444444',
-			OTHER_GAME_REVIEW_CHANNEL_ID: '',
 			DM_RECIPIENTS: ' 100000000000000001, 100000000000000002 '
 		});
-		expect(config.reviewChannels).toEqual({ 'marvel-rivals': '444444444444444444' });
 		expect(config.dmRecipients).toEqual(['100000000000000001', '100000000000000002']);
 		expect(load({ ...base, DM_RECIPIENTS: 'all' }).dmRecipients).toBe('all');
 	});
 
 	test.each([
 		['DM_RECIPIENTS', 'everyone'],
-		['DM_RECIPIENTS', '100000000000000001,nobody'],
-		['MARVEL_RIVALS_REVIEW_CHANNEL_ID', 'staff-reviews']
+		['DM_RECIPIENTS', '100000000000000001,nobody']
 	])('reject a malformed %s (%s) by key name only', (key, value) => {
 		const error = failure(() => load({ ...base, [key]: value }));
 		expect(error.message).toContain(key);
@@ -212,7 +200,7 @@ describe('resolvePaths', () => {
 
 describe('loadBotAccess (one-shot REST tools)', () => {
 	test('refuses a rebuild aimed at another guild', () => {
-		writeFileSync(envFile, `DISCORD_TOKEN=${TOKEN}\nRIONNAG_GUILD_ID=1549838808680374293`);
+		writeFileSync(envFile, `DISCORD_TOKEN=${TOKEN}\nRIONNAG_GUILD_ID=333333333333333333`);
 		expect(failure(() => loadBotAccess({ envFile, rootDir: root })).message).toContain('canonical RIONNAG_GUILD_ID');
 	});
 	test('needs only the bot token from the app env file', () => {

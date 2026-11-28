@@ -7,7 +7,6 @@ configured guild. A supervised Python sidecar handles Rivals account search and 
 | Server | Features | Documentation |
 | --- | --- | --- |
 | RIONNAG eSports | Community access, optional site sign-up, Discord review, scrims and notifications | [RIONNAG architecture](docs/servers/rionnag/architecture.md) |
-| The Third Eye | Persistent `/uwuify member` webhook lock | [The Third Eye](docs/servers/third_eye/README.md) |
 
 Read [shared architecture](docs/architecture.md), [service operations](docs/operations.md),
 [access boundaries](docs/permissions.md), and [agent instructions](AGENTS.md).

@@ -29,20 +29,12 @@ const errorsFor = (changes: Parameters<typeof form>[0], game = rivals) => {
 };
 
 describe('game config', () => {
-	test('ships Marvel Rivals with the role keys the scrim sender expects', () => {
+	test('ships Marvel Rivals with the role keys the lineup rules expect', () => {
 		expect(games.map((g) => g.key)).toEqual(['marvel-rivals']);
 		expect(rivals.roles.map((r) => r.key)).toEqual(['vanguard', 'duelist', 'strategist']);
 		expect(rivals.account.search).toBe('rivals');
 		expect(getGame('overwatch')).toBeNull();
 		expect(getGame('toString')).toBeNull();
-	});
-
-	test('keeps the roster role IDs of the existing server', () => {
-		expect(rivals.discord).toEqual({
-			teamRole: '1554272432309797015',
-			tryoutRole: '1554275227901632512',
-			managerRole: '1554281222023421992'
-		});
 	});
 
 	test('refuses a broken definition at startup', () => {
@@ -57,10 +49,7 @@ describe('game config', () => {
 			{ ...base, questions: [{ ...question, key: 'best_role' }] },
 			{ ...base, questions: [question, question] },
 			{ ...base, questions: [{ ...question, type: 'choice' }] },
-			{ ...base, questions: [{ ...question, type: 'number' }] },
-			{ ...base, discord: undefined },
-			{ ...base, discord: { ...base.discord, team_role: 'team' } },
-			{ ...base, discord: { ...base.discord, manager_role: base.discord?.team_role } }
+			{ ...base, questions: [{ ...question, type: 'number' }] }
 		];
 		for (const game of broken) {
 			expect(() => parseGames({ 'marvel-rivals': game }), JSON.stringify(game)).toThrow();

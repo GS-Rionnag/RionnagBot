@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { tick, untrack } from 'svelte';
 	import AccountPicker from '#lib/components/AccountPicker.svelte';
@@ -11,15 +10,12 @@
 
 	let { data, form }: PageProps = $props();
 
-	const HEADINGS = {
-		none: { title: (game: string) => `Sign up for ${game}`, button: 'Send application' },
-		pending: { title: () => 'Edit your application', button: 'Save changes' },
-		accepted: { title: () => 'Edit your profile', button: 'Save changes' },
-		rejected: { title: (game: string) => `Apply again for ${game}`, button: 'Send application' }
-	};
-
 	const game = $derived(data.game);
-	const heading = $derived(HEADINGS[data.status]);
+	const heading = $derived(
+		data.saved
+			? { title: `Edit your ${game.name} profile`, button: 'Save changes' }
+			: { title: `Set up your ${game.name} profile`, button: 'Save profile' }
+	);
 
 	// Filled in once from the saved answers; after that the member's typing wins.
 	const start = untrack(() => data.saved);
@@ -74,8 +70,6 @@
 				offline = true;
 			} else {
 				await update({ reset: false });
-				// Fetch the new status, keeping everything typed.
-				if (result.type === 'failure' && result.data?.stale) await invalidateAll();
 			}
 			saving = false;
 			await tick();
@@ -87,17 +81,15 @@
 	};
 </script>
 
-<svelte:head><title>{heading.title(game.name)} · RIONNAG eSports</title></svelte:head>
+<svelte:head><title>{heading.title} · RIONNAG eSports</title></svelte:head>
 
 <p><a href={resolve('/dashboard')}>← Back to my dashboard</a></p>
-<h1>{heading.title(game.name)}</h1>
+<h1>{heading.title}</h1>
 <p class="hint">Fill in each step below, then press “{heading.button}” at the bottom.</p>
 
 <noscript><p class="notice bad">This page needs JavaScript turned on.</p></noscript>
 
 <form method="POST" use:enhance={submit} novalidate>
-	<input type="hidden" name="expected_status" value={data.status} />
-
 	<section class="card" id="field-account" aria-labelledby="step-account">
 		<h2 id="step-account"><span class="step">1</span> {game.account.label}</h2>
 		<p class="hint">{game.account.help}</p>

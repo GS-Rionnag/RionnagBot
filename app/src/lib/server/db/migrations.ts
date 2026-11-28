@@ -1,18 +1,8 @@
-import { initial } from './001-initial.ts';
-import { optionalSecondRole } from './002-optional-second-role.ts';
-import { scrims } from './003-scrims.ts';
-import { discordDelivery } from './004-discord.ts';
-import { advertDestination } from './005-advert-destination.ts';
+import { baseline } from './001-baseline.ts';
 import type { Db } from './index.ts';
 
 /** Append only. The position in this list is the schema version. */
-export const MIGRATIONS: readonly string[] = [
-	initial,
-	optionalSecondRole,
-	scrims,
-	discordDelivery,
-	advertDestination
-];
+export const MIGRATIONS: readonly string[] = [baseline];
 
 export function migrate(db: Db, migrations: readonly string[] = MIGRATIONS): number {
 	const version = () => db.pragma('user_version', { simple: true }) as number;

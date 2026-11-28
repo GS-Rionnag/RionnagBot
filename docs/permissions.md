@@ -5,8 +5,6 @@ no privileges in another. Guilds share the Discord application and its enabled i
 
 - [RIONNAG eSports permissions](servers/rionnag/permissions.md) cover community, roster, application
   review and owner access.
-- [The Third Eye permissions](servers/third_eye/README.md) cover moderator-only message locks and
-  channel/webhook permissions.
 
 Register application commands within their guild and check its ID at runtime. Event and
 component handlers have their own guild and domain authorization checks. Join events in an
