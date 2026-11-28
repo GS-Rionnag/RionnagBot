@@ -29,7 +29,7 @@ are the real budget.
 | G1 Foundations | 1-6 | Claude Sonnet 5.5, high | Scaffold and conventions from a detailed design |
 | G2 Python sidecar | 7-12 | Codex GPT-6.2 Sol, high | Python rewrite of existing code; spreads load to Codex |
 | G3 Website: accounts and profile | 13-18 | Claude Sonnet 5.5, high | UI and forms; Sonnet is strong at frontend work |
-| G4 Scrim logic and dashboards | 19-24 | Codex GPT-6.2 Sol, high | Algorithmic, well-specified, test-heavy |
+| G4 Scrims (merged) and dashboards | 19-24 | Codex GPT-6.2 Sol, high | Algorithmic, well-specified, test-heavy |
 | G5 Discord bot features | 25-30 | Claude Sonnet 5.5, high | discord.js work against a clear contract |
 | G6 Server rebuild tooling | 31-35 | Claude Opus 5.5, high | Destructive operations on the live server; worth the best model once |
 | G7 Independent review | 36-38 | Codex GPT-6.2 Sol, high | A different provider reviews what Claude mostly wrote |
@@ -78,16 +78,17 @@ can resume it later in the same chat or start a new one with the same prompt.
 17. Member dashboard shell: profile, status, sections ready for scrims.
 18. Leaving the server deletes the member's site data.
 
-### G4 Scrim logic and dashboards
-19. Offer matching: full-interval coverage, one-hour default end, per-member fitting scrims, teammate
-    counts. Recompute on change, not per page load.
-20. Scrim finder section on the dashboard (filters left for later, structure ready for them).
-21. Hosting: candidate times (30-minute grid, 2-hour sessions, 14 days), voting/joining with role.
-22. Ready rule: six players, valid 2/2/2 team on best (or second-best, per the owner's answer) roles,
-    fewest second-best assignments; tests.
-23. Owner dashboard: ready scrims to confirm, confirmed scrims, cancel with confirmation, advert status;
-    confirm queues the advert for the sidecar.
-24. Withdrawals after confirmation, roster updates, owner alert when the team breaks.
+### G4 Scrims (merged hosting and finder) and dashboards
+19. Candidate times (30-minute grid, 2-hour sessions, 14 days) and "I'm in" joining; default view
+    filtered to times that fit the member's availability (more filters later, structure ready).
+20. Ready rule: exactly 2 Vanguard / 2 Duelist / 2 Strategist; main role required, optional second
+    role may fill a gap; prefer fewest second-role placements; tests.
+21. Opponent matching: attach collected adverts to the times they cover (full-interval coverage,
+    one-hour default end); recompute on change, not per page load.
+22. The single Scrims page (see the design's sketch in section 7).
+23. Owner dashboard: ready times with their opponent adverts (manual answer via link), post our own
+    advert through the sidecar queue, confirmed scrims, cancel with confirmation, advert status.
+24. Withdrawals after confirmation, roster updates, owner alert when the 2/2/2 team breaks.
 
 ### G5 Discord bot features
 25. Review channel per game: application embed with Accept/Reject, edits in place, manager and owner
@@ -95,10 +96,11 @@ can resume it later in the same chat or start a new one with the same prompt.
 26. Accept grants Tryout; `/promote` (Tryout -> Team -> Manager, managers keep the team role).
 27. Notifications: one DM per member per scrim, edited as state changes, deleted after the session;
     decision DMs; all link to the site; mentions disabled in name lists.
-28. Scrim-finder alerts when an offer has six available players (target per the owner's answer).
+28. "Opponent found" DMs: when an advert appears for a time a player fits and the team isn't full,
+    DM that player (not those already in); joining happens on the site.
 29. Join handling: community access on join, no gate.
 30. The Third Eye: port `/uwuify` with its full contract and data path; port the StarrFox uwuify 1.3.1
-    transform and test it against the Python library's outputs; carry locks over if the owner agrees.
+    transform and test it against the Python library's outputs; carry existing locks over.
 
 ### G6 Server rebuild tooling
 31. Read-only inventory command/script: every channel with category, last activity and message count;

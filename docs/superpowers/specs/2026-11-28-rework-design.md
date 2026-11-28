@@ -196,9 +196,49 @@ Existing members at switch-over **(owner)**
 ## 7. Member dashboard and scrims
 
 Dashboard (one page per logged-in member) **(owner)**: profile and application status,
-availability, scrim finder results, hosting votes and confirmed scrims.
+availability, and the Scrims page below.
 
-Scrim finder **(owner: make it work again, show on dashboard, filters later)**
+### Scrims: one merged feature (owner, 2026-11-28)
+
+Hosting and the finder are merged into **one Scrims page**. Both answer "can our team play at this
+time, and is there an opponent?"; the only difference is where the opponent comes from (an advert
+another team posted, or our own advert). Players don't have to care which.
+
+```
+Scrims                                    [only times that fit me ▾]
+──────────────────────────────────────────────────────────────────
+Sat 8:00–10:00pm (your time)
+  Team 4/6   Tank ●●  DPS ●○  Support ●○        [ I'm in as DPS ]
+  Opponents: 2 adverts found (Diamond–GM, Plat–Diamond)
+──────────────────────────────────────────────────────────────────
+Sun 7:30–9:30pm
+  Team 6/6 ✓ ready — waiting for owner
+  Opponents: none yet → owner can post our own advert
+```
+
+- **Times:** candidate start times (30-minute grid, 2-hour sessions, 14 days ahead), filtered by
+  default to times that fit the member's availability. **(designer's call: grid kept from today)**
+- **Players do one thing:** press "I'm in" on a time. The site assigns their main role, or their
+  second role if that fills a gap.
+- **Roles (owner):** every member has exactly one main role (required) and may optionally add a
+  second role. A time is **ready** only with exactly 2 Vanguard (tank), 2 Duelist (DPS) and
+  2 Strategist (support). Players are placed on their main role; a second role, if set, may be used to
+  fill a gap. **(designer's call)** Prefer the lineup with the fewest second-role placements.
+- **Opponents attach automatically:** collected adverts whose interval covers a time appear under it
+  with opponent rank range and a link to the source advert.
+- **Owner confirms (owner):** when a time becomes ready, the owner gets one notification. On the owner
+  dashboard the owner either answers an opponent's advert or, if none fits, posts our own anonymous
+  advert through the sidecar. Only the owner confirms, because adverts go through the owner's account.
+  **(designer's call)** Answering an opponent's advert stays manual for now (the dashboard shows the
+  advert and its link); the bot does not auto-reply to other teams from the owner's account.
+- **After confirmation:** players see it on their dashboards and can withdraw ("can't make it"); the
+  owner sees the updated roster and can cancel with confirmation; a withdrawal that breaks the 2/2/2
+  team notifies the owner.
+- **Who can join:** accepted members (Tryout, Team, Manager). Community members can't.
+  **(designer's call)**
+- Filters beyond "fits me" come later; leave room for them. **(owner)**
+
+Scrim collection (feeds the Scrims page) **(owner: make it work again)**
 - Sidecar collects adverts from configured source channels, catches up history after downtime, and
   tracks edits/deletes, as today.
 - Extraction rewritten for speed and reliability **(designer's call)**:
@@ -209,40 +249,26 @@ Scrim finder **(owner: make it work again, show on dashboard, filters later)**
      schema and validation as today.
   3. The rules from the current prompt are kept: both an explicit rank and an exact start are needed;
      ignore Overwatch ranks, cancelled/filled/past offers; never guess dates or zones.
-- Node matches each offer against members' availability (full interval covered; offers without an end
-  last one hour) and shows each member the scrims that fit them, with opponent rank range, start/end,
-  source and how many teammates also fit. **(designer's call)**
-- Discord: a notification when an offer has at least six available players, replacing the current
-  public per-scrim listing channel posts. Exact notification target (channel post, DM, or both) is
-  open (section 12).
-
-Scrim hosting **(owner)**
-- The site shows candidate start times. Accepted members vote for times they can play and join with
-  their role.
-- A time becomes **ready** when it has six committed players forming a valid team on their best roles.
-  Current rule, kept **(designer's call)**: a 2 Vanguard / 2 Duelist / 2 Strategist composition using
-  each player's best or second-best role, preferring the fewest second-best assignments; 30-minute
-  start grid, 2-hour sessions, 14 days ahead.
-- Only the owner can start/confirm a ready scrim, from the owner dashboard, because the advert is sent
-  from the owner's account. Confirming queues an anonymous advert; the sidecar validates current
-  membership and profiles before sending and never auto-retries an uncertain send (it reconciles from
-  account history instead), as today.
-- After confirmation: players see it on their dashboards; players can withdraw ("can't make it"); the
-  owner sees the updated roster and can cancel with confirmation. Withdrawals that break the team
-  notify the owner.
-- Who may open or vote: accepted members (Tryout, Team, Manager). Visitors/community members can't.
+- Node attaches each offer to the candidate times it covers (full interval covered; offers without an
+  end last one hour). Recompute when offers or availability change, not per page load.
   **(designer's call)**
+- When our own advert is posted, the sidecar validates current membership and profiles before sending
+  and never auto-retries an uncertain send (it reconciles from account history instead), as today.
 
-Owner dashboard **(owner)**: ready scrims awaiting confirmation, confirmed scrims, cancel, advert
-status; review queue is in Discord, not here.
+Owner dashboard **(owner)**: ready times awaiting confirmation (with their opponent adverts),
+confirmed scrims, cancel, advert status; review queue is in Discord, not here.
 
 ## 8. Notifications
 
 Discord only notifies, and every notification links to the site. **(owner)**
 
-- One DM per member per scrim, edited as the state changes; deleted after the session ends.
-- Events: application decision; scrim you fit is ready/filling; scrim confirmed; scrim cancelled;
-  owner: a scrim is ready to confirm, a confirmed scrim lost a player.
+- One DM per member per scrim time, edited as the state changes; deleted after the session ends.
+- **Opponent found (owner):** when an advert appears for a time a player fits and that time's team
+  isn't full, the player gets a DM ("A scrim Sat 8pm fits you, 4/6 in. Join on the site."). Joining
+  happens only on the site. No channel post for this. **(designer's call)** Not sent to players who
+  already joined that time.
+- Other events: application decision; scrim confirmed; scrim cancelled; owner: a time is ready to
+  confirm, a confirmed scrim lost a player.
 - Embeds short, no buttons except review Accept/Reject. **(designer's call)**
 - Mentions disabled in lists of player names, as today.
 
@@ -272,15 +298,16 @@ per-game roster area, staff area, scrims.
 
 ## 10. The Third Eye
 
-Because there is one bot connection, `/uwuify member` moves into the Node app with its current
-behavior and its own data path (data/servers/third_eye/). **(designer's call)** Contract to preserve
+The bot is multi-purpose **(owner)**: features for other servers stay separate modules with their
+own commands and data, loaded by the same bot at startup. The Third Eye is not an esports server; it
+only has `/uwuify`. Because there is one bot connection, `/uwuify member` moves into the Node app with
+its current behavior and its own data path (data/servers/third_eye/). **(designer's call)** Contract to preserve
 (docs/servers/third_eye/README.md): Manage Messages required; webhook repost with display name and
 avatar; original deleted only after a successful repost; no pings; attachments re-uploaded; long text
 attached; URL-only/bot/webhook/poll/sticker messages untouched. The transform must match StarrFox
 uwuify 1.3.1 (smileys, yu substitutions, stutter); port it and test it against the Python library's
-outputs. Existing lock database: existing locks should carry over (the "no migration" decision was
-about Rionnag data); the builder confirms the schema and copies only locked user IDs.
-**(designer's call; flagged for owner)**
+outputs. Existing locks carry over, since the owner wants The Third Eye kept as it is; the builder
+confirms the schema and copies only locked user IDs. **(designer's call)**
 
 ## 11. Parked features (keep context for later)
 
@@ -297,13 +324,16 @@ Rivals username search stays active (via the sidecar). Everything else Rivals-to
 
 ## 12. Open items
 
-For the owner:
-1. **Test bot.** Can development use a separate Discord application (its own token) on a separate test
-   server? It is not a second connection for the RIONNAG bot, but AGENTS.md is strict, so this needs a
-   yes. Without it the first real test is the live rebuild.
-2. **Scrim-finder notifications.** When an offer has six available players: post in a channel, DM the
-   fitting players, or both?
-3. **The Third Eye locks.** Carry the existing uwu locks over (designer's assumption) or start empty?
+Answered by the owner (2026-11-28):
+1. Test bot: no separate test bot or test server; use the real bot on the real servers with care
+   (see the progress log, G1).
+2. Scrim alerts: DM the players who fit; they join on the site (section 8). Hosting and the finder
+   are merged into one Scrims page (section 7).
+3. The Third Eye: stays as it is, as its own module in the multi-purpose bot; locks carry over
+   (section 10).
+
+Still open for the owner: how to test G6's rebuild tooling without a test server, and repairing the
+old Python environment so rollback works (both before G6/G8).
 
 For the builder (settle and record):
 - Final channel/role layout, proposed from the inventory for owner approval.
