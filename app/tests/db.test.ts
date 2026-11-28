@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import Database from 'better-sqlite3';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
 import { migrate, MIGRATIONS } from '../src/lib/server/db/migrations.ts';
@@ -120,6 +121,25 @@ describe('openDatabase', () => {
 });
 
 describe('migrate', () => {
+	test('makes the second role optional without losing profiles or times', () => {
+		mkdirSync(dirname(path), { recursive: true });
+		const db = new Database(path);
+		open.push(db);
+		db.pragma('foreign_keys = ON');
+		migrate(db, MIGRATIONS.slice(0, 1));
+		const id = member(db);
+		insert(db, 'profiles', profile(id));
+		insert(db, 'availability', block(id, 600, 660));
+
+		migrate(db);
+
+		expect(db.prepare('SELECT second_role FROM profiles').pluck().get()).toBe('duelist');
+		expect(count(db, 'availability')).toBe(1);
+		db.prepare('UPDATE profiles SET second_role = NULL').run();
+		expect(() => db.prepare('UPDATE profiles SET best_role = NULL').run()).toThrow(/NOT NULL/);
+		expect(db.pragma('foreign_key_check')).toEqual([]);
+	});
+
 	test('rolls back a failing migration completely', () => {
 		const db = database();
 		const broken = [...MIGRATIONS, 'CREATE TABLE half(x); CREATE TABLE members(x);'];

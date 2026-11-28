@@ -1,0 +1,34 @@
+{
+	"marvel-rivals": {
+		"name": "Marvel Rivals",
+		"account": {
+			"search": "rivals",
+			"label": "Your Marvel Rivals account",
+			"help": "Type your in-game name and press Search, then pick your account from the list."
+		},
+		"roles": [
+			{ "key": "vanguard", "label": "Vanguard", "hint": "Tank" },
+			{ "key": "duelist", "label": "Duelist", "hint": "Damage" },
+			{ "key": "strategist", "label": "Strategist", "hint": "Support" }
+		],
+		"fields": {
+			"time_zone": {
+				"label": "Your time zone",
+				"help": "The times you pick below are in this time zone."
+			},
+			"best_role": {
+				"label": "Your main role",
+				"help": "Pick the one role you play best."
+			},
+			"second_role": {
+				"label": "Second role (optional)",
+				"help": "If a team is short, you may be asked to fill this role. Choose None if you only want to play your main role."
+			},
+			"availability": {
+				"label": "When can you play?",
+				"help": "Pick the hours you are usually free each week. You can always say no to a scrim."
+			}
+		},
+		"questions": []
+	}
+}

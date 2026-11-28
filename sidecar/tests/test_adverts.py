@@ -28,8 +28,10 @@ class AdvertsTest(unittest.IsolatedAsyncioTestCase):
         for mid, role in PLAYERS.items():
             self.db.execute("INSERT INTO members VALUES (?, 'name', 'display', NULL, 0, 0)", (mid,))
             self.db.execute(
-                """INSERT INTO profiles VALUES (?, 'marvel-rivals', ?, 'rival',
-                   'America/New_York', ?, 'strategist', '{}', 0)""", (mid, mid, role)
+                """INSERT INTO profiles (discord_id, game, account_uid, account_name, time_zone,
+                       best_role, second_role, updated_at)
+                   VALUES (?, 'marvel-rivals', ?, 'rival', 'America/New_York', ?, 'strategist', 0)""",
+                (mid, mid, role),
             )
             self.db.execute(
                 """INSERT INTO applications (discord_id, game, status, account_uid, submitted_at, updated_at)
@@ -99,6 +101,19 @@ class AdvertsTest(unittest.IsolatedAsyncioTestCase):
         self.send.assert_awaited_once()
         self.assertEqual(self.job()["status"], "sent")
         self.assertEqual(self.job()["message_id"], "75")
+
+    async def test_member_without_a_second_role_plays_the_main_role(self):
+        self.db.execute("UPDATE profiles SET second_role = NULL")
+        await self.adverts().run_once()
+        self.assertEqual(self.job()["status"], "sent")
+
+    async def test_missing_second_role_cannot_fill_another_role(self):
+        self.db.execute(
+            "UPDATE profiles SET best_role = 'duelist', second_role = NULL WHERE discord_id = '31'"
+        )
+        await self.adverts().run_once()
+        self.send.assert_not_called()
+        self.assertEqual(self.job()["status"], "failed")
 
     async def test_rejects_wrong_account_or_queue_owner(self):
         self.client.user.id = 51

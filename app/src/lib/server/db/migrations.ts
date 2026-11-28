@@ -1,8 +1,9 @@
 import { initial } from './001-initial.ts';
+import { optionalSecondRole } from './002-optional-second-role.ts';
 import type { Db } from './index.ts';
 
 /** Append only. The position in this list is the schema version. */
-export const MIGRATIONS: readonly string[] = [initial];
+export const MIGRATIONS: readonly string[] = [initial, optionalSecondRole];
 
 export function migrate(db: Db, migrations: readonly string[] = MIGRATIONS): number {
 	const version = () => db.pragma('user_version', { simple: true }) as number;
