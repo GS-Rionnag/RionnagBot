@@ -18,7 +18,7 @@ Each group appends its section when it finishes. Newest at the bottom.
 | G3 Website: accounts and profile | done, owner tested | T3 chat, 2026-11-28 | Steps 13–18 |
 | G4 Scrims and dashboards | done, owner tested | T3 chat, 2026-11-28 | Steps 19–24 |
 | G5 Discord bot features | done, owner tested | T3 chat, 2026-11-28 | Steps 25–30 |
-| G6 Server rebuild tooling | done 2026-11-28, awaiting owner review of the dry run | T3 chat, 2026-11-28 | Steps 31–35 |
+| G6 Server rebuild tooling | done 2026-11-28, layout applied; role removal waits for G8 | T3 chat, 2026-11-28 | Steps 31–35 |
 | G7 Independent review | not started | | |
 | G8 Switch-over | not started | | |
 
@@ -507,7 +507,8 @@ committed locally, **not pushed**. The coordinating chat relayed that the owner 
   hash. Leaves the owner, bot accounts and managed roles; deletes `finalDeleteRoles`. `--site`
   resets the website for everyone but the owner.
 - [x] 35. Live dry run on RIONNAG (read-only, nothing changed): inventory, plan (31 changes, hash
-  `919f67d4db37`) and the role reset preview. **Waiting for the owner's approval.**
+  `919f67d4db37`) and the role reset preview. The owner approved the layout and asked to apply
+  it now: applied 2026-11-28 (31 changes, all succeeded; `plan` afterwards: nothing to change).
 
 ### Verified here
 
@@ -523,8 +524,13 @@ committed locally, **not pushed**. The coordinating chat relayed that the owner 
 
 ### Not verified
 
-- `apply` and `reset-roles --confirm` against real Discord: they wait for the owner's approval.
+- `reset-roles --confirm` against real Discord: it is G8's last step.
 - The Linux CI job (nothing was pushed).
+
+### After the build
+
+- The shared log filter hid any word after "Bot " (the apply log showed "Bot [redacted]" for the
+  Bot Testing channel). It now hides only token-length values; `tests/log.test.ts` covers it.
 
 ### What the live inventory showed
 
@@ -568,7 +574,14 @@ committed locally, **not pushed**. The coordinating chat relayed that the owner 
   and the Archive names above.
 - Proposal for accepted site applications (below) is behind `--site`, off unless given.
 
-### Questions for the owner
+### Owner answers (2026-11-28)
+
+- Layout: approved as proposed, applied now (see Done, step 35).
+- The `(ﾐⓛᆽⓛﾐ)✧` Administrator role: the owner deleted it themselves; it is no longer in
+  `finalDeleteRoles`.
+- Site applications at the role reset (question 2 below): **still open**; answer before G8.
+
+### Questions for the owner (as asked)
 
 1. Approve the layout and its 31 changes (or ask for changes). Apply now or in G8?
 2. Accepted site applications at the role reset: recommended `--site` (everyone but the owner goes
@@ -581,10 +594,10 @@ committed locally, **not pushed**. The coordinating chat relayed that the owner 
 
 - **G7.** The rebuild code is `src/lib/server/servers/rionnag/rebuild/` and `tools/rebuild.ts`;
   tests are `tests/rebuild-*.ts` with an in-memory server in `tests/rebuild-fake.ts`.
-- **G8.** Order: `npm run rebuild -- plan`, owner review, `apply --confirm <hash>`, `plan` again
-  (must say nothing to change), then set `MARVEL_RIVALS_REVIEW_CHANNEL_ID` to the new
-  `applications` channel (its ID is in `data/servers/rionnag/rebuild/created.json` as
-  `new:channel:applications`), then `reset-roles` (with `--site` only if the owner approved),
+- **G8.** The layout is already applied. Run `npm run rebuild -- plan`: it must say nothing to
+  change (if it lists changes, someone edited the server; review them with the owner). Set
+  `MARVEL_RIVALS_REVIEW_CHANNEL_ID=1576311463562322030` (the new `#applications` in Staff; also
+  in `data/servers/rionnag/rebuild/created.json`), then `reset-roles` (with `--site` only if the owner approved),
   review, `reset-roles --confirm <hash>`, as the very last step. If the layout was already applied
   earlier, `plan` must still show nothing to change. The hash changes when anyone joins or leaves,
   so review and confirm close together. Rollback for the layout is manual from `before-*.json`.

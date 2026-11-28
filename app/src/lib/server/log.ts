@@ -8,7 +8,8 @@ export interface Logger {
 const HIDDEN = [
 	/(webhooks\/\d+\/)[\w-]+/g,
 	/()[\w-]{24,}\.[\w-]{6}\.[\w-]{25,}/g,
-	/((?:Bearer|Bot) )[\w.-]+/g
+	// Token-length values only, so ordinary text such as "Bot Testing" is not hidden.
+	/((?:Bearer|Bot) )[\w.-]{20,}/g
 ];
 
 const redact = (text: string) =>
