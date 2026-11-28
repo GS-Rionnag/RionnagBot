@@ -5,13 +5,17 @@
 import {
 	ChannelType,
 	DiscordAPIError,
-	PermissionFlagsBits,
 	RESTJSONErrorCodes,
 	Routes,
 	type REST,
 	type RESTPostAPIChannelMessageJSONBody
 } from 'discord.js';
 import { createHash } from 'node:crypto';
+import { RIONNAG_GUILD_ID } from '../../config.ts';
+import {
+	audienceProblem, privateChannelProblems, type ChannelPrivacyProblem,
+	type PrivacyChannel, type PrivacyRole
+} from './channel-privacy.ts';
 
 export type Message = Pick<RESTPostAPIChannelMessageJSONBody, 'content' | 'embeds' | 'components'>;
 
@@ -23,6 +27,7 @@ export interface SentMessage {
 export interface RionnagDiscord {
 	/** Null when member answers may be posted there; otherwise why not. */
 	reviewChannelProblem(channelId: string, managerRole: string): Promise<string | null>;
+	auditPrivateChannels(): Promise<ChannelPrivacyProblem[]>;
 	post(channelId: string, message: Message, nonce: string): Promise<string>;
 	/** False when the message no longer exists. */
 	edit(channelId: string, messageId: string, message: Message): Promise<boolean>;
@@ -65,37 +70,25 @@ export function restDiscord(rest: Rest, guildId: string, botId: string): Rionnag
 	return {
 		async reviewChannelProblem(channelId, managerRole) {
 			try {
-				const channel = (await rest.get(Routes.channel(channelId))) as {
-					guild_id?: string;
-					type: number;
-					permission_overwrites?: { id: string; type: number; allow: string; deny: string }[];
-				};
-				if (channel.guild_id !== guildId) return 'it is not in the RIONNAG server';
+				const channel = (await rest.get(Routes.channel(channelId))) as PrivacyChannel;
+				if (channel.id !== channelId || channel.guild_id !== guildId) return 'it is not in the RIONNAG server';
 				if (channel.type !== ChannelType.GuildText) return 'it is not a text channel';
-				const roles = (await rest.get(Routes.guildRoles(guildId))) as {
-					id: string;
-					permissions: string;
-				}[];
-				// The @everyone role has the server's ID.
-				const overwrites = channel.permission_overwrites ?? [];
-				const own = overwrites.find((overwrite) => overwrite.id === guildId && overwrite.type === 0);
-				const view = PermissionFlagsBits.ViewChannel;
-				const has = (bits: string | undefined) => (BigInt(bits ?? 0) & view) !== 0n;
-				const base = roles.find((role) => role.id === guildId);
-				if (!base) return 'the server roles cannot be read';
-				if ((BigInt(base.permissions) & PermissionFlagsBits.Administrator) !== 0n ||
-					has(own?.allow) || (!has(own?.deny) &&
-						roles.some(({ id, permissions }) => id !== managerRole && has(permissions)))) {
-					return 'members outside the manager role can see it; make it a private staff channel';
-				}
-				const extraViewer = overwrites.some(({ id, type, allow }) =>
-					has(allow) && !(type === 0 ? id === managerRole : id === botId)
-				);
-				return extraViewer ? 'a channel permission grants access outside the manager role and bot' : null;
+				const roles = (await rest.get(Routes.guildRoles(guildId))) as PrivacyRole[];
+				return audienceProblem(channel, roles, guildId, botId, managerRole);
 			} catch (error) {
-				if (!(error instanceof DiscordAPIError)) throw error;
+				if (!isCode(error, [
+					RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.MissingAccess, RESTJSONErrorCodes.MissingPermissions
+				])) throw error;
 				return 'the bot cannot read it';
 			}
+		},
+		async auditPrivateChannels() {
+			if (guildId !== RIONNAG_GUILD_ID) return [];
+			const [channels, roles] = await Promise.all([
+				rest.get(Routes.guildChannels(guildId)) as Promise<PrivacyChannel[]>,
+				rest.get(Routes.guildRoles(guildId)) as Promise<PrivacyRole[]>
+			]);
+			return privateChannelProblems(channels, roles, guildId, botId);
 		},
 		post: send,
 		async edit(channelId, messageId, message) {

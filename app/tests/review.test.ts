@@ -39,6 +39,12 @@ const row = (discordId: string) =>
 	db.prepare('SELECT * FROM applications WHERE discord_id=?').get(discordId) as Record<string, unknown>;
 const trash = () => db.prepare('SELECT message_id FROM discord_trash').pluck().all();
 
+async function postedApplicant(index = 1) {
+	const id = applicant(index);
+	await sync();
+	return id;
+}
+
 function edit(discordId: string, name: string) {
 	saveSignup(db, {
 		discordId, game: SCRIM_GAME, expectedStatus: 'pending',
@@ -153,6 +159,34 @@ describe('the review post', () => {
 		expect(discord.edit).not.toHaveBeenCalled();
 	});
 
+	test.each(['permission drift', 'configuration removed'])('queues unchanged review posts after %s', async (cause) => {
+		const pending = applicant(1);
+		const decided = applicant(2);
+		await sync();
+		decide(db, { applicationId: appId(decided), revision: 1, accept: false, reviewerId: MANAGER }, NOW);
+		await sync();
+		const tracked = [...discord.messages.keys()];
+		expect(tracked).toHaveLength(2);
+		discord.edit.mockClear();
+		if (cause === 'permission drift') discord.reviewChannelProblem.mockResolvedValue('everyone can see it');
+		await sync(cause === 'configuration removed' ? {} : channels);
+		expect(trash()).toEqual(tracked);
+		expect(row(decided).review_message_id).toBeNull();
+		expect(row(pending).review_message_id).toBeNull();
+		expect(discord.post).toHaveBeenCalledTimes(2);
+		expect(discord.edit).not.toHaveBeenCalled();
+	});
+
+	test('retains a tracked post when a transient request failure prevents auditing it', async () => {
+		const id = applicant();
+		await sync();
+		const [message] = discord.messages.keys();
+		discord.reviewChannelProblem.mockRejectedValueOnce(new Error('timeout'));
+		await sync();
+		expect(row(id).review_message_id).toBe(message);
+		expect(trash()).toEqual([]);
+	});
+
 	test('is deleted if the applicant leaves while it is being posted', async () => {
 		const id = applicant();
 		const original = discord.post.getMockImplementation()!;
@@ -208,12 +242,16 @@ describe('deciding', () => {
 });
 
 describe('the Accept and Reject buttons', () => {
-	function press(userId: string, args: string[], roles: string[] = []) {
+	function press(userId: string, args: string[], roles: string[] = [], originalMessageId?: string) {
+		const messageId = originalMessageId ?? db.prepare('SELECT review_message_id FROM applications WHERE id = ?')
+			.pluck().get(Number(args[1]));
 		const interaction = {
 			isButton: () => true,
 			user: { id: userId },
 			member: { roles: { cache: new Map(roles.map((role) => [role, {}])) } },
 			guild: { ownerId: OWNER },
+			channelId: REVIEWS,
+			message: { id: messageId },
 			reply: vi.fn(),
 			deferReply: vi.fn(),
 			editReply: vi.fn()
@@ -231,7 +269,7 @@ describe('the Accept and Reject buttons', () => {
 		textOf((interaction.editReply.mock.calls[0] ?? interaction.reply.mock.calls[0])?.[0]);
 
 	test('let a manager accept another member, who gets the tryout role', async () => {
-		const id = applicant();
+		const id = await postedApplicant();
 		discord.roles.set(id, new Set());
 		const { interaction, changed, done } = press(MANAGER, accept(id), [managerRole]);
 		await done;
@@ -243,7 +281,7 @@ describe('the Accept and Reject buttons', () => {
 	});
 
 	test('say so when the role cannot be given yet', async () => {
-		const id = applicant();
+		const id = await postedApplicant();
 		discord.roles.set(id, new Set());
 		discord.addRole.mockRejectedValue(new Error('Missing Permissions'));
 		const { interaction, done } = press(MANAGER, accept(id), [managerRole]);
@@ -254,7 +292,7 @@ describe('the Accept and Reject buttons', () => {
 	});
 
 	test('reject without touching roles', async () => {
-		const id = applicant();
+		const id = await postedApplicant();
 		discord.roles.set(id, new Set());
 		await press(MANAGER, ['reject', String(appId(id)), '1'], [managerRole]).done;
 		expect(getApplication(db, id, SCRIM_GAME)?.status).toBe('rejected');
@@ -266,7 +304,7 @@ describe('the Accept and Reject buttons', () => {
 		['someone without the manager role', MANAGER, ['300000000000000001']],
 		['the applicant', playerId(1), []]
 	])('refuse %s', async (_, reviewer, roles) => {
-		const id = applicant();
+		const id = await postedApplicant();
 		const { interaction, done } = press(reviewer, accept(id), roles);
 		await done;
 		expect(getApplication(db, id, SCRIM_GAME)?.status).toBe('pending');
@@ -277,14 +315,14 @@ describe('the Accept and Reject buttons', () => {
 	});
 
 	test('let the owner review anyone, including themselves, without any role', async () => {
-		const owner = applicant(99);
+		const owner = await postedApplicant(99);
 		discord.roles.set(owner, new Set());
 		await press(OWNER, accept(owner)).done;
 		expect(getApplication(db, owner, SCRIM_GAME)?.status).toBe('accepted');
 	});
 
 	test('refuse an out-of-date post and refresh it', async () => {
-		const id = applicant();
+		const id = await postedApplicant();
 		edit(id, 'Renamed');
 		const { interaction, changed, done } = press(MANAGER, accept(id), [managerRole]);
 		await done;
@@ -294,7 +332,7 @@ describe('the Accept and Reject buttons', () => {
 	});
 
 	test('answer a second press and a vanished application plainly', async () => {
-		const id = applicant();
+		const id = await postedApplicant();
 		discord.roles.set(id, new Set());
 		const args = accept(id);
 		await press(MANAGER, args, [managerRole]).done;
@@ -304,6 +342,20 @@ describe('the Accept and Reject buttons', () => {
 		const gone = press(MANAGER, ['accept', '999', '1'], [managerRole]);
 		await gone.done;
 		expect(answer(gone.interaction)).toMatch(/no longer exists/);
+	});
+
+	test('an old post cannot decide a replacement application that reuses the row ID', async () => {
+		const first = await postedApplicant(1);
+		const args = accept(first);
+		const messageId = row(first).review_message_id as string;
+		db.prepare('DELETE FROM members WHERE discord_id = ?').run(first);
+		const replacement = await postedApplicant(2);
+		expect(accept(replacement)).toEqual(args);
+		const old = press(MANAGER, args, [managerRole], messageId);
+		await old.done;
+		expect(answer(old.interaction)).toMatch(/no longer exists/);
+		expect(getApplication(db, replacement, SCRIM_GAME)?.status).toBe('pending');
+		expect(discord.post.mock.calls[1][2]).not.toBe(discord.post.mock.calls[0][2]);
 	});
 
 	test.each([[['approve', '1', '1']], [['accept', 'x', '1']], [['accept', '1']]])(

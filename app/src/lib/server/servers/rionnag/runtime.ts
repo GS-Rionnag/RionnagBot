@@ -15,6 +15,8 @@ import { syncReviews } from './review/sync.ts';
 import { grantPendingRoles } from './roles.ts';
 import { createWarnOnce } from './warn.ts';
 
+const AUDIT_SECONDS = 300;
+
 export interface RuntimeDeps {
 	db: Db;
 	discord: RionnagDiscord;
@@ -39,6 +41,7 @@ export function startRionnagRuntime(deps: RuntimeDeps, everyMs = 15_000): Runtim
 	let stopped = false;
 	let again = false;
 	let running: Promise<void> | undefined;
+	let nextAudit = -Infinity;
 
 	const stage = async (name: string, work: () => unknown) => {
 		if (stopped) return;
@@ -71,12 +74,9 @@ export function startRionnagRuntime(deps: RuntimeDeps, everyMs = 15_000): Runtim
 			if (ownerId) acceptOwnerApplications(db, ownerId, now());
 		});
 		await stage('role', () => grantPendingRoles(db, discord, warn));
-		// Without the owner's ID their application could be posted and their DMs would be wrong.
-		if (known) {
-			await stage('review', () =>
-				syncReviews({ db, discord, channels, publicOrigin, warn })
-			);
-		}
+		await stage('review', () =>
+			syncReviews({ db, discord, channels, publicOrigin, warn, canPublish: known })
+		);
 		await stage('notification', async () => {
 			// Adverts are still tracked while the owner is unknown or has nothing pending.
 			planNotifications(db, { now: now(), ownerId });
@@ -88,6 +88,14 @@ export function startRionnagRuntime(deps: RuntimeDeps, everyMs = 15_000): Runtim
 		});
 		await stage('expiry', () => removeExpiredNotifications(db, discord, now(), warn));
 		await stage('deletion', () => emptyTrash(db, discord, warn));
+		await stage('private channel audit', async () => {
+			const current = now();
+			if (current < nextAudit) return;
+			nextAudit = current + AUDIT_SECONDS;
+			for (const { channelId, message } of await discord.auditPrivateChannels()) {
+				warn(`privacy:${channelId}:${message}`, message);
+			}
+		});
 	};
 
 	const poke = () => {

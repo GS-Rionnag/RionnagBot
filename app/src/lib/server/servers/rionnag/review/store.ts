@@ -9,26 +9,28 @@ export interface ReviewRow {
 	game: string;
 	status: ApplicationStatus;
 	revision: number;
+	submittedAt: number;
 	decidedAt: number | null;
 	decidedBy: string | null;
 	reviewChannelId: string | null;
 	reviewMessageId: string | null;
+	reviewState: string | null;
 }
 
-const COLUMNS = `id, discord_id AS discordId, game, status, revision, decided_at AS decidedAt,
+const COLUMNS = `id, discord_id AS discordId, game, status, revision, submitted_at AS submittedAt, decided_at AS decidedAt,
 	decided_by AS decidedBy, review_channel_id AS reviewChannelId,
-	review_message_id AS reviewMessageId`;
+	review_message_id AS reviewMessageId, review_state AS reviewState`;
 
 export const reviewApplication = (db: Db, id: number): ReviewRow | undefined =>
 	db.prepare(`SELECT ${COLUMNS} FROM applications WHERE id = ?`).get(id) as ReviewRow | undefined;
 
-/** Waiting applications, and posts that do not yet show their decision. Oldest first. */
+/** Pending applications and all tracked posts, including unchanged decisions. */
 export function reviewsToShow(db: Db): ReviewRow[] {
 	return db
 		.prepare(
 			`SELECT ${COLUMNS} FROM applications
 			WHERE status = 'pending'
-				OR (review_message_id IS NOT NULL AND review_state IS NOT status)
+				OR review_message_id IS NOT NULL
 			ORDER BY submitted_at, id`
 		)
 		.all() as ReviewRow[];
@@ -44,17 +46,22 @@ export function canReview(
 }
 
 export type Decision = 'ok' | 'missing' | 'already' | 'stale';
+type ReviewPost = { channelId: string; messageId: string };
+
+export function matchesReviewPost(row: ReviewRow, post: ReviewPost): boolean {
+	return row.reviewChannelId === post.channelId && row.reviewMessageId === post.messageId;
+}
 
 /** Records a reviewer's choice about exactly the revision they saw, and queues the DM. */
 export function decide(
 	db: Db,
-	choice: { applicationId: number; revision: number; accept: boolean; reviewerId: string },
+	choice: { applicationId: number; revision: number; accept: boolean; reviewerId: string; post?: ReviewPost },
 	now: number
 ): Decision {
 	return db
 		.transaction((): Decision => {
 			const row = reviewApplication(db, choice.applicationId);
-			if (!row) return 'missing';
+			if (!row || (choice.post && !matchesReviewPost(row, choice.post))) return 'missing';
 			if (row.status !== 'pending') return 'already';
 			if (row.revision !== choice.revision) return 'stale';
 			const status = choice.accept ? 'accepted' : 'rejected';

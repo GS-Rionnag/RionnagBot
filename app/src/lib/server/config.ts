@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { inspect, parseEnv } from 'node:util';
 
-const RIONNAG_GUILD_ID = '1554260744327929987';
+export const RIONNAG_GUILD_ID = '1554260744327929987';
 const THIRD_EYE_GUILD_ID = '1549838808680374293';
 
 export class ConfigError extends Error {

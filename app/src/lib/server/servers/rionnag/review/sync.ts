@@ -4,7 +4,7 @@ import { getGame } from '../../../forms/games.ts';
 import { nonceFor, type RionnagDiscord } from '../discord.ts';
 import type { Warn } from '../warn.ts';
 import { reviewMessage } from './message.ts';
-import { reviewsToShow, type ReviewRow } from './store.ts';
+import { reviewApplication, reviewsToShow, type ReviewRow } from './store.ts';
 
 export interface ReviewDeps {
 	db: Db;
@@ -13,6 +13,8 @@ export interface ReviewDeps {
 	channels: Record<string, string>;
 	publicOrigin: string;
 	warn: Warn;
+	/** Without a verified owner, reconcile privacy and defer publishing or editing posts. */
+	canPublish?: boolean;
 }
 
 /** What a post shows: pending posts change with every edit, decided ones only once. */
@@ -28,14 +30,13 @@ const forget = (db: Db, row: ReviewRow) =>
 		.run(row.id, row.reviewMessageId);
 
 export async function syncReviews(deps: ReviewDeps): Promise<void> {
-	const { db, discord, channels, publicOrigin, warn } = deps;
-	const checked = new Map<string, string | null>();
+	const { db, discord, channels, publicOrigin, warn, canPublish = true } = deps;
+	const checked = new Map<string, Promise<string | null>>();
 	const safe = async (channelId: string, managerRole: string) => {
 		const key = `${channelId}:${managerRole}`;
-		if (!checked.has(key)) {
-			checked.set(key, await discord.reviewChannelProblem(channelId, managerRole));
-		}
-		const problem = checked.get(key);
+		const check = checked.get(key) ?? discord.reviewChannelProblem(channelId, managerRole);
+		checked.set(key, check);
+		const problem = await check;
 		if (problem) {
 			warn(`channel:${channelId}`, `Review channel ${channelId} is not used: ${problem}`);
 		}
@@ -44,53 +45,59 @@ export async function syncReviews(deps: ReviewDeps): Promise<void> {
 
 	for (const listed of reviewsToShow(db)) {
 		try {
-			let row = listed;
+			const row = listed;
 			const game = getGame(row.game);
+			const channel = Object.hasOwn(channels, row.game) ? channels[row.game] : undefined;
+
+			if (row.reviewMessageId && (!game || row.reviewChannelId !== channel)) {
+				// A removed or changed configuration retires the old post for any application status.
+				forget(db, row);
+			}
 			if (!game) continue;
 			const { managerRole } = game.discord;
-			const pending = row.status === 'pending';
-			const channel = Object.hasOwn(channels, row.game) ? channels[row.game] : undefined;
-			if (pending && channel && row.reviewMessageId && row.reviewChannelId !== channel) {
-				// The channel was changed: the old post is queued for deletion and a new one made.
-				forget(db, row);
-				row = { ...row, reviewMessageId: null, reviewChannelId: null };
-			}
 
-			if (row.reviewMessageId && row.reviewChannelId) {
-				const current = db
-					.prepare('SELECT review_state FROM applications WHERE id = ?')
-					.pluck()
-					.get(row.id);
-				if (current === shown(row)) continue;
-				if (!(await safe(row.reviewChannelId, managerRole))) continue;
+			if (row.reviewMessageId && channel && row.reviewChannelId === channel) {
+				if (!(await safe(channel, managerRole))) {
+					forget(db, row);
+					continue;
+				}
+				const current = reviewApplication(db, row.id);
+				if (!canPublish || current?.reviewMessageId !== row.reviewMessageId ||
+					current.reviewState === shown(current)) continue;
 				const message = reviewMessage(db, row.id, publicOrigin);
 				if (!message) continue;
-				if (await discord.edit(row.reviewChannelId, row.reviewMessageId, message)) {
+				if (await discord.edit(channel, row.reviewMessageId, message)) {
 					db.prepare(
 						'UPDATE applications SET review_state = ? WHERE id = ? AND review_message_id = ?'
-					).run(shown(row), row.id, row.reviewMessageId);
+					).run(shown(current), row.id, row.reviewMessageId);
 				} else forget(db, row);
 				continue;
 			}
 
-			if (pending && !channel) {
+			if (canPublish && row.status === 'pending' && !channel) {
 				const key = `${row.game.toUpperCase().replaceAll('-', '_')}_REVIEW_CHANNEL_ID`;
 				warn(`unset:${row.game}`, `Applications are waiting: set ${key} to post them for review`);
 			}
-			if (!pending || !channel || !(await safe(channel, managerRole))) continue;
+			if (!canPublish || row.status !== 'pending' || !channel || !(await safe(channel, managerRole))) continue;
+			const current = reviewApplication(db, row.id);
+			if (current?.status !== 'pending' || current.reviewMessageId ||
+				current.discordId !== row.discordId || current.game !== row.game) continue;
 			const message = reviewMessage(db, row.id, publicOrigin);
 			if (!message) continue;
 			const messageId = await discord.post(
 				channel,
 				message,
-				nonceFor('review', row.id, row.revision, channel)
+				nonceFor('review', row.id, current.discordId, current.submittedAt, current.revision, channel)
 			);
+			// Discord can return a previously posted message for a repeated nonce. Let an
+			// unsafe post already queued for cleanup be removed before tracking a replacement.
+			if (db.prepare('SELECT 1 FROM discord_trash WHERE message_id = ?').get(messageId)) continue;
 			const kept = db
 				.prepare(
 					`UPDATE applications SET review_channel_id = ?, review_message_id = ?, review_state = ?
 					WHERE id = ? AND discord_id = ? AND status = 'pending' AND review_message_id IS NULL`
 				)
-				.run(channel, messageId, shown(row), row.id, row.discordId);
+				.run(channel, messageId, shown(current), row.id, row.discordId);
 			if (!kept.changes) {
 				// The applicant left or was decided while this was being sent.
 				db.prepare(

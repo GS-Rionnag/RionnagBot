@@ -6,7 +6,7 @@ import { getGame } from '../../../forms/games.ts';
 import type { RionnagDiscord } from '../discord.ts';
 import { grantTryoutRole, memberRoleIds } from '../roles.ts';
 import type { Warn } from '../warn.ts';
-import { canReview, decide, reviewApplication } from './store.ts';
+import { canReview, decide, matchesReviewPost, reviewApplication } from './store.ts';
 
 export interface ReviewButtonDeps {
 	db: Db;
@@ -37,7 +37,8 @@ export function reviewButton(deps: ReviewButtonDeps): ComponentHandler {
 			}
 			const application = reviewApplication(db, Number(id));
 			const game = application && getGame(application.game);
-			if (!application || !game) return reply(GONE);
+			const post = { channelId: press.channelId, messageId: press.message.id };
+			if (!application || !game || !matchesReviewPost(application, post)) return reply(GONE);
 			const reviewer = {
 				reviewerId: press.user.id,
 				ownerId: press.guild?.ownerId,
@@ -60,7 +61,8 @@ export function reviewButton(deps: ReviewButtonDeps): ComponentHandler {
 					applicationId: application.id,
 					revision: Number(revision),
 					accept,
-					reviewerId: reviewer.reviewerId
+					reviewerId: reviewer.reviewerId,
+					post
 				},
 				now()
 			);

@@ -23,6 +23,7 @@ export function fakeDiscord() {
 		in: within,
 		dms: (userId: string) => within(`dm-${userId}`),
 		reviewChannelProblem: vi.fn<RionnagDiscord['reviewChannelProblem']>(async () => null),
+		auditPrivateChannels: vi.fn<RionnagDiscord['auditPrivateChannels']>(async () => []),
 		post: vi.fn<RionnagDiscord['post']>(async (channelId, message) => add(channelId, message)),
 		edit: vi.fn<RionnagDiscord['edit']>(async (channelId, messageId, message) => {
 			if (!messages.has(messageId)) return false;

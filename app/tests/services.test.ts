@@ -15,7 +15,7 @@ import { silentLogger } from './helpers.ts';
 import { addPlayer, OWNER } from './scrim-fixtures.ts';
 
 const startServices = (options: StartOptions) => start({
-	log: silentLogger, acquireGatewayLock: () => acquireLock(gatewayLock), ...options
+	log: silentLogger, discord: fakeDiscord(), acquireGatewayLock: () => acquireLock(gatewayLock), ...options
 });
 
 let root: string;

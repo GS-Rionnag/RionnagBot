@@ -60,10 +60,28 @@ describe('the Rionnag runtime', () => {
 		}
 	});
 
-	test('leaves Discord alone while there is nothing to do', async () => {
+	test('only audits private channels when there is nothing to sync', async () => {
 		start();
+		await vi.waitFor(() => expect(discord.auditPrivateChannels).toHaveBeenCalledOnce());
 		await runtime!.stop();
-		expect(calls()).toBe(0);
+		expect(calls()).toBe(1);
+	});
+
+	test('reports staff or archive access problems on startup and audits periodically', async () => {
+		let clock = NOW;
+		const warn = vi.fn();
+		discord.auditPrivateChannels.mockResolvedValue([{
+			channelId: REVIEWS, message: 'Archive channel is visible to community members'
+		}]);
+		runtime = startRionnagRuntime({
+			db, discord, config, guildOwner, log: { ...silentLogger, warn }, now: () => clock
+		}, 10);
+		await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('Archive'), undefined));
+		clock += 60;
+		await new Promise((done) => setTimeout(done, 30));
+		expect(discord.auditPrivateChannels).toHaveBeenCalledTimes(1);
+		clock = NOW + 300;
+		await vi.waitFor(() => expect(discord.auditPrivateChannels).toHaveBeenCalledTimes(2));
 	});
 
 	test('accepts the owner, grants the role and posts other applications', async () => {
@@ -143,6 +161,18 @@ describe('the Rionnag runtime', () => {
 		expect([...discord.roles.get(id)!]).toEqual([tryoutRole]);
 		expect(discord.post).not.toHaveBeenCalled();
 		expect(discord.sendDm).not.toHaveBeenCalled();
+	});
+
+	test('removes an unsafe tracked review even without a verified owner', async () => {
+		pending(1);
+		start();
+		await vi.waitFor(() => expect(discord.in(REVIEWS)).toHaveLength(1));
+		guildOwner.mockResolvedValue(null);
+		discord.reviewChannelProblem.mockResolvedValue('everyone can see it');
+		runtime!.poke();
+		await vi.waitFor(() => expect(discord.in(REVIEWS)).toHaveLength(0));
+		expect(discord.post).toHaveBeenCalledTimes(1);
+		expect(discord.remove).toHaveBeenCalledWith(REVIEWS, expect.any(String));
 	});
 
 	test('keeps going when one stage fails', async () => {

@@ -76,6 +76,52 @@ describe('review channel safety', () => {
 		rest.get.mockRejectedValue(apiError(10003));
 		expect(await discord.reviewChannelProblem(CHANNEL, MANAGER)).toEqual(expect.any(String));
 	});
+
+	test('propagates a transient Discord API failure for a later retry', async () => {
+		const { rest, discord } = fake();
+		rest.get.mockRejectedValue(apiError(0));
+		await expect(discord.reviewChannelProblem(CHANNEL, MANAGER)).rejects.toThrow();
+	});
+});
+
+describe('staff and archive audit', () => {
+	test('flags public or misconfigured children and scopes the check to RIONNAG', async () => {
+		const { rest, discord } = fake();
+		const staff = '1555658298211045446';
+		const archive = '1555725074693099580';
+		const archived = '1555730197939101737';
+		const publicStaffChild = '200000000000000002';
+		const hiddenStaffChild = '200000000000000003';
+		const manager = { id: MANAGER, type: 0, allow: VIEW, deny: '0' };
+		const hiddenFromEveryone = everyone('0', VIEW);
+		const channels = [
+			{
+				id: staff, type: ChannelType.GuildCategory,
+				permission_overwrites: [...hiddenFromEveryone, manager]
+			},
+			{ id: archive, type: ChannelType.GuildCategory, permission_overwrites: hiddenFromEveryone },
+			{ id: publicStaffChild, type: ChannelType.GuildText, parent_id: staff, permission_overwrites: [manager] },
+			{ id: hiddenStaffChild, type: ChannelType.GuildText, parent_id: staff, permission_overwrites: hiddenFromEveryone },
+			{ id: archived, type: ChannelType.GuildText, parent_id: null, permission_overwrites: [] },
+			{ id: CHANNEL, type: ChannelType.GuildText, parent_id: archive, guild_id: '1549838808680374293' }
+		];
+		rest.get.mockImplementation(async (route: string) => {
+			if (route === Routes.guildChannels(GUILD)) return channels;
+			expect(route).toBe(Routes.guildRoles(GUILD));
+			return [{ id: GUILD, permissions: VIEW }, { id: MANAGER, permissions: '0' }];
+		});
+		expect(await discord.auditPrivateChannels()).toEqual(expect.arrayContaining([
+			{ channelId: publicStaffChild, message: expect.stringContaining('can see it') },
+			{ channelId: hiddenStaffChild, message: expect.stringContaining('managers cannot view') },
+			{ channelId: archived, message: expect.stringContaining('Archive') }
+		]));
+		expect((await discord.auditPrivateChannels()).map(({ channelId }) => channelId))
+			.not.toContain(CHANNEL);
+		rest.get.mockClear();
+		expect(await restDiscord(rest, '1549838808680374293', USER).auditPrivateChannels()).toEqual([]);
+		expect(rest.get).not.toHaveBeenCalled();
+		expect(rest.delete).not.toHaveBeenCalled();
+	});
 });
 
 describe('messages', () => {
