@@ -15,7 +15,7 @@ def git(*args):
 
 def main():
     values = []
-    for env in (ROOT / ".env", ROOT / "scrim_collector" / ".env"):
+    for env in (ROOT / ".env", ROOT / "scrim_collector" / ".env", *(ROOT / "app").glob("*.env")):
         if env.exists():
             values += [
                 value.encode()
