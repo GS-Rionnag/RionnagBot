@@ -64,10 +64,13 @@ Lane 1 notes for later lanes (differences from the plan):
   docs/ still describe the single-server design.
 
 ## Lane 2: Teams and site
-- [x] 2.1  - [ ] 2.2  - [ ] 2.3  - [ ] 2.4  - [ ] 2.5
+- [x] 2.1  - [x] 2.2  - [ ] 2.3  - [ ] 2.4  - [ ] 2.5
 
 - 2.1 done: `lib/ranks.ts` (RANKS, rankIndex, isRankRange) and `features/teams/store.ts`. Next: 2.2.
   Nothing half-finished.
+- 2.2 done: `/setup` (features/teams: setup, permissions, REST port `discord.ts`, role apply in
+  `sync.ts`, hook lists, team-log poster), wired into services. Next: 2.3 (member and guild events,
+  lifecycle). Nothing half-finished.
 
 ## Lane 3: Sidecar
 - [ ] 3.1  - [ ] 3.2  - [ ] 3.3  - [ ] 3.4

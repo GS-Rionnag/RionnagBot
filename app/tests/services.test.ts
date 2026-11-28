@@ -90,7 +90,8 @@ describe('startServices', () => {
 		expect(bot.start).toHaveBeenCalledTimes(1);
 		const [passed] = bot.start.mock.calls[0];
 		expect(passed.config.clientId).toBe(clientId);
-		expect([...passed.features.commands.keys()]).toContain('uwuify');
+		expect([...passed.features.commands.keys()].sort()).toEqual(['setup', 'uwuify']);
+		expect(getServices().teams.store.get('200000000000000001')).toBeNull();
 		expect(await acquireLock(gatewayLock)).toBeNull();
 		const { db, shutdown } = getServices();
 		await shutdown();
