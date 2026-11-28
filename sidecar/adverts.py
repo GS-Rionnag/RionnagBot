@@ -45,7 +45,8 @@ async def post_once(http, token, channel_id, content, nonce):
         response.raise_for_status()
         if not 200 <= response.status < 300:
             raise RuntimeError("Advert delivery unconfirmed")
-        identifier = (await response.json()).get("id")
+        body = await response.json()
+        identifier = body.get("id") if isinstance(body, dict) else None
         if not isinstance(identifier, str) or not re.fullmatch(r"\d{17,20}", identifier):
             raise ValueError("Advert response omitted its message ID")
         return identifier
@@ -103,7 +104,10 @@ class Adverts:
     async def channel(self, channel_id):
         channel = self.client.get_channel(channel_id) or await self.client.fetch_channel(channel_id)
         guild = getattr(channel, "guild", None)
-        if channel.id == channel_id and guild and guild.id not in self.internal_guilds and hasattr(channel, "history"):
+        if (
+            channel.id == channel_id and guild and guild.id not in self.internal_guilds
+            and hasattr(channel, "history")
+        ):
             return channel
         return None
 
@@ -146,9 +150,9 @@ class Adverts:
                 return False
             return str(member.id) == mid and not member.bot
 
-        live_players = {mid for mid, present in zip(players, await asyncio.gather(
-            *(live(mid) for mid in players)
-        ), strict=True) if present}
+        player_ids = sorted(players)
+        memberships = await asyncio.gather(*(live(mid) for mid in player_ids))
+        live_players = {mid for mid, present in zip(player_ids, memberships, strict=True) if present}
 
         with self.store.write():
             # The app may cancel or change the roster while we await Discord.
@@ -180,8 +184,9 @@ class Adverts:
                 attempted_at = job["updated_at"]
                 after = datetime.fromtimestamp(attempted_at - 1, UTC)
                 before = datetime.fromtimestamp(attempted_at + RECOVERY_SECONDS, UTC)
+                history = channel.history(after=after, before=before, limit=None)
                 matches = [
-                    str(message.id) async for message in channel.history(after=after, before=before, limit=None)
+                    str(message.id) async for message in history
                     if message.author.id == owner_id and message.content == job["content"]
                 ]
                 if len(matches) == 1:

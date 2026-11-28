@@ -1,5 +1,7 @@
+import asyncio
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -49,7 +51,9 @@ class ExtractionTest(unittest.IsolatedAsyncioTestCase):
                 {"index": 1, "scrims": [model_offer(end="2027-07-06T01:00:00Z")]},
             ]}
 
-        await Extractor(self.store, model).process(NOW)
+        extractor = Extractor(self.store, model)
+        extractor.classify(NOW)
+        await extractor.resolve(NOW)
         self.assertEqual(calls, [["2", "3"]])
         offers = self.store.db.execute(
             "SELECT message_id, rank_minimum, starts_at, ends_at FROM feed_offers ORDER BY message_id"
@@ -64,12 +68,40 @@ class ExtractionTest(unittest.IsolatedAsyncioTestCase):
         def fail(_sources, _now):
             raise TimeoutError("test detail must not appear in logs")
 
+        extractor = Extractor(self.store, fail)
+        extractor.classify(NOW)
         with self.assertLogs("sidecar.extraction", level="WARNING") as log:
-            await Extractor(self.store, fail).process(NOW)
+            await extractor.resolve(NOW)
         self.assertNotIn("test detail", str(log.output))
         states = self.store.db.execute("SELECT extraction FROM feed_messages ORDER BY message_id")
         self.assertEqual([row[0] for row in states], ["failed", "parsed"])
-        self.assertEqual(self.store.pending(1, retry_before=NOW - 60), [])
+        self.assertEqual(self.store.fallback_batch(1, NOW - 60), [])
+
+    async def test_inflight_model_does_not_delay_new_deterministic_offers(self):
+        self.store.put(post(1, AMBIGUOUS))
+        release = threading.Event()
+        called = asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        def model(_sources, _now):
+            loop.call_soon_threadsafe(called.set)
+            release.wait(2)
+            return {"messages": [{"index": 0, "scrims": []}]}
+
+        extractor = Extractor(self.store, model)
+        extractor.classify(NOW)
+        fallback = asyncio.create_task(extractor.resolve(NOW))
+        try:
+            await asyncio.wait_for(called.wait(), timeout=1)
+            self.store.put(post(2, f"LFS GM <t:{START}:F>"))
+            extractor.classify(NOW)
+            self.assertFalse(fallback.done())
+            self.assertEqual(
+                self.store.db.execute("SELECT message_id FROM feed_offers").fetchone()[0], "2"
+            )
+        finally:
+            release.set()
+            await fallback
 
     def test_schema_rejects_extra_fields_duplicate_indices_and_non_utc(self):
         for items in (

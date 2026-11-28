@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from time import time
 
+EXTRACTOR_VERSION = "1"
+
 
 @dataclass(frozen=True)
 class Source:
@@ -105,24 +107,43 @@ class Store:
                 ((channel_id, message_id) for message_id in message_ids),
             )
 
-    def pending(self, limit, *, retry_before=0):
+    def pending(self, limit):
+        return self._sources(
+            "extraction = 'pending' AND extractor_version IS NULL", (), limit
+        )
+
+    def fallback_batch(self, limit, retry_before):
+        return self._sources(
+            "(extraction = 'pending' AND extractor_version IS NOT NULL) OR "
+            "(extraction = 'failed' AND updated_at <= ?)",
+            (retry_before,),
+            limit,
+        )
+
+    def _sources(self, predicate, parameters, limit):
         rows = self.db.execute(
             """SELECT message_id, channel_id, guild_id, author_id, created_at, content, embeds, url, revision
-               FROM feed_messages WHERE extraction = 'pending'
-                  OR (extraction = 'failed' AND updated_at <= ?)
-               ORDER BY extraction = 'failed', created_at, message_id LIMIT ?""",
-            (retry_before, limit),
+               FROM feed_messages WHERE """ + predicate +
+            " ORDER BY extraction = 'failed', created_at, message_id LIMIT ?",
+            (*parameters, limit),
         )
         return [Source(**row) for row in rows]
+
+    def defer(self, source):
+        self.db.execute(
+            """UPDATE feed_messages SET extractor_version = ? WHERE message_id = ?
+               AND revision = ? AND extraction = 'pending'""",
+            (EXTRACTOR_VERSION, source.message_id, source.revision),
+        )
 
     def complete(self, source, offers, state, *, now=None):
         with self.write():
             changed = self.db.execute(
-                """UPDATE feed_messages SET extraction = ?, extractor_version = '1', updated_at = ?
+                """UPDATE feed_messages SET extraction = ?, extractor_version = ?, updated_at = ?
                    WHERE message_id = ? AND revision = ? AND extraction IN ('pending', 'failed')
                      AND content = ? AND embeds = ?""",
-                (state, int(time()) if now is None else now, source.message_id, source.revision,
-                 source.content, source.embeds),
+                (state, EXTRACTOR_VERSION, int(time()) if now is None else now,
+                 source.message_id, source.revision, source.content, source.embeds),
             ).rowcount
             if changed:
                 self.db.executemany(

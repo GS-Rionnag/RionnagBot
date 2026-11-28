@@ -19,7 +19,7 @@ RANK_RE = re.compile(
 )
 CANONICAL_RANKS = (*RANKS, *(f"{rank} {division}" for rank in RANKS[:7]
                               for division in ("I", "II", "III")))
-DISCORD_TIME = re.compile(r"<t:(\d{1,12})(?::[tTdDfFR])?>")
+DISCORD_TIME = re.compile(r"<t:(\d{1,12})(?::([tTdDfFR]))?>")
 ZONES = {
     "ET": "America/New_York", "EST": "America/New_York", "EDT": "America/New_York",
     "CT": "America/Chicago", "CST": "America/Chicago", "CDT": "America/Chicago",
@@ -37,9 +37,14 @@ ZONE = (
 CLOCK = r"\d{1,2}(?::\d{2})?(?:\s*(?:a\.?m\.?|p\.?m\.?)(?![A-Za-z_]))?"
 RANGE = r"\s*(?:[-–—]|to|until)\s*"
 WALL = re.compile(
-    rf"(?<![\w:/+-])(?P<start>{CLOCK})(?:{RANGE}(?P<end>{CLOCK}))?\s*(?P<zone>{ZONE})(?!\w)",
+    rf"(?<![\w:/+-])(?P<start>{CLOCK})(?:{RANGE}(?P<end>{CLOCK}))?\s*(?P<zone>{ZONE})(?![\w:])",
     re.I,
 )
+ZONED_RANGE = re.compile(rf"({CLOCK})\s*({ZONE}){RANGE}({CLOCK})\s*\2(?!\w)", re.I)
+ZONE_HEADER = re.compile(rf"(?:(?:all times(?: are)?(?: in)?|timezone|tz)\s*[:=]?\s*)?({ZONE})", re.I)
+CLOCK_SEPARATOR = r"\s*(?:,|(?:and|or)\b)\s*"
+SHARED_ZONE = re.compile(rf"(?<![\w:/+-])((?:{CLOCK}{CLOCK_SEPARATOR})+)({CLOCK})\s*({ZONE})(?!\w)", re.I)
+FIXED_EST = re.compile(r"\bEST\s*\(?(?:fixed(?: standard time)?)\)?", re.I)
 MONTHS = "January February March April May June July August September October November December".split()
 MONTH_RE = "|".join(f"{name}|{name[:3]}" for name in MONTHS)
 DAY = re.compile(
@@ -126,7 +131,11 @@ def read_day(text, created_at, zone):
     if "-" in text:
         return date.fromisoformat(text)
     if "/" in text:
-        return datetime.strptime(text, "%m/%d/%Y").date()
+        first, second, year = map(int, text.split("/"))
+        if first <= 12 and second <= 12 and first != second:
+            raise ValueError("Ambiguous numeric date")
+        month, day = (second, first) if first > 12 else (first, second)
+        return date(year, month, day)
     month, day, year = text.replace(",", "").split()
     number = next(i for i, name in enumerate(MONTHS, 1) if name[:3].lower() == month[:3].lower())
     return date(int(year), number, int(re.match(r"\d+", day)[0]))
@@ -160,7 +169,17 @@ def exact_instant(day, clock, zone):
     return valid.pop()
 
 
-def wall_slots(line, inherited_day, created_at):
+def wall_slots(line, inherited_day, inherited_zone, created_at):
+    line = FIXED_EST.sub("UTC-05:00", line)
+    line = ZONED_RANGE.sub(r"\1-\3 \2", line)
+    if inherited_zone and not WALL.search(line):
+        line += " " + inherited_zone
+
+    def copy_shared_zone(match):
+        clocks = [clock for clock in re.split(CLOCK_SEPARATOR, match[1], flags=re.I) if clock]
+        return " and ".join(f"{clock} {match[3]}" for clock in (*clocks, match[2]))
+
+    line = SHARED_ZONE.sub(copy_shared_zone, line)
     dates = list(DAY.finditer(line))
     slots = []
     for match in WALL.finditer(line):
@@ -172,7 +191,8 @@ def wall_slots(line, inherited_day, created_at):
             day = read_day(day_text, created_at, zone)
             end_text = match["end"]
             shared_period = re.search(r"([ap])\.?m\.?\s*$", end_text, re.I) if end_text else None
-            start_clock = read_clock(match["start"], shared_period[1].lower() + "m" if shared_period else None)
+            inherited_period = shared_period[1].lower() + "m" if shared_period else None
+            start_clock = read_clock(match["start"], inherited_period)
             start = exact_instant(day, start_clock, zone)
             end = None
             if end_text:
@@ -192,7 +212,7 @@ def wall_slots(line, inherited_day, created_at):
 def discord_slots(line):
     # A second Discord representation of an instant (e.g. absolute plus relative) is redundant.
     line = re.sub(r"(<t:(\d+)(?::[tTdDfFR])?>)\s*\(<t:\2(?::[tTdDfFR])?>\)", r"\1", line)
-    matches = list(DISCORD_TIME.finditer(line))
+    matches = [match for match in DISCORD_TIME.finditer(line) if match[2] not in {"d", "D"}]
     slots = []
     while matches:
         first = matches.pop(0)
@@ -214,6 +234,7 @@ def evidence(source, now):
         return []
     shared_ranks = []
     inherited_day = None
+    inherited_zone = None
     pieces = []
     for line in lines:
         if RIVALS_MISMATCH.search(line):
@@ -223,13 +244,16 @@ def evidence(source, now):
             continue
         if closed(line):
             continue
+        if zone := ZONE_HEADER.fullmatch(line):
+            inherited_zone = zone[1]
+            continue
         dates = list(DAY.finditer(line))
         ranks = ranks_in(line)
         if ranks:
             shared_ranks = ranks
         if dates:
             inherited_day = dates[-1][0]
-        slots = discord_slots(line) or wall_slots(line, inherited_day, source.created_at)
+        slots = discord_slots(line) or wall_slots(line, inherited_day, inherited_zone, source.created_at)
         pieces.append((line, ranks, shared_ranks, [slot for slot in slots if slot[0] > now]))
     return pieces
 
@@ -244,11 +268,19 @@ def parse(source, now):
     for line, ranks, inherited, slots in pieces:
         if not slots:
             continue
-        if len(ranks) > 2 or (len(ranks) == 2 and len(slots) > 1) or "?" in line:
+        if len(ranks) > 2 or "?" in line:
             return []
+        if len(ranks) == 2 and len(slots) > 1:
+            endpoints = list(RANK_RE.finditer(line))
+            if len(endpoints) != 2 or not re.fullmatch(
+                r"\s*(?:[-–—/]|to|through)\s*", line[endpoints[0].end():endpoints[1].start()], re.I
+            ):
+                return []
         ranks = ranks or inherited or all_ranks
         if not 1 <= len(ranks) <= 2:
             return []
         minimum, maximum = rank_range(ranks)
         offers.update(Offer(minimum, maximum, start, end) for start, end in slots)
-    return sorted(offers, key=lambda offer: (offer.starts_at, offer.ends_at or 0, rank_key(offer.rank_minimum)))
+    return sorted(
+        offers, key=lambda offer: (offer.starts_at, offer.ends_at or 0, rank_key(offer.rank_minimum))
+    )

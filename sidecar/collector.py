@@ -6,6 +6,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import discord
+from curl_cffi.requests import RequestsError
 
 from .store import Source
 
@@ -65,7 +66,7 @@ class Collector:
         for channel_id in self.locks:
             try:
                 await self.catch_up(client, channel_id)
-            except (discord.HTTPException, OSError, TimeoutError):
+            except (discord.HTTPException, RequestsError, OSError, TimeoutError):
                 log.warning("Could not refresh a scrim source channel")
 
     async def on_message(self, client, message):
@@ -90,7 +91,7 @@ class Collector:
                     self.save(client, await channel.fetch_message(event.message_id))
             except discord.NotFound:
                 self.store.delete(str(event.channel_id), [str(event.message_id)])
-            except (discord.HTTPException, OSError, TimeoutError):
+            except (discord.HTTPException, RequestsError, OSError, TimeoutError):
                 log.warning("Could not refresh an edited scrim source message")
 
     async def on_delete(self, event, message_ids):

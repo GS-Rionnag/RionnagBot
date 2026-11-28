@@ -36,7 +36,7 @@ SCHEMA = object_schema({
 })
 VALIDATOR = jsonschema.Draft202012Validator(SCHEMA)
 PRIVATE_TEXT = re.compile(
-    r"https?://[^\s<>]+|<[@#][!&]?\d+>|\b\d{17,20}\b|"
+    r"https?://[^\s<>]+|<[@#][!&]?\d+>|\b\d{17,20}\b|\bmfa\.[\w-]{20,}|"
     r"(?<!\w)[\w-]{20,}\.[\w-]{5,}\.[\w-]{20,}(?!\w)", re.I
 )
 
@@ -79,7 +79,8 @@ def decode(data, sources, now):
                 minimum, maximum = rank_range(ranks)
                 offers.add(Offer(minimum, maximum, start, end))
         result[source.message_id] = sorted(
-            offers, key=lambda offer: (offer.starts_at, offer.ends_at or 0, offer.rank_minimum, offer.rank_maximum)
+            offers,
+            key=lambda offer: (offer.starts_at, offer.ends_at or 0, offer.rank_minimum, offer.rank_maximum),
         )
     return result
 
