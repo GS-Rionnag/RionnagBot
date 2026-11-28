@@ -7,13 +7,17 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import gettempdir
 
+import aiohttp
 import discord
 
+from .account import Account
 from .collector import Collector
 from .config import load_settings
 from .extraction import Extractor
 from .fallback import Codex
 from .instance import SingleInstance
+from .link import Link
+from .outbox import Outbox
 from .search import start_search
 from .store import open_store
 
@@ -89,8 +93,18 @@ async def run(args, settings):
                 Codex(settings.codex_executable, settings.codex_model) if settings.llm_enabled else None
             )
             extractor = Extractor(store, fallback)
-            async with Gateway(collector) as gateway, asyncio.TaskGroup() as tasks:
+            async with (
+                Gateway(collector) as gateway,
+                aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http,
+                asyncio.TaskGroup() as tasks,
+            ):
+                link = Link(settings.link_secret, settings.node_link_port, http)
+                outbox = Outbox(
+                    store, Account(gateway, http), link, send_enabled=settings.send_enabled,
+                    advert_channel=settings.advert_channel,
+                )
                 tasks.create_task(connect(gateway, settings.user_token))
+                tasks.create_task(outbox.run(gateway.wait_until_ready, outbox_wake))
                 if settings.sources:
                     tasks.create_task(gateway.refresh_sources())
                     tasks.create_task(extractor.run(collector.changed, collector.lookback))
