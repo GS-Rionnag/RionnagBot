@@ -15,7 +15,11 @@ half-finished. The coordinator records lane launches, merges and owner decisions
 - [ ] 0.1  - [ ] 0.2
 
 ## Lane 1: Foundation
-- [ ] 1.1  - [ ] 1.2  - [ ] 1.3  - [ ] 1.4
+- [x] 1.1  - [ ] 1.2  - [ ] 1.3  - [ ] 1.4
+
+- 1.1 done: baseline schema in `app/src/lib/server/db/001-baseline.ts` (plus `scrim_advert_seen(guild_id, ...)`,
+  which the moved DM code needs); database is `data/esports.sqlite3`. Next: 1.2. Half-finished: code that
+  still uses removed tables fails its tests until 1.4.
 
 ## Lane 2: Teams and site
 - [ ] 2.1  - [ ] 2.2  - [ ] 2.3  - [ ] 2.4  - [ ] 2.5

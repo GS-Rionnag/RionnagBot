@@ -58,7 +58,7 @@ describe('loadConfig', () => {
 			thirdEye: '1549838808680374293'
 		});
 		expect(config.dataDir).toBe(resolve(root, 'data'));
-		expect(config.databasePath).toBe(resolve(root, 'data/servers/rionnag/esports.sqlite3'));
+		expect(config.databasePath).toBe(resolve(root, 'data/esports.sqlite3'));
 		expect(config.discordToken.reveal()).toBe(TOKEN);
 		expect(config.clientSecret.reveal()).toBe(CLIENT_SECRET);
 		expect(config.publicOrigin).toBe('http://localhost:8100');

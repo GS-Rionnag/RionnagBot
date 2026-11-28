@@ -208,7 +208,7 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 	return {
 		rootDir,
 		dataDir,
-		databasePath: resolve(dataDir, 'servers/rionnag/esports.sqlite3'),
+		databasePath: resolve(dataDir, 'esports.sqlite3'),
 		botEnabled: oneOf('BOT_ENABLED', ['true', 'false'], 'false') === 'true',
 		sidecarEnabled: oneOf('SIDECAR_ENABLED', ['true', 'false'], 'false') === 'true',
 		discordToken,
