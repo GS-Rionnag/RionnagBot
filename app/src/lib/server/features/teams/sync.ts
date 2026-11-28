@@ -71,7 +71,8 @@ export function createRoleSync(options: {
 		exact = true
 	): Promise<Applied> {
 		const team = store.get(guildId);
-		if (!team) return 'failed';
+		// Nothing can be done in a server the bot has left.
+		if (!team || team.inactiveSince !== null) return 'failed';
 		let held: Set<string> | undefined;
 		try {
 			const member = await discord.member(guildId, userId);
@@ -140,7 +141,8 @@ export function createRoleSync(options: {
 			seen.get(key(guildId, userId)) ??
 			change.previous?.filter((role) => ids.includes(role));
 		seen.set(key(guildId, userId), current);
-		if (before && sameRoles(before, current)) return false;
+		// Without knowing the roles from before, nobody can be said to have changed them.
+		if (!before || sameRoles(before, current)) return false;
 
 		const guild = await discord.guild(guildId);
 		if (!guild) return false;
@@ -150,7 +152,7 @@ export function createRoleSync(options: {
 			return false;
 		}
 		if (!tier) {
-			if (current.some((role) => !before?.includes(role))) {
+			if (current.some((role) => !before.includes(role))) {
 				store.log(
 					guildId,
 					`<@${userId}> was given a team role by hand. To join the team, they need its invite link.`
@@ -220,6 +222,8 @@ export function createRoleSync(options: {
 			const team = store.get(guildId);
 			if (!team || team.inactiveSince !== null) return;
 			const ids = teamRoleIds(team);
+			// Until setup has made all three roles, a missing one says nothing.
+			if (ids.length < 3) return;
 			const mine = (roles: string[]) => roles.filter((role) => ids.includes(role));
 			const { previous, current } = change;
 			if (previous && sameRoles(mine(previous), mine(current))) return;

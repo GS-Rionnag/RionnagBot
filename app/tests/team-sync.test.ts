@@ -197,10 +197,32 @@ describe('roles changed by hand', () => {
 		expect(roles()).toEqual(['Manager', 'Member']);
 	});
 
-	test.each([true, false])('removing every team role leaves the team (cached: %s)', async (cached) => {
-		// After a restart the earlier roles are unknown.
+	/** As after a restart: nothing about members is remembered. */
+	function restart() {
 		teams = createTeams({ db, discord, log: silentLogger, now: () => clock });
 		teams.hooks.onMemberRemoved.add(removed);
+	}
+
+	test('an event for a member never seen before changes nothing', async () => {
+		restart();
+		// A role the bot could not give earlier is still missing: that is not a removal.
+		discord.server(GUILD).members.get(PIA)!.roles = [];
+		await byHand({ add: [] }, { cached: false });
+		await byHand({ add: [] }, { cached: false });
+		expect(tier()).toBe('tryout');
+		expect(removed).not.toHaveBeenCalled();
+		expect(lines()).toEqual([]);
+	});
+
+	test('a team whose setup never finished takes no changes from Discord', async () => {
+		db.prepare('UPDATE teams SET member_role_id = NULL').run();
+		await byHand({ remove: held() });
+		expect(tier()).toBe('tryout');
+	});
+
+	test.each([true, false])('removing every team role leaves the team (cached: %s)', async (cached) => {
+		// Either Discord's library or the bot itself knows the roles from before.
+		if (cached) restart();
 		await byHand({ remove: held() }, { cached });
 		expect(tier()).toBeNull();
 		expect(removed).toHaveBeenCalledExactlyOnceWith(GUILD, PIA);
@@ -524,12 +546,20 @@ describe('the gateway events', () => {
 		expect(team().status).toBe('inactive');
 	});
 
-	test('check every team once connected', async () => {
+	test('check every team once connected, and learn its members’ roles', async () => {
 		const reconcile = vi.spyOn(teams.lifecycle, 'reconcile').mockResolvedValue();
+		const server = (id: string, fetch = vi.fn().mockResolvedValue(new Map())) => ({
+			id,
+			members: { fetch }
+		});
+		const team = server(GUILD, vi.fn().mockRejectedValue(new Error('timed out')));
+		const other = server(OTHER);
 		await feature().events.clientReady!({
-			guilds: { cache: new Map([[GUILD, {}]]) }
+			guilds: { cache: new Map([[GUILD, team], [OTHER, other]]) }
 		} as never);
-		expect(reconcile).toHaveBeenCalledWith(new Set([GUILD]));
+		expect(team.members.fetch).toHaveBeenCalled();
+		expect(other.members.fetch).not.toHaveBeenCalled();
+		expect(reconcile).toHaveBeenCalledWith(new Set([GUILD, OTHER]));
 	});
 
 	test('the bot is never treated as a team member', async () => {

@@ -426,6 +426,7 @@ describe('the /setup command', () => {
 
 	const interaction = (userId: string, values: Record<string, string>) => ({
 		guildId: GUILD,
+		guild: { members: { fetch: vi.fn().mockResolvedValue(new Map()) } },
 		user: { id: userId },
 		options: { getString: (name: string) => values[name] },
 		deferReply: vi.fn(),
@@ -438,6 +439,7 @@ describe('the /setup command', () => {
 		await feature().commands[0].execute(chat as never);
 		expect(chat.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
 		const reply = chat.editReply.mock.calls[0][0] as { content: string };
+		expect(chat.guild.members.fetch).toHaveBeenCalled();
 		expect(reply.content).toContain(`https://esports.example/?invite=${team().inviteCode}`);
 		expect(reply.content).not.toContain(team().webhookToken);
 	});

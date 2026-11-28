@@ -27,6 +27,7 @@
 	{:else}
 		<p>You're not on a team yet. Open your team's invite link to join it.</p>
 	{/if}
+	<p><a href={resolve('/account')}>Leave a team or delete my account</a></p>
 </section>
 
 {#each data.games as game (game.key)}

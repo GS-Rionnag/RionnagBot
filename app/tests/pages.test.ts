@@ -1,14 +1,28 @@
 /** The signed-in pages and endpoints as SvelteKit calls them, against temporary services. */
+import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getProfile } from '../src/lib/server/profiles/store.ts';
 import { upsertMember } from '../src/lib/server/web/members.ts';
+import { createSession, readSession } from '../src/lib/server/web/sessions.ts';
+import { actions as accountActions, load as accountPage } from '../src/routes/account/+page.server.ts';
 import { POST as search } from '../src/routes/api/rivals-search/+server.ts';
 import { load as dashboard } from '../src/routes/dashboard/+page.server.ts';
 import { actions, load as profilePage } from '../src/routes/profile/[game]/+page.server.ts';
+import ProfilePage from '../src/routes/profile/[game]/+page.svelte';
 import {
+	actions as settingsActions,
+	load as settingsPage
+} from '../src/routes/team/[guild]/settings/+page.server.ts';
+import SettingsPage from '../src/routes/team/[guild]/settings/+page.svelte';
+import {
+	boss,
+	BOSS,
 	call,
+	cookieJar,
 	GUILD,
 	ME,
+	ORIGIN,
+	OTHER_GUILD,
 	outcome,
 	signedIn,
 	signedOut,
@@ -241,5 +255,309 @@ describe('saving the profile', () => {
 		expect(result).toEqual(failure(409, { account: expect.any(String) }));
 		expect(JSON.stringify(result)).not.toContain('Other');
 		expect(saved()).toBeNull();
+	});
+});
+
+const bossIn = { user: boss };
+const request = (path: string, fields: Record<string, string>) => {
+	const body = new FormData();
+	for (const [key, value] of Object.entries(fields)) body.append(key, value);
+	return new Request(`${ORIGIN}${path}`, { method: 'POST', body });
+};
+const team = (guildId = GUILD) => services.teams.store.get(guildId)!;
+const tierOf = (userId = ME, guildId = GUILD) => services.teams.store.tierOf(guildId, userId);
+const roleNames = (userId = ME, guildId = GUILD) => site.discord.roleNames(guildId, userId);
+
+type SettingsData = {
+	range: { min: string; max: string };
+	inviteLink: string;
+	members: { discordId: string; name: string; tier: string; account: string | null }[];
+	notice: string | null;
+};
+
+const openSettings = (locals: object = bossIn, guild = GUILD, query = '') =>
+	outcome(() =>
+		call(settingsPage, {
+			locals,
+			params: { guild },
+			url: new URL(`${ORIGIN}/team/${guild}/settings${query}`)
+		})
+	);
+const settingsData = async (guild = GUILD) =>
+	(await openSettings(bossIn, guild)).value as SettingsData;
+
+const change = (
+	action: keyof typeof settingsActions,
+	fields: Record<string, string>,
+	locals: object = bossIn,
+	guild = GUILD
+) =>
+	outcome(() =>
+		call(settingsActions[action], {
+			locals,
+			params: { guild },
+			request: request(`/team/${guild}/settings?/${action}`, fields)
+		})
+	);
+
+const saidNo = (status: number) => ({
+	value: expect.objectContaining({
+		status,
+		data: expect.objectContaining({ message: expect.any(String) })
+	})
+});
+const back = (notice: string, guild = GUILD) => ({
+	redirect: `/team/${guild}/settings?saved=${notice}`
+});
+
+describe('a profile belongs to the account', () => {
+	test('saved once, it shows for every team', async () => {
+		await services.teams.sync.join(OTHER_GUILD, ME);
+		await submit();
+		for (const guild of [GUILD, OTHER_GUILD]) {
+			const pat = (await settingsData(guild)).members.find((m) => m.discordId === ME);
+			expect(pat, guild).toMatchObject({ name: 'Pat', account: 'Player' });
+		}
+	});
+});
+
+describe('team settings', () => {
+	const EVERY_ACTION: [keyof typeof settingsActions, Record<string, string>][] = [
+		['range', { min: 'Gold I', max: 'Gold I' }],
+		['invite', {}],
+		['tier', { member: BOSS, tier: 'tryout' }],
+		['remove', { member: BOSS }]
+	];
+
+	test('are for the team’s Managers only', async () => {
+		const before = team();
+		for (const tier of ['tryout', 'member'] as const) {
+			await services.teams.sync.setTier(GUILD, ME, tier, null);
+			expect(await openSettings(signedIn)).toEqual({ error: 403 });
+			for (const [action, fields] of EVERY_ACTION) {
+				expect(await change(action, fields, signedIn), action).toEqual({ error: 403 });
+			}
+		}
+		expect(await openSettings(signedIn, OTHER_GUILD)).toEqual({ error: 404 });
+		for (const [action, fields] of EVERY_ACTION) {
+			expect(await change(action, fields, signedIn, OTHER_GUILD)).toEqual({ error: 404 });
+			expect(await change(action, fields, signedOut)).toEqual({ redirect: '/' });
+		}
+		expect(team()).toEqual(before);
+		expect(tierOf(BOSS)).toBe('manager');
+	});
+
+	test('show the range, the invite link and the roster', async () => {
+		const data = await settingsData();
+		expect(data).toMatchObject({
+			range: { min: 'Gold I', max: 'Diamond I' },
+			inviteLink: `${ORIGIN}/?invite=${team().inviteCode}`,
+			notice: null
+		});
+		expect(data.members.map(({ name, tier, account }) => [name, tier, account])).toEqual([
+			['Bo', 'manager', null],
+			['Pat', 'tryout', null]
+		]);
+		expect(JSON.stringify(data)).not.toContain(team().webhookToken);
+		const { body } = render(SettingsPage, {
+			props: {
+				data: { ...data, team: { guildId: GUILD, name: 'Stars' } } as never,
+				form: null,
+				params: { guild: GUILD }
+			}
+		});
+		expect(body).toContain(data.inviteLink);
+		expect(body).toContain('Pat');
+	});
+
+	test('never show text from the address bar', async () => {
+		expect((await openSettings(bossIn, GUILD, '?saved=toString')).value).toMatchObject({
+			notice: null
+		});
+	});
+
+	test('change the rank range and tell listeners', async () => {
+		const ranged = vi.fn<() => void>();
+		services.teams.hooks.onTeamRangeChanged.add(ranged);
+		expect(await change('range', { min: 'Platinum II', max: 'Eternity' })).toEqual(back('range'));
+		expect(team()).toMatchObject({ rankMin: 'Platinum II', rankMax: 'Eternity' });
+		expect(ranged).toHaveBeenCalledExactlyOnceWith(GUILD);
+		await change('range', { min: 'Platinum II', max: 'Eternity' });
+		expect(ranged).toHaveBeenCalledTimes(1);
+		const refused: Record<string, string>[] = [
+			{ min: 'Eternity', max: 'Gold I' },
+			{ min: 'Gold', max: 'Gold I' },
+			{}
+		];
+		for (const fields of refused) {
+			expect(await change('range', fields)).toEqual(saidNo(400));
+		}
+		expect(ranged).toHaveBeenCalledTimes(1);
+		expect(team().rankMin).toBe('Platinum II');
+	});
+
+	test('reset the invite link', async () => {
+		const old = team().inviteCode;
+		expect(await change('invite', {})).toEqual(back('invite'));
+		expect(team().inviteCode).not.toBe(old);
+		expect(services.teams.store.byInvite(old)).toBeNull();
+	});
+
+	test('change a tier, and the roles with it', async () => {
+		expect(await change('tier', { member: ME, tier: 'manager' })).toEqual(back('tier'));
+		expect(tierOf()).toBe('manager');
+		expect(roleNames()).toEqual(['Manager', 'Member']);
+		// Someone who stops being a Manager can no longer see this page.
+		expect(await change('tier', { member: BOSS, tier: 'member' })).toEqual({
+			redirect: `/team/${GUILD}/scrims`
+		});
+		expect(tierOf(BOSS)).toBe('member');
+	});
+
+	test('keep at least one Manager', async () => {
+		expect(await change('tier', { member: BOSS, tier: 'member' })).toEqual(saidNo(409));
+		expect(await change('remove', { member: BOSS })).toEqual(saidNo(409));
+		expect(tierOf(BOSS)).toBe('manager');
+	});
+
+	test('only change people on this team, to tiers that exist', async () => {
+		await services.teams.sync.setTier(OTHER_GUILD, ME, 'member', null);
+		await services.teams.sync.remove(GUILD, ME);
+		for (const action of ['tier', 'remove'] as const) {
+			expect(await change(action, { member: ME, tier: 'manager' })).toEqual(saidNo(404));
+			expect(await change(action, { tier: 'manager' })).toEqual(saidNo(404));
+		}
+		expect(tierOf()).toBeNull();
+		await services.teams.sync.join(GUILD, ME);
+		expect(await change('tier', { member: ME, tier: 'owner' })).toEqual(saidNo(400));
+		expect(tierOf()).toBe('tryout');
+	});
+
+	test('remove a member and their roles', async () => {
+		expect(await change('remove', { member: ME })).toEqual(back('removed'));
+		expect(tierOf()).toBeNull();
+		expect(roleNames()).toEqual([]);
+	});
+
+	test('say when Discord roles did not follow', async () => {
+		site.discord.addRole.mockRejectedValueOnce(new Error('offline'));
+		expect(await change('tier', { member: ME, tier: 'member' })).toEqual(back('roles'));
+		expect(tierOf()).toBe('member');
+		expect(await openSettings(bossIn, GUILD, '?saved=roles')).toMatchObject({
+			value: { notice: expect.stringMatching(/#team-log/) }
+		});
+	});
+});
+
+describe('leaving a team', () => {
+	const open = (locals: object = signedIn) =>
+		outcome(() => call(accountPage, { locals, url: new URL(`${ORIGIN}/account`) }));
+	const leave = (guild: string, locals: object = signedIn) =>
+		outcome(() =>
+			call(accountActions.leave, { locals, request: request('/account?/leave', { guild }) })
+		);
+
+	test('lists a person’s teams', async () => {
+		site.discord.join(OTHER_GUILD, ME, 'Pat');
+		await services.teams.sync.setTier(OTHER_GUILD, ME, 'manager', null);
+		await services.teams.sync.remove(OTHER_GUILD, BOSS);
+		expect((await open()).value).toMatchObject({
+			teams: [
+				{ guildId: OTHER_GUILD, name: 'Comets', tier: 'Manager', onlyManager: true },
+				{ guildId: GUILD, name: 'Stars', tier: 'Tryout', onlyManager: false }
+			]
+		});
+		expect(await open(signedOut)).toEqual({ redirect: '/' });
+	});
+
+	test('removes the membership and the roles, and keeps the profile', async () => {
+		await submit();
+		expect(await leave(GUILD)).toEqual({ redirect: '/account?left=1' });
+		expect(tierOf()).toBeNull();
+		expect(roleNames()).toEqual([]);
+		expect(saved()).not.toBeNull();
+	});
+
+	test('is refused to the only Manager and for teams one is not on', async () => {
+		expect(await leave(GUILD, bossIn)).toEqual(saidNo(409));
+		expect(tierOf(BOSS)).toBe('manager');
+		expect(await leave(OTHER_GUILD)).toEqual(saidNo(404));
+		expect(await leave('nonsense')).toEqual(saidNo(404));
+		expect(await leave(GUILD, signedOut)).toEqual({ redirect: '/' });
+	});
+
+	test('works for a team whose server removed the bot', async () => {
+		await services.teams.lifecycle.deactivate(GUILD);
+		site.discord.removeRole.mockClear();
+		expect(await leave(GUILD)).toEqual({ redirect: '/account?left=1' });
+		// There is no team left to protect, so its only Manager may go too.
+		expect(await leave(GUILD, bossIn)).toEqual({ redirect: '/account?left=1' });
+		expect(tierOf()).toBeNull();
+		expect(tierOf(BOSS)).toBeNull();
+		expect(site.discord.removeRole).not.toHaveBeenCalled();
+		expect(
+			services.db.prepare("SELECT 1 FROM team_log WHERE text LIKE '%team roles%'").get()
+		).toBeUndefined();
+	});
+});
+
+describe('deleting an account', () => {
+	const remove = (fields: Record<string, string>, locals: object, cookies = cookieJar()) =>
+		outcome(() =>
+			call(accountActions.delete, {
+				locals,
+				cookies,
+				request: request('/account?/delete', fields)
+			})
+		);
+	const count = (table: string) =>
+		services.db
+			.prepare(`SELECT COUNT(*) FROM ${table} WHERE discord_id = ?`)
+			.pluck()
+			.get(ME) as number;
+
+	test('is offered on the profile page', async () => {
+		const data = (await openProfile()).value;
+		const { body } = render(ProfilePage, {
+			props: { data: data as never, form: null, params: { game: GAME } }
+		});
+		expect(body).toContain('/account?/delete');
+		expect(body).toContain('Delete my account');
+	});
+
+	test('needs the box ticked', async () => {
+		await submit();
+		expect(await remove({}, signedIn)).toEqual(saidNo(400));
+		expect(await remove({ confirm: 'yes' }, signedOut)).toEqual({ redirect: '/' });
+		expect(count('members')).toBe(1);
+		expect(saved()).not.toBeNull();
+	});
+
+	test('removes the profile, every membership with its roles, and the sign-in', async () => {
+		await submit();
+		// Also the only Manager of a second team: deleting is never refused.
+		site.discord.join(OTHER_GUILD, ME, 'Pat');
+		await services.teams.sync.setTier(OTHER_GUILD, ME, 'manager', null);
+		await services.teams.sync.remove(OTHER_GUILD, BOSS);
+		const gone = vi.fn<(guild: string) => void>(() => {
+			// Listeners still see the person's data.
+			expect(count('profiles')).toBe(1);
+		});
+		services.teams.hooks.onMemberRemoved.add(gone);
+		const nowS = Math.floor(Date.now() / 1000);
+		const session = createSession(services.db, ME, nowS);
+		const cookies = cookieJar({ esports_session: session, esports_returning: '1' });
+
+		expect(await remove({ confirm: 'yes' }, signedIn, cookies)).toEqual({ redirect: '/' });
+
+		for (const table of ['members', 'profiles', 'availability', 'team_members', 'web_sessions']) {
+			expect(count(table), table).toBe(0);
+		}
+		expect(roleNames(ME, GUILD)).toEqual([]);
+		expect(roleNames(ME, OTHER_GUILD)).toEqual([]);
+		expect(gone.mock.calls.map(([guild]) => guild).sort()).toEqual([GUILD, OTHER_GUILD]);
+		expect(readSession(services.db, session, nowS)).toBeNull();
+		expect(cookies.values.size).toBe(0);
+		expect(tierOf(BOSS)).toBe('manager');
 	});
 });

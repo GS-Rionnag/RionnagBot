@@ -308,7 +308,8 @@ export function createTeamStore(db: Db, now: () => number = unixNow) {
 
 		/**
 		 * Takes someone off a team, with their open votes. Their profile stays. `force` is for
-		 * departures that cannot be refused: they left the server or deleted their account.
+		 * departures that cannot be refused: they left the server or deleted their account. A
+		 * team the bot has left no longer needs to keep its last Manager.
 		 */
 		removeMember(
 			guildId: string,
@@ -319,7 +320,9 @@ export function createTeamStore(db: Db, now: () => number = unixNow) {
 				.transaction((): boolean => {
 					if (!tierOf(guildId, userId)) return false;
 					const last = isLastManager(guildId, userId);
-					if (last && !force) throw new LastManagerError();
+					if (last && !force && get(guildId)!.inactiveSince === null) {
+						throw new LastManagerError();
+					}
 					db.prepare('DELETE FROM team_members WHERE guild_id = ? AND discord_id = ?').run(
 						guildId,
 						userId

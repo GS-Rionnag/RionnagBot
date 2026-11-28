@@ -75,7 +75,8 @@ async function start(options: StartOptions) {
 			config.discordToken.reveal()
 		);
 		const teamDiscord = options.teamDiscord ?? restTeamDiscord(rest, config.clientId);
-		const teams = createTeams({ db, discord: teamDiscord, log: createLogger('teams') });
+		const teamLog = options.log ?? createLogger('teams');
+		const teams = createTeams({ db, discord: teamDiscord, log: teamLog });
 
 		if (config.botEnabled && !dev) {
 			if (legacyServiceActive(config.rootDir)) {

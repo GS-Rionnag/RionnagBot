@@ -47,6 +47,15 @@ export function createTeams(options: {
 		setup,
 		poster,
 		discord,
+		/** A new rank range from the site. Listeners hear about real changes only. */
+		async changeRange(guildId: string, minimum: string, maximum: string): Promise<void> {
+			const before = store.get(guildId);
+			if (!before) return;
+			store.setRange(guildId, minimum, maximum);
+			if (before.rankMin !== minimum || before.rankMax !== maximum) {
+				await hooks.onTeamRangeChanged.run(guildId);
+			}
+		},
 		/**
 		 * Starts the background rounds. Only the process running the bot calls this. The
 		 * returned function stops them and waits for the one in hand.
@@ -136,6 +145,8 @@ export function teamsFeature(teams: Teams, options: { publicOrigin: string }): F
 						values.getString('min_rank', true),
 						values.getString('max_rank', true)
 					);
+					// So that later role changes arrive with the roles from before.
+					if (result.ok) void interaction.guild?.members.fetch().catch(() => {});
 					await interaction.editReply({
 						content: setupReply(result, options.publicOrigin),
 						allowedMentions: { parse: [] }
@@ -145,7 +156,16 @@ export function teamsFeature(teams: Teams, options: { publicOrigin: string }): F
 		],
 		components: [],
 		events: {
-			clientReady: (client) => teams.lifecycle.reconcile(new Set(client.guilds.cache.keys())),
+			async clientReady(client) {
+				const guilds = [...client.guilds.cache.values()];
+				// With every team member cached, a role change arrives with the roles from before.
+				await Promise.allSettled(
+					guilds
+						.filter((guild) => teams.store.get(guild.id))
+						.map((guild) => guild.members.fetch())
+				);
+				await teams.lifecycle.reconcile(new Set(guilds.map((guild) => guild.id)));
+			},
 			guildDelete: (guild) => teams.lifecycle.deactivate(guild.id),
 			guildUpdate(_before, guild) {
 				teams.store.rename(guild.id, guild.name);
