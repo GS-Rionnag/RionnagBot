@@ -25,7 +25,7 @@ def git(*args, input=None):
 
 def known_credentials():
     env_files = (
-        ROOT / ".env", ROOT / "scrim_collector" / ".env", ROOT / "sidecar" / "sidecar.env",
+        ROOT / ".env", ROOT / "sidecar" / "sidecar.env",
         *(ROOT / "app").glob("*.env"),
     )
     sensitive_keys = ("TOKEN", "SECRET", "KEY", "WEBHOOK")
