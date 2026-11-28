@@ -1,13 +1,14 @@
 /**
  * Discord delivery state.
  *
- * `revision` counts saved changes to an application, so an out-of-date review button can be
- * told apart. `review_state` is what the review post currently shows. `role_pending` marks an
+ * "revision" counts saved changes to an application, so an out-of-date review button can be
+ * told apart. "review_state" is what the review post currently shows. "role_pending" marks an
  * accepted member who still needs the tryout role.
  *
  * A message that holds member information must go when its row goes, however that happens, so
- * triggers queue it in `discord_trash` for the bot to delete.
+ * triggers queue it in discord_trash for the bot to delete.
  * Never edit this file after release: add a new migration instead.
+ * The SQL must stay this file's only backtick string: the sidecar's tests read it that way.
  */
 export const discordDelivery = `
 ALTER TABLE applications ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
