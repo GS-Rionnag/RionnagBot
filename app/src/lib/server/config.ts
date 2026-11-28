@@ -3,7 +3,7 @@
  * object: nothing is copied into process.env, and errors name keys, never values.
  * Also runs under plain Node (launcher, supervisor), so keep imports Node-only.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { inspect, parseEnv } from 'node:util';
 
@@ -69,6 +69,37 @@ function readEnv(path: string, problem: string): Record<string, string | undefin
 	} catch {
 		throw new ConfigError(problem);
 	}
+}
+
+export interface BotAccess {
+	discordToken: Secret;
+	rionnagGuild: string;
+	dataDir: string;
+}
+
+/**
+ * Just the bot token, the RIONNAG server ID and the data folder, for one-shot REST tools.
+ * Reads the app's env file when it exists (DISCORD_TOKEN or BOT_TOKEN_FILE), otherwise only the
+ * DISCORD_TOKEN key of the repository's .env, which is what the example env file points at.
+ */
+export function loadBotAccess({ envFile, rootDir }: { envFile: string; rootDir: string }): BotAccess {
+	const own = existsSync(envFile) ? readEnv(envFile, `Cannot read the env file ${envFile}.`) : null;
+	const get = (key: string) => (own?.[key] ?? '').trim();
+	const tokenFrom = (file: string) =>
+		(readEnv(file, `Cannot read the bot token file ${file}.`).DISCORD_TOKEN ?? '').trim();
+	let token: string;
+	if (!own) token = tokenFrom(resolve(rootDir, '.env'));
+	else if (get('DISCORD_TOKEN')) token = get('DISCORD_TOKEN');
+	else if (get('BOT_TOKEN_FILE')) token = tokenFrom(resolve(dirname(envFile), get('BOT_TOKEN_FILE')));
+	else throw new ConfigError(`DISCORD_TOKEN (or BOT_TOKEN_FILE) is required (${envFile})`);
+	if (!token) throw new ConfigError('No DISCORD_TOKEN found for the bot');
+	const guild = get('RIONNAG_GUILD_ID') || RIONNAG_GUILD_ID;
+	if (!/^\d{17,20}$/.test(guild)) throw new ConfigError('RIONNAG_GUILD_ID must be a numeric Discord ID');
+	return {
+		discordToken: new Secret(token),
+		rionnagGuild: guild,
+		dataDir: resolve(rootDir, get('DATA_DIR') || 'data')
+	};
 }
 
 export function resolvePaths(appDir: string, envArg?: string): { rootDir: string; envFile: string } {

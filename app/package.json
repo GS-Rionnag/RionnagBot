@@ -14,6 +14,7 @@
 		"build": "vite build",
 		"start": "node src/main.ts",
 		"service": "node supervisor/cli.ts",
+		"rebuild": "node tools/rebuild.ts",
 		"test": "vitest run",
 		"lint": "eslint .",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",

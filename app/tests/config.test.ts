@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { ConfigError, loadConfig, resolvePaths, Secret } from '../src/lib/server/config.ts';
+import { ConfigError, loadBotAccess, loadConfig, resolvePaths, Secret } from '../src/lib/server/config.ts';
 
 const TOKEN = 'fake-bot-token-value-1234567890';
 const CLIENT_SECRET = 'fake-client-secret-value-0987654321';
@@ -205,6 +205,35 @@ describe('resolvePaths', () => {
 		expect(resolvePaths(appDir)).toEqual({ rootDir: root, envFile: join(appDir, 'esports.env') });
 		expect(resolvePaths(appDir, 'esports.test.env').envFile).toBe(
 			resolve(appDir, 'esports.test.env')
+		);
+	});
+});
+
+describe('loadBotAccess (one-shot REST tools)', () => {
+	test('needs only the bot token from the app env file', () => {
+		writeFileSync(envFile, `DISCORD_TOKEN=${TOKEN}\nDATA_DIR=private`);
+		const access = loadBotAccess({ envFile, rootDir: root });
+		expect(access.discordToken.reveal()).toBe(TOKEN);
+		expect(access.rionnagGuild).toBe('1554260744327929987');
+		expect(access.dataDir).toBe(resolve(root, 'private'));
+		expect(inspect(access)).not.toContain(TOKEN);
+	});
+
+	test('follows BOT_TOKEN_FILE and reads only its token', () => {
+		writeFileSync(join(root, '.env'), `DISCORD_TOKEN=${TOKEN}\nOTHER_SECRET=x`);
+		writeFileSync(envFile, 'BOT_TOKEN_FILE=../.env');
+		expect(loadBotAccess({ envFile, rootDir: root }).discordToken.reveal()).toBe(TOKEN);
+	});
+
+	test('without an app env file, uses the token in the repository .env', () => {
+		writeFileSync(join(root, '.env'), `DISCORD_TOKEN=${TOKEN}`);
+		expect(loadBotAccess({ envFile, rootDir: root }).discordToken.reveal()).toBe(TOKEN);
+	});
+
+	test('fails without a token, naming no value', () => {
+		writeFileSync(envFile, 'DATA_DIR=x');
+		expect(failure(() => loadBotAccess({ envFile, rootDir: root })).message).toContain(
+			'DISCORD_TOKEN'
 		);
 	});
 });

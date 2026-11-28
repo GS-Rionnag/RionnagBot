@@ -8,5 +8,5 @@
 		"verbatimModuleSyntax": true,
 		"types": ["node", "$app/types"]
 	},
-	"include": ["src", "supervisor", "tests", "vite.config.ts"]
+	"include": ["src", "supervisor", "tools", "tests", "vite.config.ts"]
 }
