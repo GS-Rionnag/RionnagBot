@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { DAY_NAMES } from '#lib/availability.ts';
-	import ScrimsCard from '#lib/components/ScrimsCard.svelte';
+	import MyScrims from '#lib/components/MyScrims.svelte';
+	import { SCRIM_GAME } from '#lib/scrims.ts';
 	import { zoneLabel } from '#lib/time.ts';
 	import type { PageProps } from './$types';
 
@@ -59,7 +60,7 @@
 	</section>
 {/each}
 
-<ScrimsCard accepted={data.games.some((game) => game.status === 'accepted')} />
+<MyScrims bookings={data.bookings} timeZone={data.games.find((game) => game.key === SCRIM_GAME)?.profile?.timeZone ?? 'UTC'} />
 
 {#each data.games as game (game.key)}
 	{#if game.profile}

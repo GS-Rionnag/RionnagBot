@@ -103,6 +103,8 @@ describe('openDatabase', () => {
 				'members',
 				'notifications',
 				'profiles',
+				'scrim_feed_revision',
+				'scrim_owner_events',
 				'scrim_sessions',
 				'session_players',
 				'web_sessions'
@@ -137,6 +139,25 @@ describe('migrate', () => {
 		expect(count(db, 'availability')).toBe(1);
 		db.prepare('UPDATE profiles SET second_role = NULL').run();
 		expect(() => db.prepare('UPDATE profiles SET best_role = NULL').run()).toThrow(/NOT NULL/);
+		expect(db.pragma('foreign_key_check')).toEqual([]);
+	});
+
+	test('adds scrim state without changing an existing booking or advert queue', () => {
+		mkdirSync(dirname(path), { recursive: true });
+		const db = new Database(path);
+		open.push(db);
+		db.pragma('foreign_keys = ON');
+		migrate(db, MIGRATIONS.slice(0, 2));
+		const id = insert(db, 'scrim_sessions', session(100)).lastInsertRowid;
+		insert(db, 'advert_queue', {
+			session_id: id, content: 'LFS', lineup: '{}', status: 'sending',
+			requested_by: '1', requested_at: 1, updated_at: 2
+		});
+		migrate(db);
+		expect(db.prepare('SELECT status, opponent_url FROM scrim_sessions').get())
+			.toEqual({ status: 'confirmed', opponent_url: null });
+		expect(db.prepare('SELECT status, updated_at FROM advert_queue').get())
+			.toEqual({ status: 'sending', updated_at: 2 });
 		expect(db.pragma('foreign_key_check')).toEqual([]);
 	});
 

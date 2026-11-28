@@ -2,6 +2,7 @@ import { describeWeek } from '#lib/availability.ts';
 import { games, type Game } from '#lib/server/forms/games.ts';
 import { missingFields } from '#lib/server/forms/signup.ts';
 import { getApplication, getProfile, type Profile } from '#lib/server/profiles/store.ts';
+import { memberBookings } from '#lib/server/servers/rionnag/scrims/booking.ts';
 import { getServices } from '#lib/server/services.ts';
 import { requireMember } from '#lib/server/web/guard.ts';
 import type { PageServerLoad } from './$types';
@@ -35,6 +36,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 	return {
 		name: user.displayName,
 		notice: Object.hasOwn(NOTICES, saved) ? NOTICES[saved] : null,
+		bookings: memberBookings(db, user.discordId, Math.floor(Date.now() / 1000)),
 		games: games.map((game) => {
 			const profile = getProfile(db, user.discordId, game.key);
 			return {

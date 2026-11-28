@@ -1,13 +1,15 @@
 /** Leaving the Rionnag server deletes everything the site holds about that member. */
 import type { Db } from '../../db/index.ts';
 import type { Logger } from '../../log.ts';
+import { recordDeparture } from './scrims/booking.ts';
 
 const HOUR_MS = 3_600_000;
 /** From this many members up, "everyone left" is treated as a fault, not a fact. */
 const SUSPICIOUS = 3;
 
-export function removeMember(db: Db, discordId: string): boolean {
+export function removeMember(db: Db, discordId: string, now = Math.floor(Date.now() / 1000)): boolean {
 	const remove = db.transaction(() => {
+		recordDeparture(db, discordId, now);
 		// The advert queue keeps its roster as JSON, which the cascade cannot reach.
 		// updated_at stays: the sender reads it as the time it claimed the advert.
 		const key = `$."${discordId.replace(/\D/g, '')}"`;

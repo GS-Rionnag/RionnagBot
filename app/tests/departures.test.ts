@@ -76,6 +76,7 @@ function signedUp(id: string) {
 	db.prepare('INSERT INTO host_votes VALUES(?, 100, ?, NULL, 1)').run(GAME, id);
 	db.prepare(
 		`INSERT OR IGNORE INTO scrim_sessions
+		(id, game, starts_at, ends_at, status, confirmed_by, confirmed_at, cancelled_at)
 		VALUES(1, ?, 100, 200, 'confirmed', '9', 1, NULL)`
 	).run(GAME);
 	db.prepare("INSERT INTO session_players VALUES(1, ?, 'vanguard', 'playing', 1)").run(id);

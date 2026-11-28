@@ -4,8 +4,10 @@
  * sender relies on that).
  */
 import type { Block } from '../../availability.ts';
+import { SCRIM_GAME } from '../../scrims.ts';
 import type { Db } from '../db/index.ts';
 import type { SavedAnswers, SignupInput } from '../forms/signup.ts';
+import { checkReadyAfterProfileEdit } from '../servers/rionnag/scrims/booking.ts';
 
 export type ApplicationStatus = 'pending' | 'accepted' | 'rejected';
 
@@ -120,6 +122,7 @@ export function saveSignup(
 			db.prepare(
 				'UPDATE applications SET account_uid=?, updated_at=? WHERE discord_id=? AND game=?'
 			).run(account.uid, nowS, discordId, game);
+			if (status === 'accepted' && game === SCRIM_GAME) checkReadyAfterProfileEdit(db, discordId, nowS);
 			return { ok: true, outcome: 'updated' };
 		}
 		// New, or applying again after a rejection: a fresh application for review.

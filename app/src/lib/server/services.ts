@@ -13,12 +13,14 @@ import { createPickSigner, type PickSigner } from './rivals/picks.ts';
 import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
 import { buildModules } from './servers/index.ts';
 import { watchDepartures } from './servers/rionnag/departures.ts';
+import { createGuildOwner, restFetchOwner, type GuildOwner } from './servers/rionnag/owner.ts';
 import { createMembershipChecker, restFetchMember, type MembershipChecker } from './web/membership.ts';
 
 export interface Services {
 	config: Config;
 	db: Db;
 	membership: MembershipChecker;
+	guildOwner: GuildOwner;
 	rivals: RivalsSearch;
 	picks: PickSigner;
 	log: Logger;
@@ -45,6 +47,7 @@ export interface StartOptions {
 	startBot?: StartBot;
 	/** Is this Discord user in the Rionnag server? Defaults to asking Discord. */
 	fetchMember?: (discordId: string) => Promise<boolean>;
+	fetchOwner?: () => Promise<string>;
 	log?: Logger;
 }
 
@@ -95,6 +98,7 @@ async function start(options: StartOptions) {
 			config,
 			db,
 			membership,
+			guildOwner: createGuildOwner(options.fetchOwner ?? restFetchOwner(rest, config.guilds.rionnag), log),
 			rivals: createRivalsSearch({ port: config.sidecarPort, log }),
 			picks: createPickSigner(),
 			log,

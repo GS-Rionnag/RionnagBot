@@ -38,7 +38,9 @@ class AdvertsTest(unittest.IsolatedAsyncioTestCase):
                    VALUES (?, 'marvel-rivals', 'accepted', ?, 0, 0)""", (mid, mid)
             )
         self.db.execute(
-            "INSERT INTO scrim_sessions VALUES (1, 'marvel-rivals', ?, ?, 'confirmed', '50', ?, NULL)",
+            """INSERT INTO scrim_sessions
+               (id, game, starts_at, ends_at, status, confirmed_by, confirmed_at)
+               VALUES (1, 'marvel-rivals', ?, ?, 'confirmed', '50', ?)""",
             (START, START + 7200, NOW),
         )
         self.db.executemany(

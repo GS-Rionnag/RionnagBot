@@ -1,5 +1,14 @@
 # Change timeline
 
+## 2026-11-28 - rework Scrims and owner dashboard (`rework` branch)
+
+- Merge the finder and hosting into a single Scrims page with availability, two-hour times,
+  role assignments and links to matching opponent adverts.
+- Give the RIONNAG owner a dashboard to confirm a six-player lineup, queue an anonymous advert
+  or record a manually arranged opponent, track delivery status, and cancel a booking.
+- Show bookings and withdrawals to members. Keep durable owner events for ready times and
+  broken confirmed lineups, and expose matching recipients for Discord notifications.
+
 ## 2026-11-28 - rework website accounts and profile (`rework` branch, not live)
 
 - Add the sign-up page: game account search, time zone, one main role, optional second role and a

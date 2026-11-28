@@ -169,6 +169,7 @@ describe('dashboard', () => {
 		expect((await openDashboard()).value).toEqual({
 			name: 'Pat',
 			notice: null,
+			bookings: [],
 			games: [
 				{ key: GAME, name: 'Marvel Rivals', status: 'none', profile: null, week: [], missing: [] }
 			]

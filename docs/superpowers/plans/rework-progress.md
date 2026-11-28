@@ -7,7 +7,7 @@ Each group appends its section when it finishes. Newest at the bottom.
 - Design and orchestration plan approved by the owner. No product code.
 - Open questions for the owner (answer before the group that needs them):
   1. ~~Test bot and test server allowed?~~ Answered in G1, see below.
-  2. Scrim ready rule: best role only, or best or second-best? (G4)
+  2. ~~Scrim ready rule: best role only, or best or second-best?~~ Answered in G3/G4.
   3. Scrim-finder alerts: channel post, DMs to fitting players, or both? (G5)
   4. The Third Eye uwu locks: carry over or start empty? (G5)
 
@@ -15,8 +15,8 @@ Each group appends its section when it finishes. Newest at the bottom.
 | --- | --- | --- | --- |
 | G1 Foundations | done, owner tested | T3 chat, 2026-11-28 | Steps 1–6 |
 | G2 Python sidecar | done, owner tested | T3 chat, 2026-11-28 | Steps 7–12 |
-| G3 Website: accounts and profile | done 2026-11-28, awaiting owner test | T3 chat, 2026-11-28 | Steps 13–18 |
-| G4 Scrim logic and dashboards | not started | | |
+| G3 Website: accounts and profile | done, owner tested | T3 chat, 2026-11-28 | Steps 13–18 |
+| G4 Scrims and dashboards | done 2026-11-28, awaiting owner test | T3 chat, 2026-11-28 | Steps 19–24 |
 | G5 Discord bot features | not started | | |
 | G6 Server rebuild tooling | not started | | |
 | G7 Independent review | not started | | |
@@ -274,8 +274,7 @@ Discord review.
 
 - Enable Server Members Intent before running the bot (the old bot used it, so it is probably on).
   Without it the bot cannot log in.
-- The design and orchestration documents have uncommitted edits that G3 did not make (merged
-  Scrims page, alert DMs, uwu locks). Commit them, or have the coordinating chat do it, before G4.
+- Resolved before G4. The design and orchestration edits are in `ac827b5`.
 
 ### Notes for later groups
 
@@ -295,3 +294,79 @@ Discord review.
   holds their answers. `rionnagModule(config, db, log)` is the new signature.
 - **G8.** `SIDECAR_ENABLED=true` is required for account search. The sidecar's search runs even
   with its Discord session off.
+
+## G4 Scrims and dashboards (2026-11-28)
+
+Plan — [2026-11-28-g4-scrims.md](2026-11-28-g4-scrims.md). The owner confirmed G3 testing was complete.
+
+### Done
+
+- [x] 19. Half-hour candidate starts for two-hour sessions, 14 days ahead. Accepted members can
+  join or leave a time. The board defaults to Fits me.
+- [x] 20. Exactly two Vanguard, two Duelist and two Strategist, minimizing second-role placements
+  across the six starters.
+- [x] 21. Match opponent adverts that cover a full time. A missing end means one hour. SQLite
+  revision triggers invalidate the match index when the sidecar changes offers.
+- [x] 22. One Scrims page with a date picker, role counts, each member's placement and opponent links.
+  The member dashboard links to it and lists the member's bookings.
+- [x] 23. Owner dashboard with ready rosters, manual opponent confirmation, anonymous advert
+  queueing, delivery status and cancellation consent.
+- [x] 24. Members can withdraw from confirmed bookings. Withdrawals and departures update the
+  roster and record the owner's broken-team event in the same transaction.
+
+### Verified here
+
+- In `app/`, `rtk proxy npm.cmd run verify` passed lint, type checking, all 209 tests and the build.
+  The suite includes the existing guild-isolation tests.
+- At the repository root, 31 sidecar tests passed with fake sends, and `rtk proxy ruff check sidecar`
+  passed.
+- The built site passed a loopback HTTP smoke test with six fake members, a fake guild owner,
+  a temporary SQLite database and both Discord processes disabled. The test exercised rendered
+  pages, unauthorized owner access, CSRF, join, manual confirmation, advert queueing, withdrawal
+  and cancellation.
+
+### How the owner tests
+
+From `app/` on `rework`, run `rtk proxy npm.cmd run verify`. To replay the Scrims scenarios
+alone, run:
+
+```powershell
+rtk proxy npm.cmd test -- tests/scrims.test.ts tests/scrim-pages.test.ts
+```
+
+The tests create accepted profiles and an owner with fake identities, then cover Fits me,
+second-role assignments, both confirmation paths, cancellation and withdrawal. At the repository
+root, run `rtk proxy sidecar/.venv/Scripts/python.exe -m unittest discover -s sidecar/tests -q`
+to check the queue contract. Keep `ADVERT_SEND_ENABLED=false` through testing. The live bot,
+collector, private configuration and databases were left alone. Owner browser and live Discord
+verification are pending.
+
+### Decisions made on the owner's behalf
+
+- Group candidate times by date in the saved time zone, with UTC when there is no profile.
+  An accepted member can join a specific time outside their recurring availability through All times.
+- Extra volunteers wait for a role. Confirmation freezes six starters and clears the votes for that
+  time. Stale owner submissions must be reviewed again if the selected players or roles changed.
+- Rank range is optional for our advert. Both ranks must be present and ascending if entered.
+- Cancel or break the lineup before delivery and any unclaimed advert is cancelled. The sidecar
+  retains claimed delivery state for reconciliation and leaves posted adverts in the external channel.
+
+### G5 handoff
+
+- In `app/src/lib/server/servers/rionnag/scrims/opponents.ts`, `opponentSnapshot(db, nowS)`
+  returns a cached map from UTC starts to adverts. Poll it from the RIONNAG runtime and compare
+  message IDs per start to detect newly attached adverts. Limit this to `candidateStarts(nowS)`
+  from `app/src/lib/scrims.ts`. Cache identity changes with the feed revision or UTC day.
+- `opponentAudience(db, start, nowS)` in `scrims/booking.ts` returns `{filled, discordIds}` for
+  accepted members whose availability covers the full session and who have not joined. It returns
+  `null` for full or confirmed teams, expired starts and starts without an attached advert.
+  Link eligible members to `/scrims?at=<start>#slot-<start>`.
+- Migration 003 records `scrim_owner_events` with `ready` once per candidate start and
+  `team_broken` once per confirmed session. Read the latest lineup from `readyTimes` or
+  `ownerBookings` before sending. Skip notices for ended sessions and stale readiness.
+  Use the existing `notifications` DM tracking with a stable subject keyed by the scrim start
+  across opponent, confirmation, withdrawal and cancellation states. The owner may need a member
+  row before their first login. Discord delivery, edits and cleanup are G5 work.
+- `scrim_sessions` and `session_players` persist confirmation and cancellation. Withdrawn
+  participants keep their row with `status='withdrawn'`. Departed members cascade out after
+  the owner event is saved. `opponent_url` exists only for manually arranged opponents.
