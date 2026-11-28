@@ -1,0 +1,24 @@
+import { initial } from './001-initial.ts';
+import type { Db } from './index.ts';
+
+/** Append only. The position in this list is the schema version. */
+export const MIGRATIONS: readonly string[] = [initial];
+
+export function migrate(db: Db, migrations: readonly string[] = MIGRATIONS): number {
+	const version = () => db.pragma('user_version', { simple: true }) as number;
+	if (version() > migrations.length) {
+		throw new Error(
+			`Database version ${version()} is newer than this code (${migrations.length}); refusing to use it.`
+		);
+	}
+	const step = db.transaction(() => {
+		// Read inside the write lock so two openers cannot apply the same migration.
+		const current = version();
+		if (current >= migrations.length) return false;
+		db.exec(migrations[current]);
+		db.pragma(`user_version = ${current + 1}`);
+		return true;
+	});
+	while (step.immediate());
+	return version();
+}
