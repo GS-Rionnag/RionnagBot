@@ -7,21 +7,51 @@
 
 <svelte:head><title>RIONNAG eSports</title></svelte:head>
 
-<h1>RIONNAG eSports</h1>
-{#if data.problem}
-	<p role="alert">{data.problem}</p>
-{/if}
-<p>Log in with your Discord account to see your dashboard.</p>
-<p><a class="button" href={resolve('/auth/login')} data-sveltekit-reload>Log in with Discord</a></p>
+<section class="card hero">
+	<h1>Play with RIONNAG eSports</h1>
+	<p>Sign up for the team, say when you can play, and check your status any time.</p>
+	{#if data.problem}
+		<p class="notice bad" role="alert">{data.problem}</p>
+	{/if}
+	<a class="button login" href={resolve('/auth/login')} data-sveltekit-reload>
+		Log in with Discord
+	</a>
+	<p class="hint">
+		You need to be in the RIONNAG eSports Discord server. We only see your Discord name and
+		picture. Signing up is optional: you can chat in Discord without it.
+	</p>
+</section>
+
+<section class="card">
+	<h2>How signing up works</h2>
+	<ol>
+		<li><strong>Log in</strong> with your Discord account.</li>
+		<li><strong>Fill in one page:</strong> your game account, your role and your free times.</li>
+		<li><strong>A manager reviews it.</strong> The result shows on this site.</li>
+	</ol>
+</section>
 
 <style>
-	.button {
-		display: inline-block;
-		padding: 0.75rem 1.25rem;
-		border-radius: 0.5rem;
+	.hero {
+		text-align: center;
+	}
+	.login {
+		width: 100%;
+		max-width: 20rem;
+		margin: 0.5rem 0 1rem;
+		border-color: #5865f2;
 		color: white;
 		background: #5865f2;
-		font-weight: 600;
-		text-decoration: none;
+	}
+	.login:hover {
+		border-color: #4752c4;
+		background: #4752c4;
+	}
+	ol {
+		margin: 0;
+		padding-left: 1.25rem;
+	}
+	li {
+		margin-bottom: 0.5rem;
 	}
 </style>

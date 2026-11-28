@@ -19,6 +19,30 @@ export function isTimeZone(value: string): boolean {
 	}
 }
 
+/** Offered first in the time zone list, by the names people use. */
+export const COMMON_ZONES: readonly (readonly [zone: string, label: string])[] = [
+	['America/New_York', 'US Eastern (New York)'],
+	['America/Chicago', 'US Central (Chicago)'],
+	['America/Denver', 'US Mountain (Denver)'],
+	['America/Phoenix', 'US Arizona (Phoenix)'],
+	['America/Los_Angeles', 'US Pacific (Los Angeles)'],
+	['America/Anchorage', 'US Alaska (Anchorage)'],
+	['Pacific/Honolulu', 'US Hawaii (Honolulu)'],
+	['Europe/London', 'UK (London)'],
+	['Europe/Berlin', 'Central Europe (Berlin)']
+];
+
+export const listTimeZones = (): string[] => ['UTC', ...Intl.supportedValuesOf('timeZone')];
+
+/** "Buenos Aires (America)" rather than America/Argentina/Buenos_Aires. */
+export function zoneLabel(zone: string): string {
+	const common = COMMON_ZONES.find(([name]) => name === zone);
+	if (common) return common[1];
+	const parts = zone.split('/');
+	const city = parts.at(-1)!.replaceAll('_', ' ');
+	return parts.length > 1 ? `${city} (${parts[0]})` : city;
+}
+
 const formats = new Map<string, Intl.DateTimeFormat>();
 
 function format(zone: string): Intl.DateTimeFormat {

@@ -8,7 +8,7 @@ import {
 	slotsToBlocks,
 	type Block
 } from '../src/lib/availability.ts';
-import { isTimeZone } from '../src/lib/time.ts';
+import { COMMON_ZONES, isTimeZone, listTimeZones, zoneLabel } from '../src/lib/time.ts';
 
 const MON = 0;
 const FRI = 4;
@@ -98,6 +98,22 @@ describe('time zones', () => {
 		for (const bad of ['', '+05:00', 'Mars/Base', 'Eastern Time (ET)', 'America/New_York ']) {
 			expect(isTimeZone(bad), bad).toBe(false);
 		}
+	});
+});
+
+describe('time zone names', () => {
+	test('offer every zone, including UTC, once', () => {
+		const zones = listTimeZones();
+		expect(zones).toEqual(expect.arrayContaining(['UTC', 'Europe/London', 'America/New_York']));
+		expect(new Set(zones).size).toBe(zones.length);
+		expect(zones.every(isTimeZone)).toBe(true);
+	});
+
+	test('read naturally', () => {
+		expect(zoneLabel(NY)).toBe('US Eastern (New York)');
+		expect(zoneLabel('America/Argentina/Buenos_Aires')).toBe('Buenos Aires (America)');
+		expect(zoneLabel('UTC')).toBe('UTC');
+		for (const [zone] of COMMON_ZONES) expect(isTimeZone(zone), zone).toBe(true);
 	});
 });
 
