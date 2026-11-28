@@ -1,4 +1,4 @@
-"""Collect messages only from the configured scrim finder channels."""
+"""Watch server channels: the scrim finder channels, and activity under the advert."""
 
 import asyncio
 import json
@@ -92,3 +92,27 @@ class Collector:
         if self.watches_event(event):
             async with self.locks[event.channel_id]:
                 self.store.delete(str(event.channel_id), map(str, message_ids))
+
+
+class AdvertActivity:
+    """Count what others post under the advert, so the app knows when to bump it."""
+
+    def __init__(self, store, link, channel_id):
+        self.store = store
+        self.link = link
+        self.channel_id = channel_id
+
+    async def on_message(self, client, message):
+        if (
+            self.channel_id is None or message.channel.id != self.channel_id
+            or client.user is None or message.author.id == client.user.id
+        ):
+            return
+        # The app creates the row when it first posts; until then there is nothing to bump.
+        counted = self.store.db.execute(
+            """UPDATE advert_post SET others_since_post = others_since_post + 1
+               WHERE id = 1 AND channel_id = ?""",
+            (str(self.channel_id),),
+        ).rowcount
+        if counted:
+            await self.link.wake_node("advert")

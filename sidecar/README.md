@@ -59,7 +59,28 @@ JSON body `{"topic":...}`, answered 204 (401 for a wrong or missing secret). A w
 "look at the database now"; both sides also sweep every 30 seconds.
 
 - App to sidecar: topic `outbox`, after inserting `sidecar_outbox` rows.
-- Sidecar to app: topic `outbox` after a row becomes `done` or `failed`.
+- Sidecar to app: topic `outbox` after a row becomes `done` or `failed`, `dm` after a new
+  `dm_inbox` row, and `advert` after counting a message under the advert.
+
+## DM intake
+
+With the account session on, a direct message from another person (not a bot, group or system
+message) is written to `dm_inbox` when its sender is in `dm_allow` with `until` in the future, or
+is a member of `DM_SOURCE_GUILD_ID`, judged by the mutual servers on their profile. That answer is
+remembered for `DM_MUTUAL_CACHE_SECONDS`. Everyone else is ignored. A profile that cannot be read
+is asked for three times over about 35 seconds, then the message is dropped.
+
+- `created_at` is when Discord received the message. `author_name` is the display name.
+- `attachments` is a JSON list of `{url, filename, size, content_type}`.
+- `content` and `attachments` can both be empty (a sticker or a forwarded message).
+- Messages sent while the sidecar is disconnected are not fetched later. Edits and deletes are
+  not recorded.
+
+## Advert activity
+
+Each message in `ADVERT_CHANNEL_ID` from anyone but the assistant adds one to
+`advert_post.others_since_post`, if that row exists for the same channel. The app creates the row
+and resets the count.
 
 ## Outbox
 

@@ -11,8 +11,9 @@ import aiohttp
 import discord
 
 from .account import Account
-from .collector import Collector
+from .collector import AdvertActivity, Collector
 from .config import load_settings
+from .dms import DirectMessages
 from .extraction import Extractor
 from .fallback import Codex
 from .instance import SingleInstance
@@ -25,9 +26,10 @@ log = logging.getLogger("sidecar.runner")
 
 
 class Gateway(discord.Client):
-    def __init__(self, collector):
+    def __init__(self, collector, *listeners):
         super().__init__(chunk_guilds_at_startup=False)
         self.collector = collector
+        self.listeners = (collector, *listeners)
         self.refresh_needed = asyncio.Event()
 
     async def on_error(self, event_method, /, *args, **kwargs):
@@ -39,7 +41,8 @@ class Gateway(discord.Client):
         self.refresh_needed.set()
 
     async def on_message(self, message):
-        await self.collector.on_message(self, message)
+        # Side by side, so a slow sender check or one failure does not hold up the others.
+        await asyncio.gather(*(listener.on_message(self, message) for listener in self.listeners))
 
     async def on_raw_message_edit(self, event):
         await self.collector.on_edit(self, event)
@@ -93,21 +96,26 @@ async def run(args, settings):
                 Codex(settings.codex_executable, settings.codex_model) if settings.llm_enabled else None
             )
             extractor = Extractor(store, fallback)
-            async with (
-                Gateway(collector) as gateway,
-                aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http,
-                asyncio.TaskGroup() as tasks,
-            ):
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http:
                 link = Link(settings.link_secret, settings.node_link_port, http)
-                outbox = Outbox(
-                    store, Account(gateway, http), link, send_enabled=settings.send_enabled,
-                    advert_channel=settings.advert_channel,
+                gateway = Gateway(
+                    collector,
+                    AdvertActivity(store, link, settings.advert_channel),
+                    DirectMessages(
+                        store, link, source_guild=settings.dm_source_guild,
+                        cache_seconds=settings.dm_mutual_cache_seconds,
+                    ),
                 )
-                tasks.create_task(connect(gateway, settings.user_token))
-                tasks.create_task(outbox.run(gateway.wait_until_ready, outbox_wake))
-                if settings.sources:
-                    tasks.create_task(gateway.refresh_sources())
-                    tasks.create_task(extractor.run(collector.changed, collector.lookback))
+                async with gateway, asyncio.TaskGroup() as tasks:
+                    outbox = Outbox(
+                        store, Account(gateway, http), link, send_enabled=settings.send_enabled,
+                        advert_channel=settings.advert_channel,
+                    )
+                    tasks.create_task(connect(gateway, settings.user_token))
+                    tasks.create_task(outbox.run(gateway.wait_until_ready, outbox_wake))
+                    if settings.sources:
+                        tasks.create_task(gateway.refresh_sources())
+                        tasks.create_task(extractor.run(collector.changed, collector.lookback))
         finally:
             await runner.cleanup()
 
