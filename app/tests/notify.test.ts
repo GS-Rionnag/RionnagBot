@@ -1,6 +1,6 @@
 /** DMs: one per member per scrim time, edited as it changes, removed after the session. */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { SCRIM_GAME, SESSION_SECONDS, SLOT_SECONDS } from '../src/lib/scrims.ts';
+import { SESSION_SECONDS, SLOT_SECONDS } from '../src/lib/scrims.ts';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
 import type { DmRecipients } from '../src/lib/server/config.ts';
 import {

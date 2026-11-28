@@ -15,14 +15,13 @@ export function fakeDiscord() {
 		messages.set(id, { channelId, message });
 		return id;
 	};
+	const within = (channelId: string) =>
+		[...messages.values()].filter((m) => m.channelId === channelId).map((m) => m.message);
 	return {
 		messages,
 		roles,
-		in: (channelId: string) =>
-			[...messages.values()].filter((m) => m.channelId === channelId).map((m) => m.message),
-		dms(userId: string) {
-			return this.in(`dm-${userId}`);
-		},
+		in: within,
+		dms: (userId: string) => within(`dm-${userId}`),
 		reviewChannelProblem: vi.fn<RionnagDiscord['reviewChannelProblem']>(async () => null),
 		post: vi.fn<RionnagDiscord['post']>(async (channelId, message) => add(channelId, message)),
 		edit: vi.fn<RionnagDiscord['edit']>(async (channelId, messageId, message) => {
