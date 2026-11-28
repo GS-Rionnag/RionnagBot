@@ -27,6 +27,11 @@ half-finished. The coordinator records lane launches, merges and owner decisions
   finder extraction has no daily OpenAI call cap. Owner asked whether "opponent found" player DMs
   (kept by lane 1) are still wanted: answer pending.
 
+- 2026-11-28: lane 2 merged into rework; 588 app tests and 115 sidecar tests green on the merge.
+  Lane 7 to-do from lane 2: enable the Server Members privileged intent, update bot invite
+  permissions, check live whether the forum needs Community enabled. Launched lane 4 (Sonnet 5.5
+  high, mt/scrims). "Opponent found" DMs kept for now pending the owner's answer.
+
 ## Lane 0: Python and docs cleanup
 - [x] 0.1  - [x] 0.2
 - Lane 0 (mt/cleanup): complete. 0.1 and 0.2 done (retired Python bot, scrim_collector, root tests, pyproject/requirements, Third Eye docs and Python scripts removed; tests.yml now app + sidecar only); sidecar 35 tests and `npm run verify` (518 tests) green at aa2ec01. Next: lane 1 owns app/src. Nothing half-finished.
