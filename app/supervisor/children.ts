@@ -1,0 +1,90 @@
+/** What the supervisor runs, and how it starts and ends exactly those processes. */
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+export interface ChildSpec {
+	name: string;
+	command: string;
+	args: string[];
+	cwd: string;
+	/** Node children get an IPC channel so they can be asked to shut down cleanly. */
+	ipc: boolean;
+}
+
+/** The parts of a ChildProcess the supervisor relies on. */
+export interface Child {
+	pid?: number;
+	exitCode: number | null;
+	signalCode: NodeJS.Signals | null;
+	connected?: boolean;
+	send?(message: object, callback: (error: Error | null) => void): boolean;
+	on?(event: 'error', listener: (error: Error) => void): unknown;
+}
+
+/** The Python sidecar joins this list in G2. */
+export function childSpecs(appDir: string, envFile: string): ChildSpec[] {
+	return [
+		{
+			name: 'app',
+			command: process.execPath,
+			args: [join(appDir, 'src', 'main.ts'), '--env', envFile],
+			cwd: appDir,
+			ipc: true
+		}
+	];
+}
+
+export function spawnChild(spec: ChildSpec, output: number | 'ignore'): ChildProcess {
+	const child = spawn(spec.command, spec.args, {
+		cwd: spec.cwd,
+		stdio: spec.ipc ? ['ignore', output, output, 'ipc'] : ['ignore', output, output],
+		windowsHide: true,
+		// Elsewhere a process group is what lets the whole tree be ended.
+		detached: process.platform !== 'win32'
+	});
+	// A start failure leaves no pid; without a listener the event would crash the supervisor.
+	child.on('error', () => {});
+	return child;
+}
+
+export const running = (child: Child): boolean =>
+	child.pid !== undefined && child.exitCode === null && child.signalCode === null;
+
+export function treeKillCommand(pid: number): [string, string[]] {
+	return ['taskkill.exe', ['/PID', String(pid), '/T', '/F']];
+}
+
+/** Ends one process tree by the ID of a child we own. Never selects processes by name. */
+export async function killTree(pid: number): Promise<void> {
+	if (process.platform !== 'win32') {
+		process.kill(-pid, 'SIGKILL');
+		return;
+	}
+	await promisify(execFile)(...treeKillCommand(pid), { windowsHide: true });
+}
+
+export async function stopChild(
+	child: Child,
+	{ kill = killTree, graceMs = 10_000, pollMs = 100 } = {}
+): Promise<void> {
+	const exited = async (timeoutMs: number) => {
+		const deadline = Date.now() + timeoutMs;
+		while (running(child) && Date.now() < deadline) {
+			await new Promise((done) => setTimeout(done, pollMs));
+		}
+		return !running(child);
+	};
+	if (!running(child)) return;
+	if (child.connected && child.send) {
+		child.send({ type: 'shutdown' }, () => {});
+		if (await exited(graceMs)) return;
+	}
+	try {
+		await kill(child.pid!);
+	} catch (error) {
+		// It may have ended between the check and the kill.
+		if (!(await exited(1_000))) throw error;
+	}
+	if (!(await exited(15_000))) throw new Error(`Process ${child.pid} did not exit.`);
+}
