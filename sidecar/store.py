@@ -105,22 +105,24 @@ class Store:
                 ((channel_id, message_id) for message_id in message_ids),
             )
 
-    def pending(self, limit):
+    def pending(self, limit, *, retry_before=0):
         rows = self.db.execute(
             """SELECT message_id, channel_id, guild_id, author_id, created_at, content, embeds, url, revision
                FROM feed_messages WHERE extraction = 'pending'
-               ORDER BY created_at, message_id LIMIT ?""",
-            (limit,),
+                  OR (extraction = 'failed' AND updated_at <= ?)
+               ORDER BY extraction = 'failed', created_at, message_id LIMIT ?""",
+            (retry_before, limit),
         )
         return [Source(**row) for row in rows]
 
-    def complete(self, source, offers, state):
+    def complete(self, source, offers, state, *, now=None):
         with self.write():
             changed = self.db.execute(
                 """UPDATE feed_messages SET extraction = ?, extractor_version = '1', updated_at = ?
-                   WHERE message_id = ? AND revision = ? AND extraction = 'pending'
+                   WHERE message_id = ? AND revision = ? AND extraction IN ('pending', 'failed')
                      AND content = ? AND embeds = ?""",
-                (state, int(time()), source.message_id, source.revision, source.content, source.embeds),
+                (state, int(time()) if now is None else now, source.message_id, source.revision,
+                 source.content, source.embeds),
             ).rowcount
             if changed:
                 self.db.executemany(
