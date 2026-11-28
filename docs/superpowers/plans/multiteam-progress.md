@@ -12,7 +12,8 @@ half-finished. The coordinator records lane launches, merges and owner decisions
   supervisor only). Assistant token and OpenAI key are collected in lane 7.
 
 ## Lane 0: Python and docs cleanup
-- [ ] 0.1  - [ ] 0.2
+- [x] 0.1  - [ ] 0.2
+- Lane 0 (mt/cleanup): 0.1 done (sidecar/instance.py + test_instance; __main__ imports it); next 0.2; nothing half-finished.
 
 ## Lane 1: Foundation
 - [ ] 1.1  - [ ] 1.2  - [ ] 1.3  - [ ] 1.4
