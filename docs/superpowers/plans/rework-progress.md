@@ -389,7 +389,7 @@ Plan: [2026-11-28-g5-discord.md](2026-11-28-g5-discord.md). Behaviour and settin
 
 ### Verified here
 
-- `rtk proxy npm.cmd run verify` in `app/`: lint and type check clean, 438 tests in 25 files
+- `rtk proxy npm.cmd run verify` in `app/`: lint and type check clean, 449 tests in 25 files
   pass, build works. 31 sidecar tests and `ruff check .` pass.
 - The uwuify port and URL-only rule match outputs recorded from the Python library
   (`app/tests/fixtures/generate-uwu.py`).
@@ -448,6 +448,12 @@ need the collector's Discord session, with your approval), so they are covered b
 - A first DM is sent only for: opponent found, confirmed, cancelled (to that roster), and owner
   ready or short team. Joining alone sends none. A DM that is refused or has vanished is not
   sent again.
+- A replacement DM (see the owner decisions below) is sent once per piece of news: once per
+  booking for confirmed, cancelled and short team (further drop-outs only edit it), and once per
+  time for a ready team. The old DM is deleted only after the new one is sent. The owner gets no
+  new DM for their own confirmation or cancellation.
+- An advert with only a start time between two half hours attaches to the next half hour. One
+  that states an end less than two hours later still attaches nowhere.
 - Opponent alerts: only when an advert newly appears; one per overlapping two-hour window; none
   for members who joined or are booked in an overlapping time.
 - A decision DM is dropped if the application changed before it could be sent.
@@ -455,15 +461,18 @@ need the collector's Discord session, with your approval), so they are covered b
   (nothing is marked as copied, so it is retried after a restart).
 - Built and self-reviewed in one chat, without a separate reviewer; G7 is the independent review.
 
+### Owner decisions after the build (2026-11-28)
+
+Both were raised at the end of G5 and the owner took the recommendation. Built in this chat.
+
+1. An advert with only a start time attaches to the two-hour session beginning then. This
+   changes G4's matching, which counted it as one hour, so it never appeared.
+2. Discord does not notify for edits: confirmed, cancelled, ready-team and short-team news now
+   replaces the member's DM with a new one. Other changes still edit it.
+
 ### Open items for the owner
 
-1. **Most adverts may never attach (G4 rule).** An advert needs to cover the whole two-hour
-   session, and one without an end counts as one hour, so only adverts stating two hours or more
-   show on the Scrims page or send "opponent found". The old bot matched on the advert's own
-   interval. Should an advert with only a start time attach to the session beginning then?
-2. **Edited DMs do not notify.** As designed, a confirmation, cancellation or lost player edits an
-   existing DM silently. Should those delete it and send a new one, so Discord alerts?
-3. Python rollback environment and pushing are still open (see G1).
+- Python rollback environment and pushing are still open (see G1).
 
 ### Notes for later groups
 

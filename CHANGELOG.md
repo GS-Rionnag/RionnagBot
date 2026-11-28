@@ -12,6 +12,8 @@
 - Move The Third Eye's `/uwuify` into the Node app with a checked port of uwuify 1.3.1; copy
   saved locks once into a new file without changing the old one.
 - Database migration 4.
+- Owner decisions: send confirmed, cancelled, ready-team and short-team news as a new DM in place
+  of the old one, and attach adverts with only a start time to the session beginning then.
 
 ## 2026-11-28 - rework Scrims and owner dashboard (`rework` branch)
 

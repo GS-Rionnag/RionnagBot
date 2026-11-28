@@ -249,8 +249,9 @@ Scrim collection (feeds the Scrims page) **(owner: make it work again)**
      schema and validation as today.
   3. The rules from the current prompt are kept: both an explicit rank and an exact start are needed;
      ignore Overwatch ranks, cancelled/filled/past offers; never guess dates or zones.
-- Node attaches each offer to the candidate times it covers (full interval covered; offers without an
-  end last one hour). Recompute when offers or availability change, not per page load.
+- Node attaches each offer to the candidate times it covers (full interval covered). An offer with
+  only a start time attaches to the session beginning then, or at the next half hour **(owner,
+  2026-11-28)**. Recompute when offers or availability change, not per page load.
   **(designer's call)**
 - When our own advert is posted, the sidecar validates current membership and profiles before sending
   and never auto-retries an uncertain send (it reconciles from account history instead), as today.
@@ -263,6 +264,8 @@ confirmed scrims, cancel, advert status; review queue is in Discord, not here.
 Discord only notifies, and every notification links to the site. **(owner)**
 
 - One DM per member per scrim time, edited as the state changes; deleted after the session ends.
+- Edits do not notify, so important news replaces that DM with a new one: a scrim confirmed or
+  cancelled, and for the owner a team ready or a confirmed team short **(owner, 2026-11-28)**.
 - **Opponent found (owner):** when an advert appears for a time a player fits and that time's team
   isn't full, the player gets a DM ("A scrim Sat 8pm fits you, 4/6 in. Join on the site."). Joining
   happens only on the site. No channel post for this. **(designer's call)** Not sent to players who

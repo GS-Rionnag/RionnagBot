@@ -64,7 +64,7 @@ and as soon as something changes.
 | Application review | One post per waiting application in the game's review channel, updated when the applicant edits. The game's managers and the server owner decide; nobody else, and only the owner may review themselves. The owner's own application is accepted at once. |
 | Roles | Accepting gives the tryout role. `/promote` moves tryout to team, then team to manager (managers keep the team role). Role IDs are in `config/games.json`. |
 | Joining | Nothing happens and there is no gate. What newcomers see is set by the server's `@everyone` permissions. |
-| DMs | One per member per scrim time, edited as it changes and deleted when the session ends: opponent found, confirmed, cancelled, and for the owner a ready or short team. One short DM per application decision. |
+| DMs | One per member per scrim time, deleted when the session ends: opponent found, confirmed, cancelled, and for the owner a ready or short team. Changes edit it, except that confirmed, cancelled, ready and short replace it with a new DM so Discord notifies. One short DM per application decision. |
 | The Third Eye | `/uwuify member` (Manage Messages) toggles a lock, as described in [its README](../docs/servers/third_eye/README.md). Locked IDs are in `data/servers/third_eye/uwu-locks.sqlite3`, copied once from the Python bot's `locks.sqlite3`, which is only read. |
 
 Settings in `esports.env`:
