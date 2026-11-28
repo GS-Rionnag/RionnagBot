@@ -1,4 +1,4 @@
-import { SCRIM_ROLES, type ScrimRole } from '../../../../scrims.ts';
+import { SCRIM_ROLES, type ScrimRole } from '../../../scrims.ts';
 
 export interface Volunteer {
 	discordId: string;

@@ -1,5 +1,5 @@
-/** The runtime retries every few seconds, so a lasting problem is logged only once an hour. */
-import type { Logger } from '../../log.ts';
+/** Repeated passes retry every few seconds, so a lasting problem is logged only once an hour. */
+import type { Logger } from './log.ts';
 
 export type Warn = (key: string, message: string, cause?: unknown) => void;
 

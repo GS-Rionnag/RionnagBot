@@ -1,7 +1,7 @@
 import {
 	DAY_SECONDS, HORIZON_SECONDS, SESSION_SECONDS, SLOT_SECONDS, type Opponent
-} from '../../../../scrims.ts';
-import type { Db } from '../../../db/index.ts';
+} from '../../../scrims.ts';
+import type { Db } from '../../db/index.ts';
 
 type Offer = Opponent & { startsAt: number; endsAt: number | null };
 type Snapshot = ReadonlyMap<number, readonly Opponent[]>;

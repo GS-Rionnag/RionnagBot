@@ -8,7 +8,6 @@ writes the RIONNAG scrim feed and advert queue through SQLite WAL.
 | Guild | Module under `app/src/lib/server/servers/` | Private state |
 | --- | --- | --- |
 | RIONNAG eSports | `rionnag/` | `data/servers/rionnag/esports.sqlite3` |
-| The Third Eye | `third_eye/` | `data/servers/third_eye/uwu-locks.sqlite3` |
 
 The [guild registry](../app/src/lib/server/bot/registry.ts) binds guild IDs, modules and data
 directories. The client combines each module's required intents. The
@@ -28,4 +27,4 @@ before opening its gateway.
 3. Use the profile's private data directory and document its authorization rules.
 4. Verify guild isolation with temporary data before restarting the installed supervisor.
 
-See [RIONNAG architecture](servers/rionnag/architecture.md) and [The Third Eye](servers/third_eye/README.md).
+See [RIONNAG architecture](servers/rionnag/architecture.md).

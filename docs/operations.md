@@ -20,8 +20,7 @@ The service controls apply to owned process trees. Keep the Windows host awake a
 ## Readiness
 
 Check supervisor status, then inspect the private service log for a fresh gateway connection and
-guild command sync. Expect `/site` and `/promote` in RIONNAG, and `/uwuify` in The Third Eye.
-Use command sync mode `upsert` for normal operation. The cutover used `replace` once to retire
+command sync. Use command sync mode `upsert` for normal operation. The cutover used `replace` once to retire
 old registrations, including global commands. Keep raw logs in `app/.runtime/logs/`.
 
 Check the site via `http://127.0.0.1:8100` and the sidecar via
@@ -42,7 +41,6 @@ during cutover, and the owner retired that runtime. The old RIONNAG databases ar
 outside the live system.
 
 See [RIONNAG operations](servers/rionnag/operations.md) for the site, collector and rebuild.
-See [The Third Eye](servers/third_eye/README.md) for its one-time lock migration.
 
 ## Publication
 

@@ -15,7 +15,7 @@ half-finished. The coordinator records lane launches, merges and owner decisions
 - [ ] 0.1  - [ ] 0.2
 
 ## Lane 1: Foundation
-- [x] 1.1  - [x] 1.2  - [x] 1.3  - [ ] 1.4
+- [x] 1.1  - [x] 1.2  - [x] 1.3  - [x] 1.4  - [x] lane complete
 
 - 1.1 done: baseline schema in `app/src/lib/server/db/001-baseline.ts` (plus `scrim_advert_seen(guild_id, ...)`,
   which the moved DM code needs); database is `data/esports.sqlite3`. Next: 1.2. Half-finished: code that
@@ -25,6 +25,31 @@ half-finished. The coordinator records lane launches, merges and owner decisions
   broken until 1.3 and 1.4.
 - 1.3 done: /uwuify is features/uwuify with per-server locks in `uwu_locks`. Next: 1.4. Half-finished: the
   old servers/ modules, scrim code, routes and their tests are still to be removed or moved.
+- 1.4 done: scrim and DM code is in features/scrims/ and team-scoped; old modules, routes and Third Eye
+  mentions in lane 1 folders are gone; app verify passes (434 tests). Next: lanes 2 and 3. Nothing
+  half-finished in app/.
+
+Lane 1 notes for later lanes (differences from the plan):
+- Teams must exist before votes: every features/scrims function now takes guildId, and eligibility is
+  team membership plus a profile with a game account. Lane 4 does not need to add guild_id again.
+- Gone with their tables, for lane 4 to replace: owner ready/short-team events, advert_queue,
+  the /scrims and /owner/scrims pages and MyScrims.svelte (old UI is at commit 3bb6e37), and the loop
+  that ran planNotifications, deliverNotifications, expiry and trash. Nothing calls them yet, nothing
+  reacts to a profile save, and nobody is told when a confirmed team loses a player.
+- features/scrims/advert.ts (old LFS text) was moved unchanged and is unused; delete it in lane 4.
+- DM subjects are scrim:<guild_id>:<start>; their links point at /team/<guild_id>/scrims (lane 4).
+  Opponent-found DMs to non-joiners are kept, per team. Lane 4 should confirm they are still wanted.
+- Site sign-in is still limited to the Rionnag server (RIONNAG_GUILD_ID in services.ts) until lane 2.
+  Services no longer has guildOwner or changed().
+- bot/router.ts handles commands and components only. Autocomplete goes through events.interactionCreate.
+- Schema extras: scrim_advert_seen table; one listed advert item per team and start; one open outreach
+  per team and start; one notified or linked owner_queue row; conversations.guild_id is set exactly
+  when kind is forum. advert_post.channel_id is NOT NULL and no row is seeded.
+- Until lane 3: sidecar/tests/test_adverts.py fails against the new schema (11 errors, no applications
+  table), and the sidecar waits for schema version 5 if ADVERT_SEND_ENABLED is on. The supervisor no
+  longer passes the two guild arguments.
+- For lane 7: docs/superpowers older files still mention the removed server; README.md, AGENTS.md and
+  docs/ still describe the single-server design.
 
 ## Lane 2: Teams and site
 - [ ] 2.1  - [ ] 2.2  - [ ] 2.3  - [ ] 2.4  - [ ] 2.5

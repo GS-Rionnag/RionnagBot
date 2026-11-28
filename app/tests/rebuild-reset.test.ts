@@ -2,8 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
-import { getApplication, getProfile } from '../src/lib/server/profiles/store.ts';
+import type { Db } from '../src/lib/server/db/index.ts';
 import {
 	applyRoleReset,
 	formatRoleReset,
@@ -13,7 +12,9 @@ import { applySiteReset, planSiteReset } from '../src/lib/server/servers/rionnag
 import { fetchSnapshot } from '../src/lib/server/servers/rionnag/rebuild/snapshot.ts';
 import { silentLogger } from './helpers.ts';
 import { BOT, BOT_ROLE, fakeRest, GUILD, OTHER_BOT, OWNER, writesOf } from './rebuild-fake.ts';
-import { addPlayer, NOW, OWNER as SITE_OWNER, readyTeam, START } from './scrim-fixtures.ts';
+import {
+	addLegacyPlayer, NOW, openLegacySite, readyLegacyTeam, SITE_OWNER, START
+} from './legacy-site.ts';
 
 const VISITOR = '1554272420959879188';
 const BOOSTER = '300000000000000009';
@@ -116,7 +117,7 @@ describe('site reset', () => {
 	let db: Db;
 	beforeEach(() => {
 		folder = mkdtempSync(join(tmpdir(), 'esports-reset-'));
-		db = openDatabase(join(folder, 'db.sqlite3'));
+		db = openLegacySite(join(folder, 'db.sqlite3'));
 	});
 	afterEach(() => {
 		db.close();
@@ -124,8 +125,8 @@ describe('site reset', () => {
 	});
 
 	it('wipes every member including the owner and queues tracked Discord messages for cleanup', () => {
-		const ids = readyTeam(db);
-		expect(addPlayer(db, 99)).toBe(SITE_OWNER);
+		const ids = readyLegacyTeam(db);
+		expect(addLegacyPlayer(db, 99)).toBe(SITE_OWNER);
 		db.prepare("UPDATE applications SET review_channel_id = '1', review_message_id = '2' WHERE discord_id = ?").run(ids[0]);
 		db.prepare("INSERT INTO web_sessions VALUES ('fake-token-hash', ?, ?, ?)").run(SITE_OWNER, NOW, NOW + 3600);
 		db.prepare("INSERT INTO availability VALUES (?, 'marvel-rivals', 1, 720, 840)").run(SITE_OWNER);
@@ -138,15 +139,16 @@ describe('site reset', () => {
 		expect(JSON.stringify(plan)).not.toContain('fake-token-hash');
 		expect(applySiteReset(db, plan)).toBe(true);
 		expect(Object.values(planSiteReset(db).counts).every((count) => count === 0)).toBe(true);
-		expect(getApplication(db, ids[0], 'marvel-rivals')).toBeNull();
-		expect(getProfile(db, SITE_OWNER, 'marvel-rivals')).toBeNull();
+		expect(ids).toHaveLength(6);
+		expect(db.prepare('SELECT count(*) FROM applications').pluck().get()).toBe(0);
+		expect(db.prepare('SELECT count(*) FROM profiles').pluck().get()).toBe(0);
 		expect(db.prepare('SELECT message_id FROM discord_trash ORDER BY message_id').pluck().all()).toEqual(['2', '4']);
 		expect(db.prepare('SELECT last_message_id FROM feed_history').pluck().all()).toEqual(['6']);
 	});
 
 	it('binds booking IDs and deletes their players and advert jobs', () => {
-		readyTeam(db);
-		addPlayer(db, 99);
+		readyLegacyTeam(db);
+		addLegacyPlayer(db, 99);
 		db.prepare(`INSERT INTO scrim_sessions (id, game, starts_at, ends_at, status, confirmed_by, confirmed_at)
 			VALUES (1, 'marvel-rivals', ?, ?, 'confirmed', ?, ?)`).run(START, START + 7200, SITE_OWNER, NOW);
 		db.prepare(`INSERT INTO session_players (session_id, discord_id, role, status, updated_at)
@@ -161,7 +163,7 @@ describe('site reset', () => {
 	});
 
 	it('refuses a stale manifest inside the write transaction even when the row counts match', () => {
-		const [first] = readyTeam(db);
+		const [first] = readyLegacyTeam(db);
 		const plan = planSiteReset(db);
 		db.prepare('UPDATE applications SET revision = revision + 1 WHERE discord_id = ?').run(first);
 		const updated = planSiteReset(db);

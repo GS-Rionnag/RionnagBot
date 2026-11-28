@@ -9,7 +9,7 @@
 
 <section class="card hero">
 	<h1>Play with RIONNAG eSports</h1>
-	<p>Sign up for the team, say when you can play, and check your status any time.</p>
+	<p>Set up your profile and say when you can play.</p>
 	{#if data.problem}
 		<p class="notice bad" role="alert">{data.problem}</p>
 	{/if}
@@ -18,16 +18,15 @@
 	</a>
 	<p class="hint">
 		You need to be in the RIONNAG eSports Discord server. We only see your Discord name and
-		picture. Signing up is optional: you can chat in Discord without it.
+		picture. A profile is optional: you can chat in Discord without it.
 	</p>
 </section>
 
 <section class="card">
-	<h2>How signing up works</h2>
+	<h2>How it works</h2>
 	<ol>
 		<li><strong>Log in</strong> with your Discord account.</li>
 		<li><strong>Fill in one page:</strong> your game account, your role and your free times.</li>
-		<li><strong>A manager reviews it.</strong> The result shows on this site.</li>
 	</ol>
 </section>
 

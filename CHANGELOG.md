@@ -1,10 +1,20 @@
 # Change timeline
 
+## 2026-11-28 - multi-team foundation (`mt/foundation`, not live)
+
+- Start a new multi-team database (`data/esports.sqlite3`) with one baseline schema; every
+  team-owned row carries its server ID.
+- Load bot features globally: commands register for every server and buttons route by feature.
+  `/uwuify` now works in any server, with separate locks per server.
+- Remove the single-server modules, application review, `/site`, `/promote` and the owner and
+  scrim pages. Keep the team-scoped scrim and DM rules for the later lanes to wire up.
+- Config drops the server and review-channel settings and adds optional `OWNER_DISCORD_ID`.
+
 ## 2026-11-28 - live site and Discord cutover
 
 - Deploy the Node site and single Discord gateway with the supervised Python sidecar.
 - Retire legacy command registrations and start the approved RIONNAG layout with fresh site
-  member data. Preserve the collector feed and The Third Eye's lock migration.
+  member data. Preserve the collector feed.
 - Serve the site through Cloudflare with Discord OAuth, and enable RIONNAG member DMs.
 - Document the new Windows supervisor, guild permissions, and publication checks.
 
@@ -39,8 +49,7 @@
 - Send nothing until a review channel (`MARVEL_RIVALS_REVIEW_CHANNEL_ID`) and DM recipients
   (`DM_RECIPIENTS`) are configured.
 - No join gate in the new bot.
-- Move The Third Eye's `/uwuify` into the Node app with a checked port of uwuify 1.3.1; copy
-  saved locks once into a new file without changing the old one.
+- Move `/uwuify` into the Node app with a checked port of uwuify 1.3.1.
 - Database migration 4.
 - Owner decisions: send confirmed, cancelled, ready-team and short-team news as a new DM in place
   of the old one, and attach adverts with only a start time to the session beginning then.
@@ -85,26 +94,21 @@
 
 ## 2026-10-30 - one service with isolated server modules
 
-- Load Rionnag eSports and The Third Eye from an explicit server registry through the existing bot service.
+- Load each server from an explicit server registry through the existing bot service.
 - Register commands directly to each guild, disable global fallback and reject cross-server command objects.
-- Move Third Eye's uwu toggle, URL-only bypass, webhook handling and private lock storage into this checkout.
+- Move the uwu toggle, URL-only bypass, webhook handling and private lock storage into this checkout.
 - Preserve saved uwu locks with a one-time SQLite migration and retire the standalone client.
 - Separate shared docs/agent instructions from Rionnag-only roles, forms, onboarding and scrim policies;
   document how to add another server without another process or copied organization rules.
 
-## 2026-10-29 - run The Third Eye independently
+## 2026-10-29 - run separate guild extensions independently
 
 - Remove trollbot from this environment and stop loading external guild extensions.
-- Run The Third Eye in its own environment/background process, sharing only the Discord identity.
 - Keep Rionnag's supervisor, collector and guild command registry independent.
 
 ## 2026-10-29 - host separate guild command extensions
 
 - Discover installed `rionnag.guild_extensions` packages after syncing Rionnag's isolated commands.
-- Share the existing supervised connection with The Third Eye's separate trollbot project,
-  whose moderator-only uwu lock/unlock commands register only in that server.
-- Enable Message Content when extensions are installed so The Third Eye can replace locked
-  members' new messages through webhooks; Rionnag workflows remain scoped to Rionnag.
 
 ## 2026-10-21 - pin scrim detection to the creator
 

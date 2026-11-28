@@ -1,8 +1,8 @@
-import { availabilityIntervals, type Block } from '../../../../availability.ts';
+import { availabilityIntervals, type Block } from '../../../availability.ts';
 import {
 	DAY_SECONDS, HORIZON_SECONDS, SCRIM_GAME, SCRIM_ROLES, SESSION_SECONDS, SLOT_SECONDS, type ScrimRole
-} from '../../../../scrims.ts';
-import type { Db } from '../../../db/index.ts';
+} from '../../../scrims.ts';
+import type { Db } from '../../db/index.ts';
 import type { Volunteer } from './lineup.ts';
 
 const role = (value: string | null): ScrimRole | null =>
@@ -14,13 +14,13 @@ type ProfileRow = Omit<Volunteer, 'bestRole' | 'secondRole'> & {
 	timeZone: string;
 };
 
+/** Everyone on the team, whatever their tier, whose profile names a game account. */
 const ELIGIBLE = `
 	SELECT m.discord_id AS discordId, m.display_name AS displayName,
 		p.best_role AS bestRole, p.second_role AS secondRole, p.time_zone AS timeZone
-	FROM profiles p JOIN members m USING (discord_id)
-	JOIN applications a ON a.discord_id = p.discord_id AND a.game = p.game
-	WHERE p.game = @game AND a.status = 'accepted' AND p.account_uid = a.account_uid
-		AND length(p.account_name) > 0`;
+	FROM team_members t JOIN members m USING (discord_id)
+	JOIN profiles p ON p.discord_id = t.discord_id AND p.game = @game
+	WHERE t.guild_id = @guildId AND length(p.account_uid) > 0 AND length(p.account_name) > 0`;
 
 function player(row: ProfileRow): (Volunteer & { timeZone: string }) | undefined {
 	const bestRole = role(row.bestRole);
@@ -29,19 +29,19 @@ function player(row: ProfileRow): (Volunteer & { timeZone: string }) | undefined
 	return { ...row, bestRole, secondRole };
 }
 
-export function eligibleMember(db: Db, discordId: string) {
-	const row = db.prepare(ELIGIBLE + ' AND p.discord_id = @discordId')
-		.get({ game: SCRIM_GAME, discordId }) as ProfileRow | undefined;
+export function eligibleMember(db: Db, guildId: string, discordId: string) {
+	const row = db.prepare(ELIGIBLE + ' AND t.discord_id = @discordId')
+		.get({ game: SCRIM_GAME, guildId, discordId }) as ProfileRow | undefined;
 	return row && player(row);
 }
 
-export function volunteersAt(db: Db, start: number): Volunteer[] {
+export function volunteersAt(db: Db, guildId: string, start: number): Volunteer[] {
 	const rows = db.prepare(ELIGIBLE + `
-		AND EXISTS (SELECT 1 FROM host_votes v WHERE v.game = p.game
-			AND v.discord_id = p.discord_id AND v.starts_at = @start)
-		ORDER BY (SELECT created_at FROM host_votes WHERE game = p.game
-			AND discord_id = p.discord_id AND starts_at = @start), p.discord_id
-	`).all({ game: SCRIM_GAME, start }) as ProfileRow[];
+		AND EXISTS (SELECT 1 FROM host_votes v WHERE v.guild_id = t.guild_id
+			AND v.discord_id = t.discord_id AND v.starts_at = @start)
+		ORDER BY (SELECT created_at FROM host_votes WHERE guild_id = t.guild_id
+			AND discord_id = t.discord_id AND starts_at = @start), t.discord_id
+	`).all({ game: SCRIM_GAME, guildId, start }) as ProfileRow[];
 	return rows.map(player).filter((volunteer) => volunteer !== undefined);
 }
 
@@ -77,12 +77,12 @@ export function availableStarts(blocks: readonly Block[], timeZone: string, now:
 	return starts;
 }
 
-export function availableNonJoiners(db: Db, start: number, now: number): string[] {
+export function availableNonJoiners(db: Db, guildId: string, start: number, now: number): string[] {
 	const rows = db.prepare(ELIGIBLE + `
-		AND NOT EXISTS (SELECT 1 FROM host_votes v WHERE v.game = p.game
-			AND v.discord_id = p.discord_id AND v.starts_at = @start)
+		AND NOT EXISTS (SELECT 1 FROM host_votes v WHERE v.guild_id = t.guild_id
+			AND v.discord_id = t.discord_id AND v.starts_at = @start)
 		ORDER BY m.discord_id
-	`).all({ game: SCRIM_GAME, start }) as ProfileRow[];
+	`).all({ game: SCRIM_GAME, guildId, start }) as ProfileRow[];
 	return rows.filter((row) => player(row) &&
 		availableStarts(memberBlocks(db, row.discordId), row.timeZone, now).has(start))
 		.map(({ discordId }) => discordId);

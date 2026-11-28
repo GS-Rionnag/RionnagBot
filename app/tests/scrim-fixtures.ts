@@ -1,29 +1,50 @@
 import { SCRIM_GAME, SCRIM_ROLES, SESSION_SECONDS, SLOT_SECONDS, type ScrimRole } from '../src/lib/scrims.ts';
 import type { Block } from '../src/lib/availability.ts';
 import type { Db } from '../src/lib/server/db/index.ts';
-import { saveSignup, type ApplicationStatus } from '../src/lib/server/profiles/store.ts';
-import { lineupKey, setVote } from '../src/lib/server/servers/rionnag/scrims/booking.ts';
-import { volunteersAt } from '../src/lib/server/servers/rionnag/scrims/eligibility.ts';
-import { selectLineup } from '../src/lib/server/servers/rionnag/scrims/lineup.ts';
+import { lineupKey, setVote } from '../src/lib/server/features/scrims/booking.ts';
+import { volunteersAt } from '../src/lib/server/features/scrims/eligibility.ts';
+import { selectLineup } from '../src/lib/server/features/scrims/lineup.ts';
+import { saveProfile } from '../src/lib/server/profiles/store.ts';
 import { upsertMember } from '../src/lib/server/web/members.ts';
 
 export const NOW = Date.parse('2026-11-28T18:00:00Z') / 1000;
 export const START = NOW + SLOT_SECONDS;
-export const OWNER = '100000000000000099';
+export const GUILD = '200000000000000001';
+export const OTHER_GUILD = '200000000000000002';
+export const MANAGER = '100000000000000099';
 export const playerId = (index: number) => String(100000000000000000n + BigInt(index));
+
+export type Tier = 'tryout' | 'member' | 'manager';
+
+export function addTeam(db: Db, guildId = GUILD) {
+	db.prepare(
+		`INSERT INTO teams(guild_id, game, name, rank_min, rank_max, invite_code, created_by, created_at)
+		VALUES (?, ?, 'Team', 'Diamond I', 'Grandmaster III', ?, ?, ?) ON CONFLICT DO NOTHING`
+	).run(guildId, SCRIM_GAME, `invite-${guildId}`, MANAGER, NOW);
+	return guildId;
+}
+
+export function joinTeam(db: Db, discordId: string, tier: Tier = 'member', guildId = GUILD) {
+	addTeam(db, guildId);
+	db.prepare(
+		'INSERT INTO team_members(guild_id, discord_id, tier, joined_at) VALUES (?, ?, ?, ?)'
+	).run(guildId, discordId, tier, NOW);
+}
 
 export function addPlayer(db: Db, index: number, options: {
 	bestRole?: ScrimRole;
 	secondRole?: ScrimRole;
-	status?: ApplicationStatus;
 	availability?: Block[];
+	/** Null leaves the player off the team. */
+	tier?: Tier | null;
+	guildId?: string;
 } = {}) {
+	const { tier = 'member', guildId = GUILD } = options;
 	const id = playerId(index);
 	upsertMember(db, { id, username: `player${index}`, displayName: `Player ${index}`, avatar: null }, NOW);
-	saveSignup(db, {
+	saveProfile(db, {
 		discordId: id,
 		game: SCRIM_GAME,
-		expectedStatus: 'none',
 		input: {
 			account: { uid: String(index), name: `Account ${index}` },
 			timeZone: 'UTC',
@@ -33,19 +54,21 @@ export function addPlayer(db: Db, index: number, options: {
 			answers: {}
 		}
 	}, NOW);
-	db.prepare('UPDATE applications SET status = ? WHERE discord_id = ?').run(options.status ?? 'accepted', id);
+	addTeam(db, guildId);
+	if (tier) joinTeam(db, id, tier, guildId);
 	return id;
 }
 
-export function readyTeam(db: Db, start = START) {
+export function readyTeam(db: Db, start = START, guildId = GUILD) {
 	const ids = Array.from({ length: 6 }, (_, index) =>
-		addPlayer(db, index + 1, { bestRole: SCRIM_ROLES[Math.floor(index / 2)] })
+		addPlayer(db, index + 1, { bestRole: SCRIM_ROLES[Math.floor(index / 2)], guildId })
 	);
-	for (const id of ids) setVote(db, id, start, true, NOW);
+	for (const id of ids) setVote(db, guildId, id, start, true, NOW);
 	return ids;
 }
 
-export const currentKey = (db: Db, start = START) => lineupKey(selectLineup(volunteersAt(db, start)));
+export const currentKey = (db: Db, start = START, guildId = GUILD) =>
+	lineupKey(selectLineup(volunteersAt(db, guildId, start)));
 
 export function addOffer(db: Db, messageId: string, start = START, end: number | null = start + SESSION_SECONDS, options: {
 	url?: string;

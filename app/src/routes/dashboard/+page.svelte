@@ -1,35 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { DAY_NAMES } from '#lib/availability.ts';
-	import MyScrims from '#lib/components/MyScrims.svelte';
-	import { SCRIM_GAME } from '#lib/scrims.ts';
 	import { zoneLabel } from '#lib/time.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-
-	const STATUS = {
-		none: {
-			badge: 'Not signed up',
-			text: 'Sign up to join the team. It takes a few minutes, all on one page.',
-			action: 'Sign up'
-		},
-		pending: {
-			badge: 'Waiting for review',
-			text: 'Your application was sent. A manager will review it in Discord. You can still change it.',
-			action: 'Edit my application'
-		},
-		accepted: {
-			badge: 'Accepted',
-			text: "You're on the team! Keep your free times up to date.",
-			action: 'Edit my profile'
-		},
-		rejected: {
-			badge: 'Not accepted',
-			text: "Your application wasn't accepted this time. You can update it and apply again.",
-			action: 'Update and apply again'
-		}
-	};
 </script>
 
 <svelte:head><title>My dashboard · RIONNAG eSports</title></svelte:head>
@@ -40,27 +15,25 @@
 {/if}
 
 {#each data.games as game (game.key)}
-	{@const status = STATUS[game.status]}
 	<section class="card" aria-labelledby="status-{game.key}">
-		<div class="title">
-			<h2 id="status-{game.key}">{game.name}</h2>
-			<span class="badge {game.status}">{status.badge}</span>
-		</div>
-		<p>{status.text}</p>
+		<h2 id="status-{game.key}">{game.name}</h2>
+		<p>
+			{game.profile
+				? 'Keep your free times up to date.'
+				: 'Set up your profile. It takes a few minutes, all on one page.'}
+		</p>
 		{#if game.missing.length}
 			<p class="notice warn">Please update your profile. Missing: {game.missing.join(', ')}.</p>
 		{/if}
 		<a
 			class="button"
-			class:secondary={game.status === 'accepted' || game.status === 'pending'}
+			class:secondary={game.profile}
 			href={resolve('/profile/[game]', { game: game.key })}
 		>
-			{status.action}
+			{game.profile ? 'Edit my profile' : 'Set up my profile'}
 		</a>
 	</section>
 {/each}
-
-<MyScrims bookings={data.bookings} timeZone={data.games.find((game) => game.key === SCRIM_GAME)?.profile?.timeZone ?? 'UTC'} />
 
 {#each data.games as game (game.key)}
 	{#if game.profile}
@@ -98,36 +71,6 @@
 {/each}
 
 <style>
-	.title {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 0.5rem;
-	}
-	.title h2 {
-		margin: 0;
-	}
-	.badge {
-		padding: 0.2rem 0.75rem;
-		border-radius: 999px;
-		font-size: 0.9rem;
-		font-weight: 650;
-		background: var(--sunken);
-	}
-	.badge.pending {
-		color: var(--warn);
-		background: var(--warn-soft);
-	}
-	.badge.accepted {
-		color: var(--ok);
-		background: var(--ok-soft);
-	}
-	.badge.rejected {
-		color: var(--bad);
-		background: var(--bad-soft);
-	}
 	dl {
 		display: grid;
 		grid-template-columns: minmax(7rem, auto) 1fr;

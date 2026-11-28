@@ -2,19 +2,17 @@
 import { createHash } from 'node:crypto';
 import type { DmRecipients } from '../../../config.ts';
 import type { Db } from '../../../db/index.ts';
-import { getGame } from '../../../forms/games.ts';
-import { getApplication } from '../../../profiles/store.ts';
-import { nonceFor, type RionnagDiscord } from '../discord.ts';
-import type { Warn } from '../warn.ts';
-import { decisionMessage, scrimNotice, type Notice } from './message.ts';
+import type { Warn } from '../../../warn.ts';
+import { nonceFor, type DmDiscord } from './discord.ts';
+import { scrimNotice } from './message.ts';
+import { SCRIM_SUBJECT } from './plan.ts';
 
 export interface DeliveryDeps {
 	db: Db;
-	discord: RionnagDiscord;
+	discord: DmDiscord;
 	/** Who may be sent or have edited a DM. Removing our own messages is always allowed. */
 	recipients: DmRecipients;
 	publicOrigin: string;
-	ownerId: string | null;
 	now: number;
 	warn: Warn;
 }
@@ -28,25 +26,15 @@ interface Row {
 	status: 'pending' | 'sent';
 }
 
-const SCRIM = /^scrim:(\d+)$/;
-const DECISION = /^application:([a-z0-9-]+):\d+:(accepted|rejected)$/;
-
 /** Null when the subject no longer describes anything. */
-function noticeFor(deps: DeliveryDeps, row: Row): Notice | null {
-	const scrim = SCRIM.exec(row.subject);
-	if (scrim) return scrimNotice(deps.db, row.discordId, Number(scrim[1]), deps);
-	const [, key, decision] = DECISION.exec(row.subject) ?? [];
-	const game = key ? getGame(key) : null;
-	if (!game || getApplication(deps.db, row.discordId, game.key)?.status !== decision) return null;
-	return {
-		notable: true,
-		message: decisionMessage(game, decision as 'accepted' | 'rejected', deps.publicOrigin)
-	};
+function noticeFor(deps: DeliveryDeps, row: Row) {
+	const [, guildId, start] = SCRIM_SUBJECT.exec(row.subject) ?? [];
+	return guildId ? scrimNotice(deps.db, row.discordId, guildId, Number(start), deps) : null;
 }
 
 export async function deliverNotifications(deps: DeliveryDeps): Promise<void> {
 	const { db, discord, recipients, now, warn } = deps;
-	// Decision DMs are final once sent; scrim DMs follow the scrim until the session ends.
+	// A DM follows its scrim time until the session ends.
 	// `state` holds a hash of what the DM shows, then the alerts already delivered.
 	const rows = db
 		.prepare(
@@ -120,7 +108,7 @@ export async function deliverNotifications(deps: DeliveryDeps): Promise<void> {
 /** Scrim DMs are deleted once their session has ended. */
 export async function removeExpiredNotifications(
 	db: Db,
-	discord: RionnagDiscord,
+	discord: DmDiscord,
 	now: number,
 	warn: Warn
 ): Promise<void> {
@@ -147,7 +135,7 @@ export async function removeExpiredNotifications(
 	}
 }
 
-export async function emptyTrash(db: Db, discord: RionnagDiscord, warn: Warn): Promise<void> {
+export async function emptyTrash(db: Db, discord: DmDiscord, warn: Warn): Promise<void> {
 	const rows = db
 		.prepare('SELECT channel_id AS channelId, message_id AS messageId FROM discord_trash ORDER BY message_id')
 		.all() as { channelId: string; messageId: string }[];
