@@ -84,8 +84,9 @@ async function start(options: StartOptions) {
 			}
 			lock = await (options.acquireGatewayLock?.() ?? acquireLock(GATEWAY_LOCK));
 			if (!lock) throw new Error('Another instance of this bot is already running.');
-			const features = loadFeatures(buildFeatures());
-			bot = await startBot({ config, features, log: createLogger('bot') });
+			const botLog = createLogger('bot');
+			const features = loadFeatures(buildFeatures({ db, log: botLog }));
+			bot = await startBot({ config, features, log: botLog });
 		} else {
 			log.info(dev ? 'Dev server: bot stays offline' : 'BOT_ENABLED is false: bot stays offline');
 		}

@@ -1,7 +1,7 @@
 /**
- * The text transform of The Third Eye's uwu lock: a port of StarrFox/uwuify 1.3.1 with its
- * smiley, "yu" and stutter options, checked against that library's outputs
- * (tests/fixtures/generate-uwu.py).
+ * The text transform of the uwu lock: a port of StarrFox/uwuify 1.3.1 with its smiley, "yu"
+ * and stutter options, checked against outputs recorded from that library
+ * (tests/fixtures/uwu.json).
  *
  * MIT License, Copyright (c) 2020 StarrFox. Permission is hereby granted, free of charge, to
  * any person obtaining a copy of this software and associated documentation files (the

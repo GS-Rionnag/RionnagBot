@@ -14,7 +14,7 @@ import {
 	type Webhook
 } from 'discord.js';
 import type { Logger } from '../../log.ts';
-import type { Locks } from './locks.ts';
+import type { UwuLocks } from './locks.ts';
 import { onlyUrls } from './text.ts';
 import { uwuify } from './uwuify.ts';
 
@@ -31,11 +31,13 @@ const MAX_TEXT = 2000;
 const MAX_FILES = 10;
 
 export function createReposter(deps: {
-	locks: () => Locks | null;
+	locks: UwuLocks;
 	log: Logger;
 	download: Download;
 }): (message: Message) => Promise<void> {
-	const { log, download } = deps;
+	const { locks, log, download } = deps;
+	const locked = (message: Message) =>
+		message.guildId !== null && locks.has(message.guildId, message.author.id);
 	const webhooks = new Map<string, Webhook>();
 	/** The last replacement in each channel, so copies keep the order of the originals. */
 	const queues = new Map<string, Promise<void>>();
@@ -49,7 +51,7 @@ export function createReposter(deps: {
 			hook = (existing ??
 				(await channel.createWebhook({
 					name: HOOK_NAME,
-					reason: 'The Third Eye uwu lock command'
+					reason: 'UwU lock command'
 				}))) as Webhook;
 			webhooks.set(channel.id, hook);
 		}
@@ -62,7 +64,7 @@ export function createReposter(deps: {
 		threadId: string | undefined
 	) {
 		// Unlocked while an earlier message was being replaced.
-		if (!deps.locks()?.has(message.author.id)) return;
+		if (!locked(message)) return;
 		try {
 			const files: AttachmentBuilder[] = [];
 			for (const attachment of message.attachments.values()) {
@@ -106,7 +108,7 @@ export function createReposter(deps: {
 
 	return async (message) => {
 		if (message.author.bot || message.webhookId || !message.guild) return;
-		if (!deps.locks()?.has(message.author.id)) return;
+		if (!locked(message)) return;
 		if (message.type !== MessageType.Default && message.type !== MessageType.Reply) return;
 		if (message.stickers.size || message.poll) return;
 		if (!message.content && !message.attachments.size) return;

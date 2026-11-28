@@ -90,7 +90,7 @@ describe('startServices', () => {
 		expect(bot.start).toHaveBeenCalledTimes(1);
 		const [passed] = bot.start.mock.calls[0];
 		expect(passed.config.clientId).toBe(clientId);
-		expect(passed.features.commands).toBeInstanceOf(Map);
+		expect([...passed.features.commands.keys()]).toContain('uwuify');
 		expect(await acquireLock(gatewayLock)).toBeNull();
 		const { db, shutdown } = getServices();
 		await shutdown();

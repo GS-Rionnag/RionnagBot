@@ -1,4 +1,4 @@
-/** The Third Eye: the transform matches the Python library, and the repost contract holds. */
+/** /uwuify: the transform matches the Python library, and the repost contract holds. */
 import {
 	ApplicationCommandOptionType,
 	ChannelType,
@@ -10,16 +10,15 @@ import {
 	type ChatInputCommandInteraction,
 	type ClientEvents
 } from 'discord.js';
-import type { Logger } from '../src/lib/server/log.ts';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { thirdEyeModule } from '../src/lib/server/servers/third_eye/index.ts';
-import { openLocks } from '../src/lib/server/servers/third_eye/locks.ts';
-import type { Download } from '../src/lib/server/servers/third_eye/repost.ts';
-import { onlyUrls } from '../src/lib/server/servers/third_eye/text.ts';
-import { SMILEYS, uwuify } from '../src/lib/server/servers/third_eye/uwuify.ts';
+import type { Feature } from '../src/lib/server/bot/types.ts';
+import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
+import { uwuifyFeature } from '../src/lib/server/features/uwuify/index.ts';
+import { createUwuLocks } from '../src/lib/server/features/uwuify/locks.ts';
+import type { Download } from '../src/lib/server/features/uwuify/repost.ts';
+import { onlyUrls } from '../src/lib/server/features/uwuify/text.ts';
+import { SMILEYS, uwuify } from '../src/lib/server/features/uwuify/uwuify.ts';
+import type { Logger } from '../src/lib/server/log.ts';
 import fixtures from './fixtures/uwu.json' with { type: 'json' };
 import { silentLogger } from './helpers.ts';
 
@@ -47,29 +46,23 @@ describe('URL-only messages', () => {
 
 const LOCKED = '1311111111111111111';
 const BOT = '999999999999999999';
+const GUILD = '200000000000000001';
+const OTHER_GUILD = '200000000000000002';
 
-let folder: string;
+let db: Db;
 const fakeLog = () => ({ ...silentLogger, warn: vi.fn<Logger['warn']>(), error: vi.fn<Logger['error']>() });
 let log: ReturnType<typeof fakeLog>;
-const modules: ReturnType<typeof thirdEyeModule>[] = [];
+
 beforeEach(() => {
-	folder = mkdtempSync(join(tmpdir(), 'third-eye-bot-'));
+	db = openDatabase(':memory:');
 	log = fakeLog();
 });
-afterEach(() => {
-	for (const module of modules.splice(0)) module.close();
-	rmSync(folder, { recursive: true, force: true });
-});
+afterEach(() => db.close());
 
-function lock(id = LOCKED) {
-	const locks = openLocks(folder);
-	locks.set(id, true);
-	locks.close();
-}
+const lock = (id = LOCKED, guild = GUILD) => createUwuLocks(db).set(guild, id, true);
 
 function setup(download = vi.fn<Download>(async () => Buffer.from('file'))) {
-	const module = thirdEyeModule({ dataDir: folder, log, download });
-	modules.push(module);
+	const feature = uwuifyFeature({ db, log, download });
 	const hook = {
 		name: 'UwU lock',
 		owner: { id: BOT },
@@ -86,8 +79,8 @@ function setup(download = vi.fn<Download>(async () => Buffer.from('file'))) {
 		createWebhook: vi.fn(async () => hook)
 	};
 	const message = (changes: Record<string, unknown> = {}) => ({
-		guildId: '1549838808680374293',
-		guild: { members: { me: { id: BOT } } },
+		guildId: GUILD,
+		guild: { id: GUILD, members: { me: { id: BOT } } },
 		client: { user: { id: BOT } },
 		channelId: channel.id,
 		channel,
@@ -103,14 +96,14 @@ function setup(download = vi.fn<Download>(async () => Buffer.from('file'))) {
 		...changes
 	});
 	const receive = (value: object) =>
-		module.events.messageCreate!(value as unknown as ClientEvents['messageCreate'][0]) as Promise<void>;
+		feature.events.messageCreate!(value as unknown as ClientEvents['messageCreate'][0]) as Promise<void>;
 	const sent = (call = 0) =>
 		(hook.send.mock.calls[call] as unknown as [Record<string, unknown>])[0] as {
 			content?: string;
 			files: { name: string; attachment: Buffer; description: string }[];
 			[key: string]: unknown;
 		};
-	return { module, hook, channel, message, receive, sent, download };
+	return { feature, hook, channel, message, receive, sent, download };
 }
 
 /** Every permission but one. Administrator is left out, as it would grant the missing one. */
@@ -200,6 +193,7 @@ describe('replacing a locked message', () => {
 		['a bot', { author: { id: LOCKED, bot: true } }],
 		['a webhook', { webhookId: '5' }],
 		['an unlocked member', { author: { id: '1', bot: false } }],
+		['a member locked only in another server', { guildId: OTHER_GUILD }],
 		['a sticker', { stickers: new Map([['1', {}]]) }],
 		['a poll', { poll: {} }],
 		['a system message', { type: MessageType.UserJoin }],
@@ -293,31 +287,28 @@ describe('replacing a locked message', () => {
 
 describe('/uwuify', () => {
 	function use(
-		module: ReturnType<typeof thirdEyeModule>,
+		feature: Feature,
 		changes: Record<string, unknown> = {},
 		target = { id: LOCKED, bot: false }
 	) {
 		const reply = vi.fn();
 		const interaction = {
+			guildId: GUILD,
 			memberPermissions: new PermissionsBitField(PermissionFlagsBits.ManageMessages),
 			appPermissions: new PermissionsBitField(PermissionsBitField.All),
 			options: { getUser: () => target, getMember: () => ({ displayName: 'Bob' }) },
 			reply,
 			...changes
 		};
-		module.commands[0].execute(interaction as unknown as ChatInputCommandInteraction);
+		feature.commands[0].execute(interaction as unknown as ChatInputCommandInteraction);
 		return reply.mock.calls[0][0] as { content: string; flags: number };
 	}
-	const locked = () => {
-		const locks = openLocks(folder);
-		const answer = locks.has(LOCKED);
-		locks.close();
-		return answer;
-	};
+	const locked = (guild = GUILD) => createUwuLocks(db).has(guild, LOCKED);
 
-	test('is a moderator command whose only option is the member', () => {
-		const { module } = setup();
-		expect(module.commands.map((c) => c.definition)).toEqual([
+	test('is a global moderator command, for servers only, whose only option is the member', () => {
+		const { feature } = setup();
+		expect(feature.key).toBe('uwuify');
+		expect(feature.commands.map((c) => c.definition)).toEqual([
 			expect.objectContaining({
 				name: 'uwuify',
 				default_member_permissions: String(PermissionFlagsBits.ManageMessages),
@@ -326,45 +317,62 @@ describe('/uwuify', () => {
 				})]
 			})
 		]);
-		expect(module.intents).toEqual(expect.arrayContaining(
+		expect(feature.commands[0].definition.dm_permission).not.toBe(true);
+		expect(feature.intents).toEqual(expect.arrayContaining(
 			[GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent]
 		));
-		expect(existsSync(join(folder, 'uwu-locks.sqlite3'))).toBe(false);
+		expect(feature.components).toEqual([]);
 	});
 
 	test('toggles a saved lock on and off, answering privately', () => {
-		const { module } = setup();
-		const on = use(module);
+		const { feature } = setup();
+		const on = use(feature);
 		expect(on).toMatchObject({ content: expect.stringContaining('enabled for Bob'), flags: MessageFlags.Ephemeral });
 		expect(locked()).toBe(true);
-		expect(use(module).content).toContain('disabled for Bob');
+		expect(use(feature).content).toContain('disabled for Bob');
 		expect(locked()).toBe(false);
+	});
+
+	test('locks a member only in the server where it was used', async () => {
+		const { feature, hook, message, receive } = setup();
+		use(feature);
+		expect([locked(), locked(OTHER_GUILD)]).toEqual([true, false]);
+		await receive(message({
+			guildId: OTHER_GUILD, guild: { id: OTHER_GUILD, members: { me: { id: BOT } } }
+		}));
+		expect(hook.send).not.toHaveBeenCalled();
+		await receive(message());
+		expect(hook.send).toHaveBeenCalledTimes(1);
+		expect(use(feature, { guildId: OTHER_GUILD }).content).toContain('enabled');
+		expect(use(feature).content).toContain('disabled');
+		expect([locked(), locked(OTHER_GUILD)]).toEqual([false, true]);
 	});
 
 	test.each([
 		['without Manage Messages', { memberPermissions: new PermissionsBitField() }, undefined],
 		['for a bot', {}, { id: LOCKED, bot: true }],
-		['for someone not in the server', { options: { getUser: () => ({ id: LOCKED, bot: false }), getMember: () => null } }, undefined],
-		['when the bot lacks webhooks', { appPermissions: new PermissionsBitField(PermissionFlagsBits.ManageMessages) }, undefined]
+		['for someone not in the server', { options: { getUser: () => ({ id: LOCKED, bot: false }), getMember: () => null } }, undefined]
 	])('refuses %s', (_, changes, target) => {
-		const { module } = setup();
-		expect(use(module, changes, target).flags).toBe(MessageFlags.Ephemeral);
+		const { feature } = setup();
+		expect(use(feature, changes, target).flags).toBe(MessageFlags.Ephemeral);
+		expect(locked()).toBe(false);
+	});
+
+	test.each([
+		['Manage Webhooks', PermissionFlagsBits.ManageMessages, 'I need Manage Webhooks in this channel first.'],
+		['Manage Messages', PermissionFlagsBits.ManageWebhooks, 'I need Manage Messages in this channel first.'],
+		['both permissions', 0n, 'I need Manage Messages and Manage Webhooks in this channel first.']
+	])('names what it lacks: %s', (_, granted, answer) => {
+		const { feature } = setup();
+		const result = use(feature, { appPermissions: new PermissionsBitField(granted) });
+		expect(result).toMatchObject({ content: answer, flags: MessageFlags.Ephemeral });
 		expect(locked()).toBe(false);
 	});
 
 	test('can unlock even when the bot lost its permissions', () => {
 		lock();
-		const { module } = setup();
-		expect(use(module, { appPermissions: new PermissionsBitField() }).content).toContain('disabled');
+		const { feature } = setup();
+		expect(use(feature, { appPermissions: new PermissionsBitField() }).content).toContain('disabled');
 		expect(locked()).toBe(false);
-	});
-
-	test('switches off only itself when the saved locks cannot be read', async () => {
-		writeFileSync(join(folder, 'locks.sqlite3'), 'not a database '.repeat(20));
-		const { module, hook, message, receive } = setup();
-		await receive(message());
-		expect(use(module).content).toMatch(/unavailable/);
-		expect(hook.send).not.toHaveBeenCalled();
-		expect(log.error).toHaveBeenCalledTimes(1);
 	});
 });
