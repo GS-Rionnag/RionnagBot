@@ -38,6 +38,11 @@ half-finished. The coordinator records lane launches, merges and owner decisions
   OUTREACH_PER_HOUR=0). Lane 6 to judge: a time waiting on the outreach hourly limit is not advertised
   meanwhile. Launched lane 5 (Opus 5.5 high, mt/conversations).
 
+- 2026-11-28: lane 5 hit the 5-hour limit after 5.4 and was resumed in the same thread at the reset;
+  merged into rework; 823 app tests green on the merge. Lane 7 to-do from lane 5: OPENAI_API_KEY and
+  OWNER_DISCORD_ID in app/esports.env, Direct Messages intent, npm install for openai. Launched lane 6
+  (Sonnet 5.5 high, mt/review).
+
 ## Lane 0: Python and docs cleanup
 - [x] 0.1  - [x] 0.2
 - Lane 0 (mt/cleanup): complete. 0.1 and 0.2 done (retired Python bot, scrim_collector, root tests, pyproject/requirements, Third Eye docs and Python scripts removed; tests.yml now app + sidecar only); sidecar 35 tests and `npm run verify` (518 tests) green at aa2ec01. Next: lane 1 owns app/src. Nothing half-finished.
