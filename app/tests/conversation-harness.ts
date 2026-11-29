@@ -50,8 +50,8 @@ export function addForumTeam(db: Db, fake: ReturnType<typeof fakeRelayDiscord>, 
 	fake.state.webhooks.set(hook, forumId);
 	db.prepare(
 		`UPDATE teams SET forum_channel_id = ?, webhook_id = ?, webhook_token = 'tok',
-			log_channel_id = ? WHERE guild_id = ?`
-	).run(forumId, hook, `log-${guildId}`, guildId);
+			log_channel_id = ?, manager_role_id = ? WHERE guild_id = ?`
+	).run(forumId, hook, `log-${guildId}`, `manager-${guildId}`, guildId);
 	db.prepare(
 		`INSERT OR IGNORE INTO members(discord_id, username, display_name, created_at, updated_at)
 		VALUES (?, 'manager', 'Manager', ?, ?)`

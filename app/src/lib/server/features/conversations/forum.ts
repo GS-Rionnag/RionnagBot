@@ -65,6 +65,7 @@ type ScrimActions = {
 
 interface TeamRow {
 	forumId: string | null;
+	managerRoleId: string | null;
 	webhookId: string | null;
 	webhookToken: string | null;
 	inactive: number;
@@ -129,7 +130,7 @@ export function createForumRelay(options: {
 	const team = (guildId: string) =>
 		db
 			.prepare(
-				`SELECT forum_channel_id AS forumId, webhook_id AS webhookId,
+				`SELECT forum_channel_id AS forumId, manager_role_id AS managerRoleId, webhook_id AS webhookId,
 					webhook_token AS webhookToken, inactive_since IS NOT NULL AS inactive
 				FROM teams WHERE guild_id = ?`
 			)
@@ -343,11 +344,12 @@ export function createForumRelay(options: {
 				row.forumId,
 				postTitle(name, item.number, item.startsAt, timeZone),
 				{
+					managerRoleId: row.managerRoleId ?? undefined,
 					embeds: [
 						{
 							title: 'Scrim request',
 							description:
-								'Messages here are sent to them as DMs from the assistant. Start a message with // to keep it here.',
+								'Messages here are sent to them as DMs from the assistant. Start a message with ; to keep it here.',
 							fields
 						}
 					],
@@ -419,17 +421,22 @@ export function createForumRelay(options: {
 			reason === 'inactive'
 		)
 			return;
-		try {
-			const note = notes[reason];
-			if (note) await discord.send(conversation.threadId, { content: note });
-			if (conversation.starterMessageId) {
-				// Losing the buttons must not keep the post open.
-				try {
-					await discord.edit(conversation.threadId, conversation.starterMessageId, { buttons: [] });
-				} catch (error) {
-					log.warn(`Could not remove a post's buttons (Discord code ${discordCode(error)})`);
-				}
+		const note = notes[reason];
+		if (note) {
+			try {
+				await discord.send(conversation.threadId, { content: note });
+			} catch (error) {
+				log.warn(`Could not send a post's closing note (Discord code ${discordCode(error)})`);
 			}
+		}
+		if (conversation.starterMessageId) {
+			try {
+				await discord.edit(conversation.threadId, conversation.starterMessageId, { buttons: [] });
+			} catch (error) {
+				log.warn(`Could not remove a post's buttons (Discord code ${discordCode(error)})`);
+			}
+		}
+		try {
 			await discord.closeThread(conversation.threadId);
 		} catch (error) {
 			log.warn(`Could not close a scrim request post (Discord code ${discordCode(error)})`);

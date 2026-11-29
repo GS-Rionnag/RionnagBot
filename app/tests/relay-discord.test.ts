@@ -2,6 +2,26 @@
 import { describe, expect, test, vi } from 'vitest';
 import { restRelayDiscord } from '../src/lib/server/features/conversations/discord.ts';
 
+test('only the configured manager role can be pinged from a forum starter', async () => {
+	const managerRoleId = '100000000000000001';
+	const post = vi.fn<(route: string, options: { body: unknown }) => Promise<{ id: string }>>();
+	post.mockResolvedValue({ id: '1' });
+	const discord = restRelayDiscord({ post, get: vi.fn(), put: vi.fn(), patch: vi.fn() });
+	const embeds = [{ description: '@everyone <@&100000000000000002>' }];
+	await discord.createForumPost('forum', 'Scrim request', { embeds, managerRoleId });
+	expect(post.mock.calls[0]?.[1].body).toMatchObject({
+		message: {
+			content: `<@&${managerRoleId}>`,
+			embeds,
+			allowed_mentions: { parse: [], roles: [managerRoleId] }
+		}
+	});
+	await discord.createForumPost('forum', 'Scrim request', { embeds });
+	expect(post.mock.calls[1]?.[1].body).toMatchObject({
+		message: { content: undefined, allowed_mentions: { parse: [] } }
+	});
+});
+
 async function postedAs(name: string): Promise<string> {
 	const post = vi.fn(async () => ({ id: '1' }));
 	const rest = { post, get: vi.fn(), put: vi.fn(), patch: vi.fn() };

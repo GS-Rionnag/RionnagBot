@@ -13,6 +13,12 @@
 - New database version 6 (intake sessions). DMs default to `gpt-6-luna` at medium effort and
   finder extraction to `gpt-6.1-terra` at low effort.
 
+## 2026-11-28 - scrim request forum posts
+
+- Mention the team's configured Manager role above the opening embed. Discord can notify the
+  role if it is mentionable or the bot has Mention Everyone permission in the forum.
+- Archive and lock the forum post even if Discord rejects its closing note or button cleanup.
+
 ## 2026-11-28 - AI through the Codex CLI (`mt/codex`, not live)
 
 - Run both AI uses on the owner's ChatGPT subscription through the Codex CLI. Remove the API

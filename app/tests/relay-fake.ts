@@ -1,6 +1,7 @@
 /** A stand-in for what the relays do in Discord, with posts, webhooks and DMs kept in memory. */
 import { DiscordAPIError } from 'discord.js';
 import type {
+	ForumStarter,
 	OutgoingMessage,
 	RelayDiscord,
 	RelayFile
@@ -15,7 +16,7 @@ export const discordError = (code: number) =>
 export interface FakeThread {
 	forumId: string;
 	title: string;
-	starter: OutgoingMessage;
+	starter: ForumStarter;
 	posts: {
 		id: string;
 		content: string;

@@ -1,5 +1,5 @@
 /** The forum relay: posts, replay, both directions, ticks, closing and failures. */
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
 	accountCreatedAt,
 	postTitle,
@@ -62,8 +62,10 @@ const managerSays = (
 
 describe('opening', () => {
 	test('a post titled "<name> · #<n> · <time>" with the details and buttons', async () => {
+		addForumTeam(h.db, h.fake, OTHER_GUILD);
 		const { item, conversation, thread } = await opened();
 		expect(thread.forumId).toBe(forumId);
+		expect(thread.starter.managerRoleId).toBe(`manager-${GUILD}`);
 		expect(thread.title).toBe(
 			postTitle('Opponent', item.number, item.startsAt, 'America/New_York')
 		);
@@ -300,6 +302,17 @@ describe('buttons', () => {
 });
 
 describe('closing in Discord', () => {
+	test('archives and locks the post even when sending the closing note fails', async () => {
+		const { conversation, thread } = await opened();
+		vi.spyOn(h.fake.discord, 'send').mockRejectedValueOnce(discordError(50035));
+		await h.forum.press('close', String(conversation.id), {
+			userId: MANAGER_ID,
+			guildId: GUILD,
+			channelId: conversation.threadId
+		});
+		expect(thread.closed).toBe(true);
+	});
+
 	test('an archived or locked post ends the relay; reopening does not resume it', async () => {
 		const { conversation } = await opened();
 		const told = h.outbox('dm_send').length;

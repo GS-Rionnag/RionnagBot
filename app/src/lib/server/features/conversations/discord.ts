@@ -1,6 +1,6 @@
 /**
  * What the relays do in Discord as the bot, over REST, so tests can stand in for Discord.
- * Nothing sent here mentions anyone.
+ * Only forum starters may notify a team's configured manager role.
  */
 import { DiscordAPIError, Routes, type REST } from 'discord.js';
 
@@ -21,11 +21,15 @@ export interface OutgoingMessage {
 	buttons?: Button[];
 }
 
+export interface ForumStarter extends OutgoingMessage {
+	managerRoleId?: string;
+}
+
 export interface RelayDiscord {
 	/** Null when there is no such user. */
 	user(userId: string): Promise<{ name: string; avatarUrl: string | null } | null>;
 	/** A forum post; its first message has the thread's ID. */
-	createForumPost(forumId: string, title: string, message: OutgoingMessage): Promise<string>;
+	createForumPost(forumId: string, title: string, message: ForumStarter): Promise<string>;
 	createWebhook(channelId: string, name: string): Promise<{ id: string; token: string }>;
 	/** Posts in a thread as someone else. Returns the message ID. */
 	executeWebhook(
@@ -120,9 +124,17 @@ export function restRelayDiscord(rest: Rest, fetcher: typeof fetch = fetch): Rel
 				throw error;
 			}
 		},
-		async createForumPost(forumId, title, message) {
+		async createForumPost(forumId, title, { managerRoleId, ...message }) {
+			const starter = body(message);
+			if (managerRoleId) starter.content = `<@&${managerRoleId}>`;
 			const thread = (await rest.post(Routes.threads(forumId), {
-				body: { name: title, message: body(message) }
+				body: {
+					name: title,
+					message: {
+						...starter,
+						allowed_mentions: managerRoleId ? { parse: [], roles: [managerRoleId] } : NO_MENTIONS
+					}
+				}
 			})) as { id: string };
 			return thread.id;
 		},
