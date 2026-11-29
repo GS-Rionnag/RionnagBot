@@ -1,6 +1,6 @@
 /**
  * The default way of reaching Codex: one `codex app-server` kept running and spoken to in
- * JSON-RPC over its stdin and stdout, so a classification pays no start-up. Each one is a new
+ * JSON-RPC over its stdin and stdout, so an AI turn pays no start-up. Each one is a new
  * throwaway thread, so nothing carries from one person to the next. A process that fails in any
  * way is replaced, after a pause that doubles while it keeps failing.
  */

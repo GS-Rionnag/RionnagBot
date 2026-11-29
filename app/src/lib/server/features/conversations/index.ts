@@ -1,6 +1,6 @@
 /**
- * Conversations with people who DM the assistant account: the intake that finds their advert line,
- * the forum relay to the team, the owner fallback, and expiry. See spec sections 10 to 12.
+ * Conversations with people who DM the assistant account: the intake that finds their advert
+ * line, the forum relay to the team, the owner fallback, and expiry. See spec sections 10 to 12.
  */
 import {
 	ChannelType,

@@ -109,7 +109,7 @@ export interface CodexSettings {
 }
 
 export interface DmConfig {
-	/** Whether unmatched DMs may be classified by AI. Off, they go to the owner. */
+	/** Whether AI may answer DMs the intake cannot place. Off, they go to the owner. */
 	aiEnabled: boolean;
 	codex: CodexSettings;
 	/** How the assistant is shown when its DMs are mirrored into a forum post. */
