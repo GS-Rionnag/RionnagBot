@@ -33,3 +33,9 @@ Run affected regressions and guild isolation tests with temporary data. Commit c
 after checks, maintain CHANGELOG.md and follow the owner's publication approval for the public
 remote. Inspect staged paths and diffs and run `scripts/audit_public.py` before publishing. Preserve
 unrelated user changes.
+
+## Redesign preparation
+
+For redesign work, read docs/redesign/HANDOFF.md and its linked workflow, technology and setup documents. Select relevant skills for the task at hand; do not load every skill by default. Consult SETUP.md for skill prerequisites and verification status.
+
+Skill selection: use frontend-app-builder and frontend-design for redesign concepts; impeccable and ui-ux-pro-max for design critique and research; web-design-guidelines for UI reviews; playwright-interactive for browser QA when its prerequisites are available; vercel-react-best-practices for React work; shadcn for that library; and svelte-code-writer and svelte-core-bestpractices for Svelte work. Read docs/redesign/SETUP.md for limitations and choose skills appropriate to each task.

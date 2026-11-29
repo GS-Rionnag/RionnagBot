@@ -1,5 +1,10 @@
 # Change timeline
 
+## 2026-11-28 - redesign preparation
+
+- Added project-local frontend skills and handoff documentation for design research and a possible framework migration.
+
+
 ## 2026-11-28 - team invite commands
 
 - `/owner-invites` privately lists website join links and stored Discord invites for all active
