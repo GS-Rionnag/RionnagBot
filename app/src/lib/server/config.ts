@@ -85,6 +85,8 @@ export interface Config {
 		personSeconds: number;
 		/** Messages Managers may add while an asked opponent has not answered. */
 		unansweredMessages: number;
+		/** Testing only: when not empty, outreach messages only these Discord users. */
+		onlyTo: string[];
 	};
 	/** How long a conversation, or a message to an opponent, may go without activity. */
 	conversationExpirySeconds: number;
@@ -297,7 +299,14 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		outreach: {
 			perHour: count('OUTREACH_PER_HOUR', 6, 0),
 			personSeconds: count('OUTREACH_PERSON_SECONDS', 86_400),
-			unansweredMessages: count('OUTREACH_UNANSWERED_MESSAGES', 2, 0)
+			unansweredMessages: count('OUTREACH_UNANSWERED_MESSAGES', 2, 0),
+			onlyTo: get('OUTREACH_ONLY_TO')
+				.split(',')
+				.map((id) => id.trim())
+				.filter(Boolean)
+				.map((id) =>
+					/^\d{17,20}$/.test(id) ? id : fail('OUTREACH_ONLY_TO must list numeric Discord IDs')
+				)
 		},
 		conversationExpirySeconds: count('CONVERSATION_EXPIRY_SECONDS', 86_400),
 		dms: {

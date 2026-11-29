@@ -38,7 +38,7 @@ const config: Config = {
 	ownerDiscordId: null,
 	dmRecipients: [],
 	opponentDms: true,
-	outreach: { perHour: 6, personSeconds: 86_400, unansweredMessages: 2 },
+	outreach: { perHour: 6, personSeconds: 86_400, unansweredMessages: 2, onlyTo: [] },
 	conversationExpirySeconds: 86_400,
 	dms: {
 		aiEnabled: false,

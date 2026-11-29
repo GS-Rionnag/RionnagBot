@@ -149,6 +149,28 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.account.calls, [("react", 555, 77, "✅")])
         self.assertEqual((self.state(row), self.row(row)["result"]), (("done", None), {}))
 
+    async def test_dry_run_adverts_are_logged_not_sent_but_dms_still_go(self):
+        self.outbox = Outbox(
+            self.store, self.account, self.link, send_enabled=True,
+            advert_channel=int(ADVERTS), advert_dry_run=True, clock=lambda: self.now,
+        )
+        post = self.advert()
+        edit = self.add(
+            "advert_edit", {"channel_id": ADVERTS, "message_id": "901", "content": "changed"}
+        )
+        delete = self.add("advert_delete", {"channel_id": ADVERTS, "message_id": "901"})
+        with self.assertLogs("sidecar.outbox", "INFO") as logs:
+            await self.outbox.drain()
+        self.assertEqual(self.account.calls, [])
+        fake = self.row(post)["result"]["message_id"]
+        self.assertRegex(fake, r"^[0-9]{17,20}$")
+        for row in (post, edit, delete):
+            self.assertEqual(self.state(row), ("done", None))
+        self.assertTrue(any("Looking for scrim(s):" in line for line in logs.output))
+        other = self.advert()
+        await self.outbox.drain()
+        self.assertNotEqual(self.row(other)["result"]["message_id"], fake)
+
     async def test_advert_post_edit_and_delete_call_the_account(self):
         post = self.advert()
         edit = self.add(

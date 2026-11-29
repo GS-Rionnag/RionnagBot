@@ -111,6 +111,7 @@ async def run(args, settings):
                     outbox = Outbox(
                         store, Account(gateway, http), link, send_enabled=settings.send_enabled,
                         advert_channel=settings.advert_channel, gate=gate,
+                        advert_dry_run=settings.advert_dry_run,
                     )
                     tasks.create_task(connect(gateway, settings.user_token))
                     tasks.create_task(outbox.run(gateway.wait_until_ready, outbox_wake))

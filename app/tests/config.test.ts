@@ -194,7 +194,8 @@ describe('outreach settings', () => {
 		expect(load().outreach).toEqual({
 			perHour: 6,
 			personSeconds: 86_400,
-			unansweredMessages: 2
+			unansweredMessages: 2,
+			onlyTo: []
 		});
 		expect(load().conversationExpirySeconds).toBe(86_400);
 	});
@@ -210,7 +211,8 @@ describe('outreach settings', () => {
 		expect(config.outreach).toEqual({
 			perHour: 2,
 			personSeconds: 172_800,
-			unansweredMessages: 0
+			unansweredMessages: 0,
+			onlyTo: []
 		});
 		expect(config.conversationExpirySeconds).toBe(7200);
 	});

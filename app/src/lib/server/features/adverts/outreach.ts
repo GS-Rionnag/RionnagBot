@@ -19,6 +19,8 @@ export interface OutreachSettings {
 	personSeconds?: number;
 	/** How long a sent message may go without an open conversation before it is given up. */
 	replySeconds?: number;
+	/** Testing only: when set, nobody outside this list is asked. */
+	onlyTo?: readonly string[];
 }
 
 /** What a new outreach starts, for whoever opens its conversation. */
@@ -100,7 +102,13 @@ export function createOutreach(options: {
 	settings?: OutreachSettings;
 }) {
 	const { db, log } = options;
-	const { perHour = 6, personSeconds = 86_400, replySeconds = 86_400 } = options.settings ?? {};
+	const {
+		perHour = 6,
+		personSeconds = 86_400,
+		replySeconds = 86_400,
+		onlyTo
+	} = options.settings ?? {};
+	const allowed = onlyTo && onlyTo.length > 0 ? new Set(onlyTo) : null;
 
 	const openRows = (guildId?: string): OutreachRow[] =>
 		db
@@ -223,6 +231,7 @@ export function createOutreach(options: {
 				recent: now - personSeconds
 			}) as OpponentOffer[];
 		return offers.find((offer) => {
+			if (allowed && !allowed.has(offer.authorId)) return false;
 			const offered = rankSpan(offer.rankMinimum, offer.rankMaximum);
 			return DISCORD_LINK.test(offer.url) && offered && ranksOverlap(wanted, offered);
 		});

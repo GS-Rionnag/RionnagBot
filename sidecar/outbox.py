@@ -114,12 +114,15 @@ class SendGate:
 
 class Outbox:
     def __init__(self, store, account, link, *, send_enabled, advert_channel, gate=None,
-                 clock=time):
+                 advert_dry_run=False, clock=time):
         self.store = store
         self.account = account
         self.link = link
         self.send_enabled = send_enabled
         self.advert_channel = advert_channel
+        # Testing: adverts are logged and given made-up message IDs; nothing is posted.
+        self.advert_dry_run = advert_dry_run
+        self.fake_ids = 0
         self.gate = gate or SendGate()
         self.clock = clock
         self.attempts = Counter()
@@ -298,6 +301,8 @@ class Outbox:
         # The account posts, edits and deletes adverts only in the one configured channel.
         if channel != self.advert_channel:
             raise Refused("channel_not_allowed")
+        if self.advert_dry_run:
+            return self.pretend(kind, payload)
         if kind == "advert_post":
             content = text(payload, "content", minimum=1)
             nonce = text(payload, "nonce", minimum=1, maximum=NONCE_LENGTH)
@@ -318,6 +323,23 @@ class Outbox:
             return {}
 
         return change
+
+    def pretend(self, kind, payload):
+        content = text(payload, "content", minimum=1) if kind != "advert_delete" else None
+        if kind != "advert_post":
+            discord_id(payload, "message_id")
+
+        async def action():
+            if kind != "advert_post":
+                log.info("DRY RUN %s (not sent):\n%s", kind, content or "")
+                return {}
+            # A well-formed snowflake for the current time, unique within this run.
+            self.fake_ids += 1
+            fake = ((int(self.clock() * 1000) - 1_420_070_400_000) << 22) + self.fake_ids
+            log.info("DRY RUN advert_post (not sent), id %s:\n%s", fake, content)
+            return {"message_id": str(fake)}
+
+        return action
 
     async def attach(self, content, attachments):
         files, links = [], []

@@ -21,6 +21,7 @@ class Settings:
     dm_source_guild: int
     dm_mutual_cache_seconds: int
     send_enabled: bool
+    advert_dry_run: bool
     llm_enabled: bool
     openai_api_key: str | None = field(repr=False)
     openai_model: str
@@ -92,6 +93,7 @@ def load_settings(path, *, environ=None):
             "DM_MUTUAL_CACHE_SECONDS", get("DM_MUTUAL_CACHE_SECONDS", "600"), 86_400
         ),
         send_enabled=send,
+        advert_dry_run=enabled("ADVERT_DRY_RUN"),
         llm_enabled=enabled("SCRIM_LLM_ENABLED", True),
         openai_api_key=get("OPENAI_API_KEY") or None,
         openai_model=get("OPENAI_MODEL", "gpt-6-luna"),

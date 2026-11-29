@@ -166,6 +166,28 @@ describe('a time reaching a full team', () => {
 		expect(wakeSidecar).toHaveBeenCalled();
 	});
 
+	test('asks only the listed people when outreach is limited for testing', async () => {
+		scrims = createScrims({
+			db,
+			store,
+			log: silentLogger,
+			publicOrigin: 'https://esports.example',
+			opponentDms: false,
+			advert: { channelId: CHANNEL },
+			outreach: { onlyTo: ['902'] },
+			wakeSidecar,
+			now: () => clock
+		});
+		scrims.hooks.onOutreach.add(asked);
+		fill([T[0], T[1]]);
+		offer('1', T[0], '901');
+		offer('2', T[1], '902');
+		await advance();
+		await advance();
+		expect(outreach().map((row) => row.personId)).toEqual(['902']);
+		expect(items()).toEqual([T[0]]);
+	});
+
 	test('goes on the advert when no opponent advert matches', async () => {
 		fill([T[0]]);
 		offer('1', T[0], '901', ['Bronze', 'Gold']);
