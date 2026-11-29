@@ -14,6 +14,7 @@ import { createForumRelay } from '../src/lib/server/features/conversations/forum
 import { createIntake } from '../src/lib/server/features/conversations/intake.ts';
 import { createDmLimits } from '../src/lib/server/features/conversations/limits.ts';
 import { createConversationStore } from '../src/lib/server/features/conversations/store.ts';
+import type { BookingResult } from '../src/lib/server/features/scrims/booking.ts';
 import { createTeamStore } from '../src/lib/server/features/teams/store.ts';
 import { silentLogger } from './helpers.ts';
 import { fakeRelayDiscord } from './relay-fake.ts';
@@ -73,7 +74,7 @@ export function conversationHarness(
 	const sides: Partial<Sides> = { owner };
 	const scrims = {
 		confirmScrim: vi.fn(
-			(): 'ok' | 'booked' | 'not_ready' | 'lineup_changed' | 'invalid_time' => 'ok'
+			(): BookingResult => 'ok'
 		),
 		cancelScrim: vi.fn((): 'ok' | 'not_booked' => 'ok'),
 		endOutreach: vi.fn(() => true)

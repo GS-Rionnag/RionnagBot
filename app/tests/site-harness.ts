@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { getServices, startServices } from '../src/lib/server/services.ts';
 import { upsertMember, type Member } from '../src/lib/server/web/members.ts';
 import { silentLogger } from './helpers.ts';
+import { fakeRelayDiscord } from './relay-fake.ts';
 import { fakeTeamDiscord, MANAGEMENT } from './team-discord-fake.ts';
 
 export const ORIGIN = 'http://localhost:8100';
@@ -44,6 +45,7 @@ export async function startSite({ env = [] }: { env?: string[] } = {}) {
 		dev: false,
 		env: { ESPORTS_ENV_FILE: envFile, ESPORTS_ROOT: root },
 		teamDiscord: discord,
+		relayDiscord: fakeRelayDiscord().discord,
 		log: silentLogger
 	});
 	const services = getServices();

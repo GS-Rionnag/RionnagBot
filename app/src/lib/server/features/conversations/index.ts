@@ -17,6 +17,7 @@ import { expireQueued } from '../../link/outbox.ts';
 import type { Logger } from '../../log.ts';
 import type { BoardItem } from '../adverts/board.ts';
 import type { OutreachEnd, OutreachSeed } from '../adverts/outreach.ts';
+import type { BookingResult } from '../scrims/booking.ts';
 import type { Classifier } from './ai.ts';
 import { createCore, type Sides } from './core.ts';
 import { createDelivery } from './delivery.ts';
@@ -41,7 +42,7 @@ export function createConversations(options: {
 			startsAt: number,
 			by: string,
 			opponentId?: string | null
-		): 'ok' | 'booked' | 'not_ready' | 'lineup_changed' | 'invalid_time';
+		): BookingResult;
 		cancelScrim(guildId: string, startsAt: number, by: string): 'ok' | 'not_booked';
 		endOutreach(guildId: string, startsAt: number): unknown;
 	};

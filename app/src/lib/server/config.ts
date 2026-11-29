@@ -96,6 +96,9 @@ export interface DmConfig {
 	/** Null when unset. Never logged. */
 	openaiApiKey: Secret | null;
 	openaiModel: string;
+	/** How the assistant is shown when its DMs are mirrored into a forum post. */
+	assistantName: string;
+	assistantAvatarUrl: string | null;
 	/** Where times in DMs are read when the DM names no zone. */
 	timeZone: string;
 	limits: DmLimitSettings;
@@ -246,6 +249,14 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		}
 	};
 
+	const avatarUrl = (key: string) => {
+		const text = get(key);
+		if (!text) return null;
+		return /^https:\/\/(cdn\.discordapp\.com|media\.discordapp\.net)\/\S+$/.test(text)
+			? text
+			: fail(`${key} must be a Discord CDN https URL`);
+	};
+
 	const discordToken = new Secret(botToken());
 	const clientId = snowflake('DISCORD_CLIENT_ID');
 	const clientSecret = new Secret(required('DISCORD_CLIENT_SECRET'));
@@ -290,6 +301,8 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 			aiEnabled: oneOf('DM_AI_ENABLED', ['true', 'false'], 'true') === 'true',
 			openaiApiKey: get('OPENAI_API_KEY') ? new Secret(get('OPENAI_API_KEY')) : null,
 			openaiModel: get('OPENAI_MODEL') || 'gpt-6-luna',
+			assistantName: get('ASSISTANT_NAME') || 'Scrim assistant',
+			assistantAvatarUrl: avatarUrl('ASSISTANT_AVATAR_URL'),
 			timeZone: timeZone('DM_TIME_ZONE', 'America/New_York'),
 			limits: {
 				aiPerPersonHour: count('DM_AI_PER_PERSON_HOUR', 5, 0),

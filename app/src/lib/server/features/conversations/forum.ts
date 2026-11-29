@@ -8,6 +8,7 @@ import type { Db } from '../../db/index.ts';
 import { enqueue, newNonce } from '../../link/outbox.ts';
 import type { Logger } from '../../log.ts';
 import type { OutreachEnd, OutreachSeed } from '../adverts/outreach.ts';
+import type { BookingResult } from '../scrims/booking.ts';
 import type { CloseReason, ConversationItem, Core, ForumSide } from './core.ts';
 import { failureReason } from './delivery.ts';
 import {
@@ -51,7 +52,7 @@ type ScrimActions = {
 		startsAt: number,
 		by: string,
 		opponentId?: string | null
-	): 'ok' | 'booked' | 'not_ready' | 'lineup_changed' | 'invalid_time';
+	): BookingResult;
 	cancelScrim(guildId: string, startsAt: number, by: string): 'ok' | 'not_booked';
 };
 
@@ -490,7 +491,13 @@ export function createForumRelay(options: {
 				rankMax: seed.rankMax,
 				offerUrl: seed.offer.url
 			};
-			if (!(await start(conversation, item))) await core.close(conversation, 'failure', at);
+			if (await start(conversation, item)) return;
+			// No post (already logged): their replies route as any DM would, and the outreach
+			// is given up as unanswered in time. The outreach message stays on record.
+			db.prepare(
+				'UPDATE conversation_messages SET conversation_id = NULL WHERE conversation_id = ?'
+			).run(conversation.id);
+			db.prepare('DELETE FROM conversations WHERE id = ?').run(conversation.id);
 		},
 
 		/** An outreach ended: a message that never reached the person ends its conversation. */
@@ -530,12 +537,14 @@ export function createForumRelay(options: {
 			}
 			if (action === 'confirm') {
 				const result = scrims.confirmScrim(guildId, startsAt, press.userId, conversation.personId);
-				const answers = {
+				const answers: Record<BookingResult, string> = {
 					ok: `Scrim confirmed by <@${press.userId}>.`,
 					booked: 'That scrim is already confirmed.',
 					not_ready: 'That time no longer has six players.',
 					lineup_changed: 'The lineup changed; try again.',
-					invalid_time: 'That time can no longer be confirmed.'
+					invalid_time: 'That time can no longer be confirmed.',
+					ineligible: 'That time can no longer be confirmed.',
+					not_booked: 'That time can no longer be confirmed.'
 				};
 				return { content: answers[result], ephemeral: result !== 'ok' };
 			}

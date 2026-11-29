@@ -44,6 +44,8 @@ const config: Config = {
 		aiEnabled: false,
 		openaiApiKey: null,
 		openaiModel: 'gpt-6-luna',
+		assistantName: 'Scrim assistant',
+		assistantAvatarUrl: null,
 		timeZone: 'America/New_York',
 		limits: DEFAULT_DM_LIMITS
 	},

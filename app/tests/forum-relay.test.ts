@@ -372,6 +372,14 @@ describe('outreach', () => {
 		expect(thread.posts.at(-1)!.content).toBe('sure, what ranks?');
 	});
 
+	test('without a forum no conversation opens and the outreach stays', async () => {
+		h.fake.state.forums.clear();
+		await h.forum.onOutreach(seed(queued()));
+		expect(h.store.openFor(PERSON)).toBeUndefined();
+		expect(h.scrims.endOutreach).not.toHaveBeenCalled();
+		expect(h.teamLog().at(-1)).toContain('its post could not be made');
+	});
+
 	test('closing an outreach conversation gives the outreach up', async () => {
 		await h.forum.onOutreach(seed(queued()));
 		h.db
