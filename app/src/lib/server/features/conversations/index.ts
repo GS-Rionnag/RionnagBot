@@ -1,5 +1,5 @@
 /**
- * Conversations with people who DM the assistant account: matching their DMs to advert lines,
+ * Conversations with people who DM the assistant account: the intake that finds their advert line,
  * the forum relay to the team, the owner fallback, and expiry. See spec sections 10 to 12.
  */
 import {
@@ -18,7 +18,7 @@ import type { Logger } from '../../log.ts';
 import type { BoardItem } from '../adverts/board.ts';
 import type { OutreachEnd, OutreachSeed } from '../adverts/outreach.ts';
 import type { BookingResult } from '../scrims/booking.ts';
-import type { Classifier } from './ai.ts';
+import type { Responder } from './ai.ts';
 import { createCore, type Sides } from './core.ts';
 import { createDelivery } from './delivery.ts';
 import type { RelayDiscord } from './discord.ts';
@@ -49,7 +49,7 @@ export function createConversations(options: {
 	teamLog: (guildId: string, text: string) => void;
 	discord: RelayDiscord;
 	dms: Pick<DmConfig, 'timeZone' | 'limits' | 'debounce'>;
-	classifier: Classifier | null;
+	responder: Responder | null;
 	ownerId: string | null;
 	expirySeconds: number;
 	/** Messages Managers may add while an asked opponent has not answered. */
@@ -110,7 +110,7 @@ export function createConversations(options: {
 		core,
 		sides,
 		limits,
-		classifier: options.classifier,
+		responder: options.responder,
 		listed,
 		timeZone: dms.timeZone,
 		expirySeconds,
@@ -283,7 +283,7 @@ export function createConversations(options: {
 				removers.forEach((remove) => remove());
 				// First, so a call cut short below is not taken for an answer.
 				await intake.stop();
-				await options.classifier?.close();
+				await options.responder?.close();
 			};
 		}
 	};

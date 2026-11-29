@@ -226,6 +226,19 @@ export function createConversationStore(db: Db) {
 			).map(toMessage);
 		},
 
+		/** What was said, either way, outside any conversation, from that message on, in order. */
+		since(personId: string, firstMessageId: number): StoredMessage[] {
+			return (
+				db
+					.prepare(
+						`SELECT ${MESSAGE} FROM conversation_messages
+						WHERE person_id = ? AND conversation_id IS NULL AND id >= ?
+						ORDER BY id`
+					)
+					.all(personId, firstMessageId) as MessageRow[]
+			).map(toMessage);
+		},
+
 		/** Messages whose send has finished but whose outcome is not yet applied. */
 		settledSends(): (StoredMessage & { outcome: 'done' | 'failed'; error: string | null })[] {
 			return (

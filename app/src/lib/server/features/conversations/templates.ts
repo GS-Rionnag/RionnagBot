@@ -1,6 +1,7 @@
 /**
- * Every message the assistant account sends on its own. They are fixed: a person's words and
- * AI answers only choose between them and fill in listed numbers and times.
+ * The fixed messages the assistant account sends on its own. A person's words only choose between
+ * them and fill in listed numbers and times. The one other thing sent without a Manager or the
+ * owner writing it is a cleaned AI reply (spec section 10).
  */
 import type { BoardItem } from '../adverts/board.ts';
 
@@ -9,10 +10,16 @@ type Listed = Pick<BoardItem, 'number' | 'startsAt' | 'rankMin' | 'rankMax'>;
 export const gotIt = (item: Listed) =>
 	`Got it, #${item.number}: <t:${item.startsAt}:F>. A team manager will reply here shortly.`;
 
+export const confirmItem = (item: Listed) =>
+	`Do you want the scrim at <t:${item.startsAt}:F> (${item.rankMin} - ${item.rankMax})? ` +
+	'Reply yes or no.';
+
+export const ownerRequested = 'Requesting a link with the owner, please wait for a reply.';
+
 /** Discord's limit for a message. */
 const MESSAGE_LIMIT = 2000;
 
-/** The soonest of these that fit in one message. */
+/** The soonest of these that fit in one message. Used only while AI is off. */
 export function whichOne(items: readonly Listed[]): string {
 	let text = 'Which one? Reply with the number:';
 	const sorted = [...items].sort((a, b) => a.startsAt - b.startsAt || a.number - b.number);

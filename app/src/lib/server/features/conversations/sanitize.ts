@@ -1,7 +1,7 @@
 /**
  * Cleans AI-written text before the assistant sends it. A stranger can try to talk the AI into
  * writing anything, so whatever pings or links is removed here, whatever the model was told:
- * mentions, addresses, markdown links and code fences. Timestamps (`<t:…>`) stay.
+ * mentions, addresses, markdown links and code fences. Timestamps (`<t:...>`) stay.
  */
 export const REPLY_CHARS = 300;
 /** As much of the model's text as is read at all. */
@@ -26,7 +26,7 @@ const REMOVED: RegExp[] = [
 ];
 
 /** Characters that show as nothing and could keep a pattern from being seen. */
-const INVISIBLE = /[­᠎​‌‎‏‪-‮⁠-⁤⁦-⁩﻿]/g;
+const INVISIBLE = /[\u00ad\u180e\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
 
 function once(text: string): string {
 	// A markdown link keeps only its words.

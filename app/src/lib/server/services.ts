@@ -8,7 +8,7 @@ import { loadFeatures } from './bot/features.ts';
 import { loadConfig, resolvePaths, type Config } from './config.ts';
 import { openDatabase, type Db } from './db/index.ts';
 import { buildFeatures } from './features/index.ts';
-import { configuredClassifier } from './features/conversations/ai.ts';
+import { configuredResponder } from './features/conversations/ai.ts';
 import { restRelayDiscord, type RelayDiscord } from './features/conversations/discord.ts';
 import { createConversations, type Conversations } from './features/conversations/index.ts';
 import { createScrims, type Scrims } from './features/scrims/index.ts';
@@ -123,7 +123,7 @@ async function start(options: StartOptions) {
 			teamLog: teams.store.log,
 			discord: options.relayDiscord ?? restRelayDiscord(rest),
 			dms: config.dms,
-			classifier: configuredClassifier(config.dms, conversationLog),
+			responder: configuredResponder(config.dms, conversationLog),
 			ownerId: config.ownerDiscordId,
 			expirySeconds: config.conversationExpirySeconds,
 			unansweredMessages: config.outreach.unansweredMessages,

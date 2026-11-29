@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import { SESSION_SECONDS } from '../src/lib/scrims.ts';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
 import { createBoard, type BoardItem } from '../src/lib/server/features/adverts/board.ts';
-import type { Classifier } from '../src/lib/server/features/conversations/ai.ts';
+import type { Responder } from '../src/lib/server/features/conversations/ai.ts';
 import {
 	createCore,
 	type OwnerSide,
@@ -64,7 +64,7 @@ export function addForumTeam(db: Db, fake: ReturnType<typeof fakeRelayDiscord>, 
 }
 
 export function conversationHarness(
-	options: { owner?: OwnerSide; classifier?: Classifier | null } = {}
+	options: { owner?: OwnerSide; responder?: Responder | null } = {}
 ) {
 	const db = openDatabase(':memory:');
 	const fake = fakeRelayDiscord();
@@ -122,7 +122,7 @@ export function conversationHarness(
 		core,
 		sides,
 		limits,
-		classifier: options.classifier ?? null,
+		responder: options.responder ?? null,
 		listed: (at) => board.listed(at),
 		timeZone: 'America/New_York',
 		expirySeconds: EXPIRY,

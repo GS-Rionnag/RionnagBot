@@ -1,7 +1,8 @@
 /**
  * Routes each DM the assistant account received (spec section 10): into the person's open
- * conversation; else to the listed item it names; else, within limits, to the item the AI picks;
- * "Which one?" when it is unclear; and to the owner when it is not about a listed scrim.
+ * conversation, else through the intake. DMs that name one listed item are asked to confirm it,
+ * and a yes opens it. Everything else is, within limits, a turn for the AI, which replies, picks
+ * a listed item they agreed to, or leaves them to the owner.
  *
  * DMs from someone without a conversation wait until they pause, and are handled together.
  *
@@ -12,13 +13,13 @@ import type { DebounceSettings } from '../../config.ts';
 import type { Db } from '../../db/index.ts';
 import type { Logger } from '../../log.ts';
 import { fitting, type BoardItem } from '../adverts/board.ts';
-import type { Classification, Classifier } from './ai.ts';
+import type { Responder, Said, Turn } from './ai.ts';
 import type { Core, Person, Sides } from './core.ts';
 import type { DmLimits } from './limits.ts';
 import { matchDeterministic } from './match.ts';
-import { createIntakeSessions } from './session.ts';
+import { createIntakeSessions, type ListedItemRef } from './session.ts';
 import type { Attachment, Conversation, ConversationStore, StoredMessage } from './store.ts';
-import { noted, whichOne } from './templates.ts';
+import { confirmItem, noted, ownerRequested, whichOne } from './templates.ts';
 
 interface InboxRow {
 	messageId: string;
@@ -31,7 +32,12 @@ interface InboxRow {
 	createdAt: number;
 }
 
-const HOUR = 3600;
+/** A whole message that agrees, whatever its punctuation. */
+const YES = /^(?:yes|y|yeah|yep|sure|ok|okay|ye|yea)\s*\p{P}*$/iu;
+
+/** Whether two refer to the same listing, and not just the same, reused number. */
+const sameListing = (a: ListedItemRef, b: ListedItemRef) =>
+	a.number === b.number && a.guildId === b.guildId && a.startsAt === b.startsAt;
 
 /** Waits for the AI's answer about stored DMs, letting others be handled meanwhile. */
 type Aside = <T>(messages: StoredMessage[], work: () => Promise<T>) => Promise<T>;
@@ -61,8 +67,8 @@ export function createIntake(options: {
 	core: Core;
 	sides: Partial<Sides>;
 	limits: DmLimits;
-	/** Null when AI matching is off. */
-	classifier: Classifier | null;
+	/** Null when AI is off. */
+	responder: Responder | null;
 	listed: (now: number) => BoardItem[];
 	timeZone: string;
 	expirySeconds: number;
@@ -72,7 +78,7 @@ export function createIntake(options: {
 	log: Logger;
 	now: () => number;
 }) {
-	const { db, store, core, sides, limits, classifier, listed, timeZone, expirySeconds } = options;
+	const { db, store, core, sides, limits, responder, listed, timeZone, expirySeconds } = options;
 	const { debounce, later = afterDelay, log, now } = options;
 	const sessions = createIntakeSessions(db, expirySeconds);
 	const owner = () => sides.owner!;
@@ -119,13 +125,21 @@ export function createIntake(options: {
 		}
 	}
 
-	async function open(person: Person, batch: StoredMessage[], item: BoardItem, at: number) {
-		if (!(await core.openItem(person, item, at))) await owner().fallback(person, batch);
+	/** Leaves the person to the owner, telling them so unless they are waiting already. */
+	async function handOff(person: Person, batch: StoredMessage[]) {
+		const waitingAlready = owner().waiting(person.id);
+		sessions.reset(person.id);
+		if (!waitingAlready) await core.say(person.id, null, ownerRequested, now());
+		await owner().fallback(person, batch);
 	}
 
-	/** "Which one?", within the limit. */
+	async function open(person: Person, batch: StoredMessage[], item: BoardItem, at: number) {
+		if (!(await core.openItem(person, item, at))) await handOff(person, batch);
+	}
+
+	/** "Which one?", within the limit. Only with AI off; otherwise the AI asks. */
 	async function ask(person: Person, batch: StoredMessage[], choices: BoardItem[], at: number) {
-		if (!limits.allow(person.id, 'unclear', at)) return owner().fallback(person, batch);
+		if (!limits.allow(person.id, 'unclear', at)) return handOff(person, batch);
 		await core.say(person.id, null, whichOne(choices), at);
 	}
 
@@ -137,55 +151,75 @@ export function createIntake(options: {
 	): Promise<void> {
 		const conversation = store.openFor(person.id);
 		if (conversation) return appendAll(conversation, batch, at);
-		const toOwner = () => owner().fallback(person, batch);
 		const items = listed(at);
-		const text = batch
-			.map((m) => m.content.trim())
-			.filter(Boolean)
-			.join('\n');
-		if (!items.length || !text) return toOwner();
+		const texts = batch.map((m) => m.content.trim()).filter(Boolean);
+		if (!items.length || !texts.length) return handOff(person, batch);
 
-		const match = matchDeterministic(text, items, timeZone);
-		if (match?.kind === 'item') {
-			return open(person, batch, items.find((i) => i.number === match.item)!, at);
+		const session = sessions.get(person.id, batch[0].createdAt);
+		const began = session?.firstMessageId ?? batch[0].id;
+		if (!session) {
+			const match = matchDeterministic(texts.join('\n'), items, timeZone);
+			if (match?.kind === 'item') {
+				const item = items.find((i) => i.number === match.item)!;
+				sessions.confirming(person.id, item, began, at);
+				await core.say(person.id, null, confirmItem(item), at);
+				return;
+			}
+			if (match?.kind === 'choose' && !responder) {
+				return ask(person, batch, items.filter((i) => match.items.includes(i.number)), at);
+			}
+		} else if (session.item && texts.every((text) => YES.test(text))) {
+			const asked = session.item;
+			const item = items.find((i) => sameListing(i, asked));
+			if (item) return open(person, batch, item, at);
 		}
-		if (match?.kind === 'choose') {
-			return ask(person, batch, items.filter((i) => match.items.includes(i.number)), at);
-		}
-
-		if (!classifier || !limits.allow(person.id, 'ai', at)) return toOwner();
-		const recent = store
-			.unrouted(person.id, at - HOUR, 'in')
-			.map((m) => m.content)
-			.filter(Boolean);
-		// Only what an advert can show, so a call costs no more as teams are added.
-		const shown = fitting(items);
-		const answer = await aside(batch, () => classifier.classify(recent, shown));
-		if (!stopped) await classified(person, batch, shown, answer);
+		await think(person, batch, began, items, aside);
 	}
 
-	/** Acts on the AI's answer as things stand now, which may have changed while it thought. */
-	async function classified(
+	/** The AI's turn, in the intake conversation that began with the message `began`. */
+	async function think(
 		person: Person,
 		batch: StoredMessage[],
+		began: number,
+		items: BoardItem[],
+		aside: Aside
+	): Promise<void> {
+		const at = now();
+		if (!responder || !limits.allow(person.id, 'ai', at)) return handOff(person, batch);
+		sessions.ai(person.id, began, at);
+		const conversation: Said[] = store
+			.since(person.id, began)
+			.filter((m) => m.content.trim())
+			.map((m) => ({ from: m.direction === 'in' ? 'them' : 'you', text: m.content }));
+		// Only what an advert can show, so a call costs no more as teams are added.
+		const shown = fitting(items);
+		const turn = await aside(batch, () => responder.answer(conversation, shown, at));
+		if (!stopped) await act(person, batch, began, shown, turn);
+	}
+
+	/** Acts on the AI's turn as things stand now, which may have changed while it thought. */
+	async function act(
+		person: Person,
+		batch: StoredMessage[],
+		began: number,
 		shown: BoardItem[],
-		answer: Classification
+		turn: Turn
 	): Promise<void> {
 		const at = now();
 		const conversation = store.openFor(person.id);
 		if (conversation) return appendAll(conversation, batch, at);
 		const items = listed(at);
-		if (answer.kind === 'not_scrim' || !items.length) return owner().fallback(person, batch);
-		// Only the very listing the AI was shown: it may have gone, and its number moved on.
-		const meant = shown.find((i) => i.number === answer.item);
-		const still = items.find(
-			(i) =>
-				i.number === meant?.number &&
-				i.guildId === meant.guildId &&
-				i.startsAt === meant.startsAt
-		);
-		if (still) return open(person, batch, still, at);
-		return ask(person, batch, fitting(items), at);
+		if (turn.action === 'match') {
+			// Only the very listing the AI was shown: it may have gone, and its number moved on.
+			const meant = shown.find((i) => i.number === turn.item);
+			const still = meant && items.find((i) => sameListing(i, meant));
+			if (still) return open(person, batch, still, at);
+		} else if (turn.action === 'reply' && items.length) {
+			sessions.ai(person.id, began, at);
+			await core.say(person.id, null, turn.reply, at);
+			return;
+		}
+		await handOff(person, batch);
 	}
 
 	/** Stores a batch of one person's DMs and acts on it. */
@@ -338,6 +372,7 @@ export function createIntake(options: {
 			for (const message of messages) {
 				// In a conversation by now, it has been passed on and stays handled.
 				if (!remove.run(message.id).changes) continue;
+				sessions.forgetBegunBy(message.personId, message.id);
 				unmark.run(message.dmMessageId);
 				limits.forgetMessage(message.personId, message.createdAt);
 			}

@@ -73,7 +73,7 @@ function build(
 		core,
 		sides,
 		limits: createDmLimits(db),
-		classifier: null,
+		responder: null,
 		listed: (at) => board.listed(at),
 		timeZone: 'America/New_York',
 		expirySeconds: DAY,
@@ -275,6 +275,7 @@ describe('waiting', () => {
 		expect(await look(intake, 5)).toBe(14);
 		expect(handled).toHaveLength(1);
 		expect(handled[0]).toHaveLength(10);
-		expect(db.prepare('SELECT COUNT(*) FROM conversation_messages').pluck().get()).toBe(10);
+		const received = "SELECT COUNT(*) FROM conversation_messages WHERE direction = 'in'";
+		expect(db.prepare(received).pluck().get()).toBe(10);
 	});
 });

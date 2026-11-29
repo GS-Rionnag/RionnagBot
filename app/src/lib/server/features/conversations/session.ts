@@ -77,6 +77,14 @@ export function createIntakeSessions(db: Db, idleSeconds: number) {
 			save(personId, 'ai', null, firstMessageId, at);
 		},
 
+		/** Ends a session that began with a message since given back to the inbox. */
+		forgetBegunBy(personId: string, messageId: number): void {
+			db.prepare('DELETE FROM intake_sessions WHERE person_id = ? AND first_message_id = ?').run(
+				personId,
+				messageId
+			);
+		},
+
 		reset(personId: string): void {
 			db.prepare('DELETE FROM intake_sessions WHERE person_id = ?').run(personId);
 		}

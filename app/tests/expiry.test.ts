@@ -58,10 +58,17 @@ afterEach(() => h.db.close());
 
 const sends = () => h.outbox('dm_send').length;
 
+/** DMs naming a listed item and agreeing to it, each handled in turn. */
+async function accept(number: number) {
+	for (const text of [`#${number}`, 'yes']) {
+		h.dm(text);
+		await h.intake.processInbox();
+	}
+}
+
 test('a quiet forum conversation closes, locks its post, logs "expired" and tells nobody', async () => {
 	const item = h.list(GUILD, 30);
-	h.dm(`#${item.number}`);
-	await h.intake.processInbox();
+	await accept(item.number);
 	const conversation = h.store.openFor(PERSON)!;
 	const before = sends();
 
@@ -78,8 +85,7 @@ test('a quiet forum conversation closes, locks its post, logs "expired" and tell
 
 test('activity on either side keeps it open', async () => {
 	const item = h.list(GUILD, 30);
-	h.dm(`#${item.number}`);
-	await h.intake.processInbox();
+	await accept(item.number);
 	const conversation = h.store.openFor(PERSON)!;
 	h.clock.now += EXPIRY - 10;
 	await h.forum.onThreadMessage({

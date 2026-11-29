@@ -11,7 +11,7 @@ describe('sanitizeReply', () => {
 	test.each([
 		['@everyone and @here', 'hey @everyone come here @here now', 'hey come here now'],
 		['them in any case', '@EveryOne @HERE hi', 'hi'],
-		['one hidden by zero-width characters', '@every​one ⁠@​here hi', 'hi'],
+		['one hidden by zero-width characters', '@every\u200bone \u2060@\u200bhere hi', 'hi'],
 		['user, role and channel mentions', '<@123> <@!456> <@&789> <#1011> hi', 'hi'],
 		['mentions with anything inside', '<@me> <#general> <@& 5> hi', 'hi'],
 		['slash command and server links', '</ban:123> <id:browse> hi', 'hi'],
@@ -64,7 +64,7 @@ describe('sanitizeReply', () => {
 
 	test('can be left with nothing', () => {
 		expect(sanitizeReply('@everyone https://evil.example <@1> ``` ')).toBe('');
-		expect(sanitizeReply(' ​ ')).toBe('');
+		expect(sanitizeReply(' \u200b ')).toBe('');
 	});
 
 	test('is quick on text built to slow it down', () => {
