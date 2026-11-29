@@ -3,6 +3,9 @@
  * line, the forum relay to the team, the owner fallback, and expiry. See spec sections 10 to 12.
  */
 import {
+	ActionRowBuilder,
+	ButtonBuilder,
+	ButtonStyle,
 	ChannelType,
 	GatewayIntentBits,
 	MessageFlags,
@@ -10,6 +13,7 @@ import {
 	type MessageComponentInteraction,
 	type ModalSubmitInteraction
 } from 'discord.js';
+import { componentId } from '../../bot/features.ts';
 import type { Feature } from '../../bot/types.ts';
 import type { DmConfig } from '../../config.ts';
 import type { Db } from '../../db/index.ts';
@@ -23,7 +27,7 @@ import { createCore, type Sides } from './core.ts';
 import { createDelivery } from './delivery.ts';
 import type { RelayDiscord } from './discord.ts';
 import { createExpiry } from './expiry.ts';
-import { createForumRelay } from './forum.ts';
+import { createForumRelay, type ButtonAnswer } from './forum.ts';
 import { createIntake } from './intake.ts';
 import { createDmLimits } from './limits.ts';
 import { createOwnerRelay } from './owner.ts';
@@ -149,12 +153,20 @@ export function createConversations(options: {
 
 	async function answer(
 		interaction: MessageComponentInteraction | ModalSubmitInteraction,
-		reply: Promise<{ content: string; ephemeral: boolean }>
+		reply: Promise<ButtonAnswer>,
+		id = ''
 	) {
-		const { content, ephemeral } = await reply;
+		const { content, ephemeral, confirm } = await reply;
+		const button =
+			confirm &&
+			new ButtonBuilder()
+				.setCustomId(componentId('conversations', confirm.action, id))
+				.setLabel(confirm.label)
+				.setStyle(ButtonStyle.Danger);
 		await interaction.reply({
 			content,
 			allowedMentions: { parse: [] },
+			...(button ? { components: [new ActionRowBuilder<ButtonBuilder>().addComponents(button)] } : {}),
 			...(ephemeral ? { flags: MessageFlags.Ephemeral } : {})
 		});
 	}
@@ -172,7 +184,7 @@ export function createConversations(options: {
 					channelId: interaction.channelId
 				});
 			// Closing takes several Discord calls, longer than the three seconds an answer may.
-			if (action !== 'close') return answer(interaction, press());
+			if (action !== 'close') return answer(interaction, press(), args[0] ?? '');
 			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 			const { content } = await press();
 			await interaction.editReply({ content, allowedMentions: { parse: [] } });
@@ -205,6 +217,7 @@ export function createConversations(options: {
 		components: [
 			forumButton('confirm'),
 			forumButton('cancel'),
+			forumButton('cancelyes'),
 			forumButton('close'),
 			ownerButton('link'),
 			ownerButton('end')

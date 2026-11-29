@@ -249,10 +249,28 @@ describe('buttons', () => {
 		});
 	});
 
-	test('Cancel cancels the team’s scrim at that time', async () => {
+	test('Cancel only asks "are you sure?" first', async () => {
 		const { item, conversation } = await opened();
-		await press('cancel', conversation.id, conversation.threadId);
+		const answer = await press('cancel', conversation.id, conversation.threadId);
+		expect(h.scrims.cancelScrim).not.toHaveBeenCalled();
+		expect(answer).toEqual({
+			content: `Are you sure? This cancels the confirmed scrim at <t:${item.startsAt}:F> for the whole team and can’t be undone.`,
+			ephemeral: true,
+			confirm: { action: 'cancelyes', label: 'Yes, cancel the scrim' }
+		});
+	});
+
+	test('Yes, cancel cancels the team’s scrim at that time', async () => {
+		const { item, conversation } = await opened();
+		const answer = await press('cancelyes', conversation.id, conversation.threadId);
 		expect(h.scrims.cancelScrim).toHaveBeenCalledWith(GUILD, item.startsAt, MANAGER_ID);
+		expect(answer.ephemeral).toBe(false);
+	});
+
+	test('Yes, cancel is for Managers only', async () => {
+		const { conversation } = await opened();
+		await press('cancelyes', conversation.id, conversation.threadId, PERSON);
+		expect(h.scrims.cancelScrim).not.toHaveBeenCalled();
 	});
 
 	test('only Managers, and only in the conversation’s own post', async () => {

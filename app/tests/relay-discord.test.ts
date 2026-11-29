@@ -14,6 +14,16 @@ async function postedAs(name: string): Promise<string> {
 	return options.body.username;
 }
 
+describe('removing buttons', () => {
+	test('sends no components at all, not an empty row Discord rejects', async () => {
+		const patch = vi.fn(async () => ({}));
+		const rest = { post: vi.fn(), get: vi.fn(), put: vi.fn(), patch };
+		await restRelayDiscord(rest).edit('thread', 'message', { buttons: [] });
+		const [, options] = patch.mock.calls[0] as unknown as [string, { body: { components: unknown[] } }];
+		expect(options.body.components).toEqual([]);
+	});
+});
+
 describe('webhook names', () => {
 	test.each(['Clyde', 'discord_dan', 'The DISCORD', 'discordiscord'])(
 		'%s is rewritten so Discord accepts it, and stays readable',

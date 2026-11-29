@@ -46,7 +46,12 @@ export interface ButtonPress {
 	channelId: string | null;
 }
 
-export type ButtonAnswer = { content: string; ephemeral: boolean };
+export type ButtonAnswer = {
+	content: string;
+	ephemeral: boolean;
+	/** A follow-up button to ask for, such as "are you sure?". */
+	confirm?: { action: string; label: string };
+};
 
 type ScrimActions = {
 	confirmScrim(
@@ -418,7 +423,12 @@ export function createForumRelay(options: {
 			const note = notes[reason];
 			if (note) await discord.send(conversation.threadId, { content: note });
 			if (conversation.starterMessageId) {
-				await discord.edit(conversation.threadId, conversation.starterMessageId, { buttons: [] });
+				// Losing the buttons must not keep the post open.
+				try {
+					await discord.edit(conversation.threadId, conversation.starterMessageId, { buttons: [] });
+				} catch (error) {
+					log.warn(`Could not remove a post's buttons (Discord code ${discordCode(error)})`);
+				}
 			}
 			await discord.closeThread(conversation.threadId);
 		} catch (error) {
@@ -646,6 +656,17 @@ export function createForumRelay(options: {
 					not_booked: 'That time can no longer be confirmed.'
 				};
 				return { content: answers[result], ephemeral: result !== 'ok' };
+			}
+			// Cancelling removes the scrim for everyone, so the first press only asks.
+			if (action === 'cancel') {
+				return {
+					content: `Are you sure? This cancels the confirmed scrim at <t:${startsAt}:F> for the whole team and can’t be undone.`,
+					ephemeral: true,
+					confirm: { action: 'cancelyes', label: 'Yes, cancel the scrim' }
+				};
+			}
+			if (action !== 'cancelyes') {
+				return { content: 'This button is no longer active.', ephemeral: true };
 			}
 			const result = scrims.cancelScrim(guildId, startsAt, press.userId);
 			return result === 'ok'

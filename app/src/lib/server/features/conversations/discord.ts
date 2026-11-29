@@ -78,17 +78,22 @@ function body({ content, embeds, buttons }: OutgoingMessage) {
 	return {
 		content,
 		embeds,
-		components: buttons && [
-			{
-				type: 1,
-				components: buttons.map((b) => ({
-					type: 2,
-					custom_id: b.customId,
-					label: b.label,
-					style: STYLE[b.style]
-				}))
-			}
-		],
+		// No buttons means no row at all: Discord rejects an empty row.
+		components:
+			buttons &&
+			(buttons.length
+				? [
+						{
+							type: 1,
+							components: buttons.map((b) => ({
+								type: 2,
+								custom_id: b.customId,
+								label: b.label,
+								style: STYLE[b.style]
+							}))
+						}
+					]
+				: []),
 		allowed_mentions: NO_MENTIONS
 	};
 }
