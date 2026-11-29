@@ -1,5 +1,9 @@
 # Change timeline
 
+## 2026-11-29 - available teammates and purple accents
+
+- Updated the Match Sheet palette and visual studies to electric purple. Added availability, joined and seated player filters, including teammates who have hours for a scrim and have never signed up.
+
 ## 2026-11-29 - scrim filters and player lineups
 
 - Extended the design study and handoff with named team lineups, waiting players and combined filters for a teammate, open role, lineup state and local start time.

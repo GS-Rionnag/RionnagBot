@@ -7,18 +7,18 @@
 * { box-sizing: border-box; }
 body { margin: 0; font: 16px/1.45 var(--font-sans,system-ui,sans-serif); }
 main { color: var(--foreground,CanvasText); }
-.surface { --paper:#f7f4eb; --ink:#182c33; --muted:#50615f; --line:#697b76; --green:#164d48; --on-green:white; --action:#a33824; --on-action:white; background:var(--paper); color:var(--ink); color-scheme:light; padding:clamp(16px,4vw,34px); border-radius:var(--radius,4px); }
-.surface[data-theme="dark"] { --paper:#152328; --ink:#edf1e8; --muted:#bac9c1; --line:#8cada5; --green:#97d6c0; --on-green:#182c33; --action:#ff9d82; --on-action:#182c33; color-scheme:dark; }
+.surface { --paper:#f7f4eb; --ink:#241c31; --muted:#5d5468; --line:#776b82; --accent:#8000ff; --selection:#8000ff; --on-selection:white; --action:#a33824; --on-action:white; background:var(--paper); color:var(--ink); color-scheme:light; accent-color:var(--accent); padding:clamp(16px,4vw,34px); border-radius:var(--radius,4px); }
+.surface[data-theme="dark"] { --paper:#1b1724; --ink:#f5f0fa; --muted:#c9bdd3; --line:#a698b4; --accent:#bc90ff; --on-selection:white; --action:#ff9d82; --on-action:#241c31; color-scheme:dark; }
 header,.topline,.date,.group,.seatrow,.split,.heading,.nav { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 header,.topline,.split,.heading,.seatrow { justify-content:space-between; }
-header { border-bottom:2px solid var(--green); padding-bottom:12px; }
+header { border-bottom:2px solid var(--accent); padding-bottom:12px; }
 .brand { font-size:20px; letter-spacing:.04em; }
 button,select,summary { font:inherit; cursor:pointer; }
 button,select { min-height:44px; border:1px solid var(--line); border-radius:4px; padding:6px 11px; color:var(--ink); background:var(--paper); }
 button:hover,select:hover,summary:hover { text-decoration:underline; text-underline-offset:3px; }
-:focus-visible { outline:3px solid var(--green); outline-offset:3px; }
-button[aria-pressed="true"],.active { color:var(--on-green); background:var(--green); border-color:var(--green); font-weight:650; }
-summary { min-height:44px; align-content:center; font-weight:600; color:var(--green); }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+button[aria-pressed="true"],.active { color:var(--on-selection); background:var(--selection); border-color:var(--accent); font-weight:650; }
+summary { min-height:44px; align-content:center; font-weight:600; color:var(--accent); }
 details.appearance { position:relative; }
 .appearance fieldset { position:absolute; z-index:2; right:0; min-width:145px; background:var(--paper); border:1px solid var(--line); padding:10px; margin:0; }
 .appearance label { display:flex; align-items:center; gap:7px; min-height:44px; }
@@ -50,7 +50,7 @@ legend { font-size:14px; color:var(--muted); margin-bottom:5px; }
 .seatrow { margin:18px 0 0; }
 .seats { display:flex; gap:4px; }
 .seats i { width:16px; height:8px; border:1px solid var(--line); }
-.seats .filled { background:var(--green); border-color:var(--green); }
+.seats .filled { background:var(--selection); border-color:var(--accent); }
 .primary { color:var(--on-action); background:var(--action); font-weight:700; border-color:transparent; min-height:48px; margin:10px 0; padding-inline:20px; }
 .others { margin-top:10px; border-top:1px solid var(--line); }
 [hidden] { display:none!important; }
@@ -59,12 +59,12 @@ figure { margin:8px 0; }
 .companion > summary { color:var(--foreground,CanvasText); }
 .sheet { max-width:410px; }
 .sheet h2 { margin:16px 0 6px; font-size:32px; }
-.sheet .nav,.sheet .summary { border-block-start:2px solid var(--green); padding-block-start:10px; }
+.sheet .nav,.sheet .summary { border-block-start:2px solid var(--accent); padding-block-start:10px; }
 .sheet .days,.sheet .hours,.sheet .mast,.sheet .between { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
 .sheet .days span,.sheet .field { display:inline-block; padding:10px 5px; border:1px solid var(--line); }
-.sheet .on { background:var(--green); color:var(--on-green); }
+.sheet .on { background:var(--selection); color:var(--on-selection); }
 .sheet .field { margin-left:6px; }
-.sheet .link { text-decoration:underline; color:var(--green); }
+.sheet .link { text-decoration:underline; color:var(--accent); }
 .sheet .action { padding:12px; background:var(--action); color:var(--on-action); text-align:center; font-weight:bold; }
 @media(max-width:480px){.primary{width:100%;}.group button{flex-grow:1;}.heading{align-items:flex-start;}.seatrow{align-items:baseline;}}
 </style>
@@ -74,7 +74,8 @@ figure { margin:8px 0; }
 <h1 id="title">Northstar scrims</h1><p class="small">Two-hour practice matches · New York time</p>
 <div class="topline"><div class="group" id="filter" aria-label="Filter dates"><button data-filter="mine" aria-pressed="true">My hours</button><button data-filter="all" aria-pressed="false">All times</button></div></div>
 <details id="filters" class="filters"><summary id="filterLabel">Filters</summary><form id="filterForm">
-<label>Playing with<select name="player"><option value="">Any teammate</option></select></label>
+<label>Player status<select name="participation"><option value="">Any status</option><option value="available">Available, hasn’t joined</option><option value="joined">Has joined</option><option value="seated">In the lineup</option></select></label>
+<label>Teammate<select name="player"><option value="">Any teammate</option></select></label>
 <label>Open role<select name="role"><option value="">Any role</option><option>Vanguard</option><option>Duelist</option><option>Strategist</option></select></label>
 <label>Lineup<select name="state"><option value="">Any lineup</option><option value="forming">Forming</option><option value="one">One seat left</option><option value="full">Full team</option><option value="confirmed">Confirmed</option></select></label>
 <label>Earliest start<input type="time" name="from"></label><label>Latest start<input type="time" name="until"></label>
@@ -87,7 +88,9 @@ figure { margin:8px 0; }
 <div class="heading"><div><div class="hour" id="start">7 PM</div><p id="end">Ends at 9 PM</p></div><button id="choose" aria-expanded="false" aria-controls="picker">Choose another start</button></div>
 <div id="picker" hidden><fieldset><legend>Time of day</legend><div class="group" id="period"></div></fieldset><fieldset><legend>Hour</legend><div class="group" id="hour"></div></fieldset><fieldset><legend>Minutes past the hour</legend><div class="group" id="minute"></div></fieldset></div>
 <details id="players"><summary><strong id="roster">5 of 6 players</strong><span id="viewPlayers">View lineup ▾</span></summary><dl id="lineup"></dl><p id="waiting" class="small"></p></details>
-<p id="names"></p><p id="need" class="small"></p><details><summary>Opponent adverts</summary><p class="small">No opponent adverts yet.</p></details>
+<p id="names"></p><p id="need" class="small"></p>
+<details id="availableGroup"><summary id="availableLabel">Available, hasn’t joined</summary><p id="availableNames"></p><p class="small">Their usual hours cover this practice. They haven’t signed up.</p></details>
+<details><summary>Opponent adverts</summary><p class="small">No opponent adverts yet.</p></details>
 <button class="primary" id="join">Join Sunday at 7 PM</button>
 <details class="others" id="otherBox"><summary id="otherLabel">Other times with players</summary><div class="group" id="others"></div></details></div>
 </section>
@@ -119,9 +122,17 @@ const lineups=[
 const isConfirmed=(d,t)=>d===1&&t===19;
 const waitlist=(d,t)=>d===0&&t===19?['Finch']:[];
 const filterForm=find('filterForm');
-const defaults={player:'',role:'',state:'',from:'',until:''};
+const defaults={participation:'',player:'',role:'',state:'',from:'',until:''};
 let filters={...defaults};
-for(const name of ['Ember','Kite','Moss','Rowan','Sol','Wren'])filterForm.elements.player.add(new Option(name,name));
+// Recurring fixture hours in New York; Nova has never volunteered for a start.
+const weekly={
+  Nova:[[[19,23]],[[18,20]],[]], Finch:[[[19,22]],[],[]],
+  Sol:[[[19,22]],[[18,22]],[]], Moss:[[[18,22]],[[18,22]],[]],
+  Rowan:[[[19,23]],[[19,21]],[]], Ember:[[[19,21]],[[18,22]],[]],
+  Kite:[[[19,22]],[[18,22]],[]], Wren:[[[20,21]],[[19,21]],[]],
+  'Jules (you)':[[[19,23]],[[18,21]],[]]
+};
+for(const name of Object.keys(weekly).sort())filterForm.elements.player.add(new Option(name,name));
 const minutes=value=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
 const localClock=value=>{const [h,m]=value.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+(h<12?' AM':' PM');};
 const periods = ['Overnight','Morning','Afternoon','Evening'];
@@ -151,9 +162,30 @@ function seats(d,t){
   return groups;
 }
 const total=(time,d=day)=>seats(d,time).flat().length;
+function joinedNames(d,t){
+  const seated=seats(d,t).flat();
+  if(isConfirmed(d,t))return seated;
+  return [...new Set([...seated,...waitlist(d,t),...(picks.has(key(t,d))?['Jules (you)']:[])])];
+}
+function availableNames(d,t){
+  if(isConfirmed(d,t))return [];
+  const joined=joinedNames(d,t);
+  return Object.keys(weekly).filter(name=>{
+    const covered=weekly[name][d].some(([start,end])=>start<=t&&end>=t+2);
+    const booked=Object.keys(lineups[d]).map(Number).some(start=>isConfirmed(d,start)&&
+      start<t+2&&t<start+2&&seats(d,start).flat().includes(name));
+    return covered&&!booked&&!joined.includes(name);
+  });
+}
 function matches(d,t){
   const groups=seats(d,t), names=groups.flat(), n=names.length, booked=isConfirmed(d,t);
-  if(filters.player&&!names.includes(filters.player))return false;
+  if(filters.participation || filters.player){
+    let people=names;
+    if(filters.participation==='available')people=availableNames(d,t);
+    if(filters.participation==='joined')people=joinedNames(d,t);
+    if(!filters.participation)people=[...joinedNames(d,t),...availableNames(d,t)];
+    if(filters.player ? !people.includes(filters.player) : people.length===0)return false;
+  }
   if(filters.role&&(booked||groups[roles.indexOf(filters.role)].length===2))return false;
   if(filters.state==='confirmed'&&!booked)return false;
   if(filters.state==='one'&&(booked||n!==5))return false;
@@ -178,7 +210,7 @@ function buttons(id,values,active,label,choose) {
 }
 function render(){
   const valid=visibleDays();
-  const description=[filters.player&&'With '+filters.player,filters.role&&'Open '+filters.role,
+  const description=[filters.participation&&filterForm.elements.participation.querySelector('option[value="'+filters.participation+'"]').textContent,filters.player,filters.role&&'Open '+filters.role,
     filters.state&&filterForm.elements.state.querySelector('option[value="'+filters.state+'"]').textContent,
     filters.from&&'From '+localClock(filters.from),filters.until&&'Until '+localClock(filters.until)].filter(Boolean);
   const matchCount=valid.reduce((n,d)=>n+starts(d).length,0);
@@ -209,6 +241,10 @@ function render(){
     label.textContent=roles[i];list.textContent=[...group,...Array(2-group.length).fill('Open seat')].join(' · ');
     find('lineup').append(label,list);
   });
+  const available=availableNames(day,selected);
+  find('availableGroup').hidden=isConfirmed(day,selected);
+  find('availableLabel').textContent='Available, hasn’t joined ('+available.length+')';
+  find('availableNames').textContent=available.join(', ')||'No other teammates match this time.';
   find('waiting').textContent=waiting.length?'Waiting for a role: '+waiting.join(', '):'';
   find('need').textContent=isConfirmed(day,selected)?'Confirmed':joined?'You’re in as Strategist':n===5&&groups[2].length===1?'Needs a Strategist':n===6?'Full team':n?'Team is forming.':'Be the first to join.';
   find('join').hidden=isConfirmed(day,selected);
@@ -228,6 +264,9 @@ function render(){
   }
 }
 function changeDay(value){if(value!==undefined)day=value;selected=recommend();activityPage=0;find('notice').textContent='';find('otherBox').open=false;render();}
+filterForm.elements.player.onchange=()=>{
+  if(filterForm.elements.player.value&&!filterForm.elements.participation.value)filterForm.elements.participation.value='seated';
+};
 function applyFilters(){
   filters=Object.fromEntries(new FormData(filterForm));
   activityPage=0;find('filters').open=false;find('notice').textContent='';render();
