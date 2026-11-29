@@ -208,7 +208,7 @@ Lane 3 notes for lane 7:
   range and team-inactive hooks wired. Next: 4.5 (automation). Nothing half-finished.
 
 ## Lane 5: Conversations
-- [x] 5.1  - [x] 5.2  - [x] 5.3  - [x] 5.4  - [ ] 5.5  - [ ] 5.6
+- [x] 5.1  - [x] 5.2  - [x] 5.3  - [x] 5.4  - [x] 5.5  - [ ] 5.6
 
 - 5.1 done: `features/conversations/match.ts` (item numbers and `#n`, clock times in ET or a zone the
   DM names, weekdays, `<t:…>` stamps; ranks, stacks and long sentences are not numbers). Next: 5.2.
