@@ -86,13 +86,6 @@ async function start(options: StartOptions) {
 		const teamDiscord = options.teamDiscord ?? restTeamDiscord(rest, config.clientId);
 		const teamLog = options.log ?? createLogger('teams');
 		const teams = createTeams({ db, discord: teamDiscord, log: teamLog });
-		const scrims = createScrims({
-			db,
-			store: teams.store,
-			log: options.log ?? createLogger('scrims'),
-			publicOrigin: config.publicOrigin,
-			opponentDms: config.opponentDms
-		});
 		// The supervisor puts these in the environment of both processes.
 		const wakes = link = createLink({
 			db,
@@ -100,10 +93,21 @@ async function start(options: StartOptions) {
 			sidecarPort: Number(env.SIDECAR_PORT) || config.sidecarPort,
 			log: options.log ?? createLogger('link')
 		});
+		const scrims = createScrims({
+			db,
+			store: teams.store,
+			log: options.log ?? createLogger('scrims'),
+			publicOrigin: config.publicOrigin,
+			opponentDms: config.opponentDms,
+			advert: config.advert,
+			wakeSidecar: wakes.wakeSidecar
+		});
 		wakes.onWake('outbox', () => scrims.changed());
 		wakes.onWake('advert', () => scrims.changed());
 		// Registered here so that changes made on the site reach them with the bot off too.
 		teams.hooks.onMemberRemoved.add((guildId, userId) => scrims.memberRemoved(guildId, userId));
+		teams.hooks.onTeamInactive.add((guildId) => scrims.teamInactive(guildId));
+		teams.hooks.onTeamRangeChanged.add(() => scrims.rangeChanged());
 
 		if (config.botEnabled && !dev) {
 			if (legacyServiceActive(config.rootDir)) {

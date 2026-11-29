@@ -36,7 +36,16 @@ const config: Config = {
 	commandSync: 'upsert',
 	ownerDiscordId: null,
 	dmRecipients: [],
-	opponentDms: true
+	opponentDms: true,
+	advert: {
+		channelId: null,
+		bumpAfterMessages: 5,
+		minGapSeconds: 900,
+		slowmodeSeconds: 0,
+		itemsPerTeam: 3,
+		numberHoldSeconds: 86_400,
+		maxChars: 2000
+	}
 };
 
 function fixtures() {

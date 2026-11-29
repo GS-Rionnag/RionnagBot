@@ -155,6 +155,55 @@ describe('scrim settings', () => {
 	});
 });
 
+describe('advert settings', () => {
+	test('default to the agreed limits, with no channel', () => {
+		expect(load().advert).toEqual({
+			channelId: null,
+			bumpAfterMessages: 5,
+			minGapSeconds: 900,
+			slowmodeSeconds: 0,
+			itemsPerTeam: 3,
+			numberHoldSeconds: 86_400,
+			maxChars: 2000
+		});
+	});
+
+	test('read the channel and the changed limits', () => {
+		const advert = load({
+			...base,
+			ADVERT_CHANNEL_ID: '300000000000000001',
+			ADVERT_BUMP_MESSAGES: '8',
+			ADVERT_MIN_GAP_SECONDS: '1200',
+			ADVERT_SLOWMODE_SECONDS: '21600',
+			ADVERT_ITEMS_PER_TEAM: '1',
+			ADVERT_NUMBER_HOLD_SECONDS: '60',
+			ADVERT_MAX_CHARS: '500'
+		}).advert;
+		expect(advert).toEqual({
+			channelId: '300000000000000001',
+			bumpAfterMessages: 8,
+			minGapSeconds: 1200,
+			slowmodeSeconds: 21_600,
+			itemsPerTeam: 1,
+			numberHoldSeconds: 60,
+			maxChars: 500
+		});
+	});
+
+	test.each([
+		['ADVERT_CHANNEL_ID', 'the-channel'],
+		['ADVERT_BUMP_MESSAGES', '0'],
+		['ADVERT_MIN_GAP_SECONDS', 'soon'],
+		['ADVERT_SLOWMODE_SECONDS', '-1'],
+		['ADVERT_ITEMS_PER_TEAM', '1.5'],
+		['ADVERT_MAX_CHARS', '2001']
+	])('reject a malformed %s (%s) by key name only', (key, value) => {
+		const error = failure(() => load({ ...base, [key]: value }));
+		expect(error.message).toContain(key);
+		expect(error.message).not.toContain(value);
+	});
+});
+
 describe('Discord delivery settings', () => {
 	test('send no DM until the owner allows it', () => {
 		expect(load().dmRecipients).toEqual([]);

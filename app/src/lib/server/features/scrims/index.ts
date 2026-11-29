@@ -3,10 +3,12 @@
  * Discord matching the database. The website and the bot share one `Scrims` object; only the
  * process running the bot starts its round.
  */
-import type { DmRecipients } from '../../config.ts';
+import type { AdvertConfig, DmRecipients } from '../../config.ts';
 import type { Db } from '../../db/index.ts';
 import type { Logger } from '../../log.ts';
 import { createWarnOnce } from '../../warn.ts';
+import { createBoard } from '../adverts/board.ts';
+import { createAdvertSync } from '../adverts/sync.ts';
 import type { TeamStore } from '../teams/store.ts';
 import { memberBookings, withdraw, type BookingResult } from './booking.ts';
 import { deliverNotifications, emptyTrash, removeExpiredNotifications } from './notify/deliver.ts';
@@ -28,9 +30,16 @@ export function createScrims(options: {
 	publicOrigin: string;
 	/** Whether members who could play are told when an opponent advert appears. */
 	opponentDms: boolean;
+	/** The combined advert's settings. Without a channel there is no advert. */
+	advert?: Partial<AdvertConfig>;
+	/** Called after the sidecar has been given something to do. */
+	wakeSidecar?: () => unknown;
 	now?: () => number;
 }) {
 	const { db, store, log, publicOrigin, now = () => Math.floor(Date.now() / 1000) } = options;
+	const advert = { channelId: null, ...options.advert };
+	const board = createBoard(db, { ...advert, log: store.log });
+	const adverts = createAdvertSync({ db, board, settings: advert });
 	let runtime: Runtime | undefined;
 
 	/** Something about a scrim time changed. Does nothing while the round is not running. */
@@ -63,8 +72,27 @@ export function createScrims(options: {
 			.immediate();
 	}
 
+	/** Brings the advert up to date with what is listed. */
+	function advertise(): void {
+		board.dropStarted(now());
+		if (adverts.sync(now())) void options.wakeSidecar?.();
+	}
+
 	return {
+		board,
 		changed,
+
+		/** The bot left the server. */
+		teamInactive(guildId: string): void {
+			board.removeTeam(guildId, now());
+			changed();
+		},
+
+		/** The team's rank range changed. */
+		rangeChanged(): void {
+			board.refreshRanks();
+			changed();
+		},
 
 		/** A player says they cannot make a confirmed scrim. */
 		withdraw(guildId: string, userId: string, sessionId: number): BookingResult {
@@ -95,6 +123,7 @@ export function createScrims(options: {
 			log.info(`Scrim round started: ${dms} (DM_RECIPIENTS)`);
 			const started = startRuntime(
 				[
+					['advert', advertise],
 					[
 						'notification planning',
 						() => planNotifications(db, { now: now(), opponentAlerts: options.opponentDms })

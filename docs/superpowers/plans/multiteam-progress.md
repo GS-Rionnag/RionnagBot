@@ -185,7 +185,7 @@ Lane 3 notes for lane 7:
 - Extraction has no daily call limit; anyone posting in a source channel can cause calls.
 
 ## Lane 4: Scrims, link and advert board
-- [x] 4.1  - [x] 4.2  - [x] 4.3  - [ ] 4.4  - [ ] 4.5
+- [x] 4.1  - [x] 4.2  - [x] 4.3  - [x] 4.4  - [ ] 4.5
 
 - 4.1 done: team scrims page (join, leave, withdraw, Managers' confirmed rosters), the scrim DM round
   back per team (`features/scrims/index.ts` + `runtime.ts`, `OPPONENT_DMS` flag, default on), removed
@@ -197,6 +197,9 @@ Lane 3 notes for lane 7:
 - 4.3 done: `features/adverts/board.ts` (stable numbers, one-day hold, three per team, 2000-char
   limit, team-log lines). The advert lists soonest first, each line with its own number (spec over
   the plan's "numbers ascending"). Next: 4.4 (sync and bump). Nothing half-finished.
+- 4.4 done: `features/adverts/sync.ts` (one advert action at a time, bump, backoff), migration
+  `002-advert-action` (`advert_post.outbox_id`), advert settings in config and the env example,
+  range and team-inactive hooks wired. Next: 4.5 (automation). Nothing half-finished.
 
 ## Lane 5: Conversations
 - [ ] 5.1  - [ ] 5.2  - [ ] 5.3  - [ ] 5.4  - [ ] 5.5  - [ ] 5.6

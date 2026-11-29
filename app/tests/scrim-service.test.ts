@@ -7,22 +7,28 @@ import { createTeamStore } from '../src/lib/server/features/teams/store.ts';
 import { fakeDiscord, textOf } from './discord-fake.ts';
 import { silentLogger } from './helpers.ts';
 import {
-	currentKey, GUILD, joinTeam, MANAGER, NOW, OTHER_GUILD, readyTeam, START
+	addTeam, currentKey, GUILD, joinTeam, MANAGER, NOW, OTHER_GUILD, readyTeam, START
 } from './scrim-fixtures.ts';
+
+const CHANNEL = '300000000000000001';
 
 let db: Db;
 let scrims: Scrims;
 let clock: number;
+const wakeSidecar = vi.fn(async () => true);
 
 beforeEach(() => {
 	db = openDatabase(':memory:');
 	clock = NOW;
+	wakeSidecar.mockClear();
 	scrims = createScrims({
 		db,
 		store: createTeamStore(db, () => clock),
 		log: silentLogger,
 		publicOrigin: 'https://esports.example',
 		opponentDms: true,
+		advert: { channelId: CHANNEL },
+		wakeSidecar,
 		now: () => clock
 	});
 });
@@ -82,6 +88,61 @@ describe('a confirmed scrim losing a player', () => {
 		clock = START + 3 * 3600;
 		scrims.memberRemoved(GUILD, first);
 		expect(lines()).toEqual([]);
+	});
+});
+
+describe('the advert', () => {
+	const item = (guildId = GUILD) => ({
+		guildId,
+		startsAt: START + 7200,
+		endsAt: START + 14_400,
+		rankMin: 'Diamond I',
+		rankMax: 'Grandmaster III'
+	});
+	const queued = () =>
+		db
+			.prepare("SELECT kind, payload FROM sidecar_outbox WHERE status = 'queued' ORDER BY id")
+			.all() as { kind: string; payload: string }[];
+
+	beforeEach(() => {
+		addTeam(db, GUILD);
+		addTeam(db, OTHER_GUILD);
+	});
+
+	test('is queued by the round, which then wakes the sidecar', async () => {
+		scrims.board.listItem(item(), NOW);
+		const stop = scrims.start({ discord: fakeDiscord(), recipients: [] });
+		await scrims.idle();
+		expect(queued()).toMatchObject([{ kind: 'advert_post' }]);
+		expect(wakeSidecar).toHaveBeenCalledTimes(1);
+		scrims.changed();
+		await scrims.idle();
+		expect(wakeSidecar).toHaveBeenCalledTimes(1);
+		await stop();
+	});
+
+	test('drops a time once it has started', async () => {
+		scrims.board.listItem(item(), NOW);
+		clock = START + 7200;
+		const stop = scrims.start({ discord: fakeDiscord(), recipients: [] });
+		await scrims.idle();
+		expect(db.prepare('SELECT status FROM advert_items').pluck().all()).toEqual(['removed']);
+		await stop();
+	});
+
+	test('follows a team’s new rank range and loses a team that is gone', () => {
+		scrims.board.listItem(item(), NOW);
+		scrims.board.listItem(item(OTHER_GUILD), NOW);
+		db.prepare("UPDATE teams SET rank_min = 'Gold III' WHERE guild_id = ?").run(GUILD);
+		scrims.rangeChanged();
+		expect(scrims.board.listed(NOW)[0]).toMatchObject({ rankMin: 'Gold III' });
+		db.prepare('UPDATE teams SET inactive_since = ? WHERE guild_id = ?').run(NOW, GUILD);
+		scrims.teamInactive(GUILD);
+		expect(db.prepare('SELECT guild_id, status FROM advert_items ORDER BY guild_id').all())
+			.toEqual([
+				{ guild_id: GUILD, status: 'removed' },
+				{ guild_id: OTHER_GUILD, status: 'listed' }
+			]);
 	});
 });
 

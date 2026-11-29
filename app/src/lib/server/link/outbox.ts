@@ -1,7 +1,7 @@
 /**
  * What the app asks the assistant account to do. A row is the record: the sidecar runs rows in
- * order and writes the outcome back (see sidecar/README.md). The app may change or cancel a row
- * only while it is still queued. Queue inside the transaction that decides, then wake the
+ * order and writes the outcome back (see sidecar/README.md). The app may cancel a row only while
+ * it is still queued. Queue inside the transaction that decides, then wake the
  * sidecar once it has committed.
  */
 import { randomBytes } from 'node:crypto';
@@ -82,24 +82,11 @@ export function outboxRow<K extends OutboxKind = OutboxKind>(
 	);
 }
 
-/** False when the sidecar has taken the row, or it is finished. */
-export function updateQueued<K extends OutboxKind>(
-	db: Db,
-	id: number,
-	payload: OutboxPayloads[K],
-	now = unixNow()
-): boolean {
-	return (
-		db
-			.prepare(
-				`UPDATE sidecar_outbox SET payload = ?, updated_at = ?
-				WHERE id = ? AND status = 'queued'`
-			)
-			.run(JSON.stringify(payload), now, id).changes > 0
-	);
-}
-
-/** Withdraws an action the sidecar has not taken. */
+/**
+ * Withdraws an action the sidecar has not taken. False once it has, or it is finished. To change
+ * a queued action, cancel it and queue another: the sidecar reads a payload before it claims the
+ * row, so an edit in place could be missed.
+ */
 export function cancelQueued(db: Db, id: number, now = unixNow()): boolean {
 	return (
 		db

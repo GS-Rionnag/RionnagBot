@@ -43,6 +43,20 @@ export type CommandSync = 'upsert' | 'replace' | 'off';
 /** Who may be sent direct messages. An empty list means nobody. */
 export type DmRecipients = 'all' | string[];
 
+/** The combined scrim advert the assistant account keeps in the post server. */
+export interface AdvertConfig {
+	/** The sidecar's ADVERT_CHANNEL_ID. Without it no advert is posted. */
+	channelId: string | null;
+	/** Messages from others under the advert before it is posted again. */
+	bumpAfterMessages: number;
+	minGapSeconds: number;
+	slowmodeSeconds: number;
+	itemsPerTeam: number;
+	/** How long a freed advert number stays unused. */
+	numberHoldSeconds: number;
+	maxChars: number;
+}
+
 export interface Config {
 	rootDir: string;
 	dataDir: string;
@@ -62,6 +76,7 @@ export interface Config {
 	dmRecipients: DmRecipients;
 	/** Whether members who could play are told when an opponent advert appears. */
 	opponentDms: boolean;
+	advert: AdvertConfig;
 }
 
 function readEnv(path: string, problem: string): Record<string, string | undefined> {
@@ -131,6 +146,15 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		return /^\d+$/.test(text) && value >= 1 && value <= 65535
 			? value
 			: fail(`${key} must be a port number from 1 to 65535`);
+	};
+
+	const count = (key: string, fallback: number, least = 1, most = Number.MAX_SAFE_INTEGER) => {
+		const text = get(key);
+		if (!text) return fallback;
+		const value = Number(text);
+		if (/^\d+$/.test(text) && value >= least && value <= most) return value;
+		const upTo = most === Number.MAX_SAFE_INTEGER ? 'or more' : `to ${most}`;
+		return fail(`${key} must be a whole number, ${least} ${upTo}`);
 	};
 
 	const oneOf = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
@@ -203,6 +227,15 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		commandSync: oneOf('COMMAND_SYNC', ['upsert', 'replace', 'off'], 'upsert'),
 		ownerDiscordId,
 		dmRecipients: dmRecipients(),
-		opponentDms: oneOf('OPPONENT_DMS', ['true', 'false'], 'true') === 'true'
+		opponentDms: oneOf('OPPONENT_DMS', ['true', 'false'], 'true') === 'true',
+		advert: {
+			channelId: get('ADVERT_CHANNEL_ID') ? snowflake('ADVERT_CHANNEL_ID') : null,
+			bumpAfterMessages: count('ADVERT_BUMP_MESSAGES', 5),
+			minGapSeconds: count('ADVERT_MIN_GAP_SECONDS', 900),
+			slowmodeSeconds: count('ADVERT_SLOWMODE_SECONDS', 0, 0),
+			itemsPerTeam: count('ADVERT_ITEMS_PER_TEAM', 3),
+			numberHoldSeconds: count('ADVERT_NUMBER_HOLD_SECONDS', 86_400, 0),
+			maxChars: count('ADVERT_MAX_CHARS', 2000, 200, 2000)
+		}
 	};
 }

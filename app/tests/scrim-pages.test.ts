@@ -250,6 +250,47 @@ describe('a confirmed scrim', () => {
 	});
 });
 
+describe('changes to a team', () => {
+	const list = (guildId = GUILD) =>
+		site.services.scrims.board.listItem(
+			{
+				guildId,
+				startsAt: START,
+				endsAt: START + 7200,
+				rankMin: 'Gold I',
+				rankMax: 'Diamond I'
+			},
+			NOW
+		);
+
+	test('reach its listed times when a Manager changes the rank range', async () => {
+		list();
+		await outcome(() =>
+			call(settingsActions.range, {
+				locals: asBoss,
+				params: { guild: GUILD },
+				request: new Request(`${ORIGIN}/team/${GUILD}/settings`, {
+					method: 'POST',
+					body: new URLSearchParams({ min: 'Silver I', max: 'Platinum I' })
+				})
+			})
+		);
+		expect(site.services.scrims.board.listed(NOW)).toMatchObject([
+			{ rankMin: 'Silver I', rankMax: 'Platinum I' }
+		]);
+	});
+
+	test('take its times off the advert when the bot is removed from the server', async () => {
+		list();
+		list(OTHER_GUILD);
+		await site.services.teams.lifecycle.deactivate(GUILD);
+		expect(site.services.scrims.board.listed(NOW)).toMatchObject([{ guildId: OTHER_GUILD }]);
+		expect(
+			db.prepare("SELECT status FROM advert_items WHERE guild_id = ?").pluck().get(GUILD)
+		).toBe('removed');
+	});
+});
+
 test('saving a profile makes the scrim round look again', async () => {
 	const changed = vi.spyOn(site.services.scrims, 'changed');
 	const form = new FormData();

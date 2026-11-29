@@ -1,8 +1,9 @@
 import { baseline } from './001-baseline.ts';
+import { advertAction } from './002-advert-action.ts';
 import type { Db } from './index.ts';
 
 /** Append only. The position in this list is the schema version. */
-export const MIGRATIONS: readonly string[] = [baseline];
+export const MIGRATIONS: readonly string[] = [baseline, advertAction];
 
 export function migrate(db: Db, migrations: readonly string[] = MIGRATIONS): number {
 	const version = () => db.pragma('user_version', { simple: true }) as number;

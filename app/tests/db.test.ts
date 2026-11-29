@@ -109,13 +109,13 @@ const item = (guild_id: string, number: number, changes: Record<string, unknown>
 });
 
 describe('openDatabase', () => {
-	test('creates a version 1 file with WAL, foreign keys and every table', () => {
+	test('creates a current file with WAL, foreign keys and every table', () => {
 		const db = database();
 		expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
 		expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
 		expect(db.pragma('busy_timeout', { simple: true })).toBe(5000);
-		expect(MIGRATIONS).toHaveLength(1);
-		expect(db.pragma('user_version', { simple: true })).toBe(1);
+		expect(MIGRATIONS).toHaveLength(2);
+		expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
 		const tables = db
 			.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
 			.pluck()
@@ -163,7 +163,7 @@ describe('openDatabase', () => {
 		first.close();
 		const again = database();
 		expect(count(again, 'members')).toBe(1);
-		expect(again.pragma('user_version', { simple: true })).toBe(1);
+		expect(again.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
 	});
 });
 

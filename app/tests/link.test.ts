@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
 import { createLink, type Link } from '../src/lib/server/link/index.ts';
 import {
-	cancelQueued, enqueue, expireQueued, newNonce, outboxRow, updateQueued
+	cancelQueued, enqueue, expireQueued, newNonce, outboxRow
 } from '../src/lib/server/link/outbox.ts';
 import { silentLogger } from './helpers.ts';
 
@@ -95,15 +95,11 @@ describe('the outbox', () => {
 		for (const nonce of nonces) expect(nonce).toMatch(/^[\w-]{1,25}$/);
 	});
 
-	test('changes or cancels only what the sidecar has not taken', () => {
+	test('cancels only what the sidecar has not taken', () => {
 		const queued = dm();
 		const taken = dm();
 		db.prepare("UPDATE sidecar_outbox SET status = 'sending' WHERE id = ?").run(taken);
 
-		const payload = { user_id: '1', content: 'new', nonce: 'n' };
-		expect(updateQueued(db, queued, payload, NOW + 1)).toBe(true);
-		expect(updateQueued(db, taken, payload, NOW + 1)).toBe(false);
-		expect(row(queued).payload).toEqual(payload);
 		expect(cancelQueued(db, queued, NOW + 2)).toBe(true);
 		expect(cancelQueued(db, queued, NOW + 3)).toBe(false);
 		expect(cancelQueued(db, taken, NOW + 2)).toBe(false);
