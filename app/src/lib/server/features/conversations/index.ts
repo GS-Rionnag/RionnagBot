@@ -266,10 +266,11 @@ export function createConversations(options: {
 
 		/** Handles DMs and send outcomes on wakes and on a sweep. Returns the stopper. */
 		start(link: Wakes): () => Promise<void> {
-			const removers = [
-				link.onWake('dm', () => intake.processInbox()),
-				link.onWake('outbox', () => settle())
-			];
+			// Not waited for: a DM the AI is thinking about must not hold back the next wake.
+			const readInbox = () => {
+				intake.processInbox().catch((error) => log.error('Could not read the DM inbox', error));
+			};
+			const removers = [link.onWake('dm', readInbox), link.onWake('outbox', () => settle())];
 			const timer = setInterval(() => {
 				sweep(now()).catch((error) => log.error('The conversation sweep failed', error));
 			}, SWEEP_MS);
@@ -277,6 +278,9 @@ export function createConversations(options: {
 			return async () => {
 				clearInterval(timer);
 				removers.forEach((remove) => remove());
+				// First, so a call cut short below is not taken for an answer.
+				await intake.stop();
+				await options.classifier?.close();
 			};
 		}
 	};

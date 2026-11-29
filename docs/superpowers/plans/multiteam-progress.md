@@ -265,13 +265,12 @@ For lane 6: Review Focus 1–3 are tested in `ai.test.ts`, `intake.test.ts` and
 `forum-relay.test.ts`. Mutual-server membership is the sidecar's (lane 3). The owner relay
 lists links for owner-side attachments rather than re-uploading them.
 
-For lane 7: `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`) in `app/esports.env`, and
+For lane 7 (the model settings and library here were replaced, see "Follow-up: Codex" below):
 `OWNER_DISCORD_ID` (without it the fallback only records messages). Optional `ASSISTANT_NAME`
 and `ASSISTANT_AVATAR_URL` (a Discord CDN link) for how the assistant shows in posts. The bot
 needs the Direct Messages intent (non-privileged) and the Message Content intent (already used
 by uwuify) so it can read posts and the owner's DMs; in the forum it needs Send Messages in
-Threads, Manage Threads, Add Reactions, Manage Webhooks. `npm install` in app/ (new `openai`
-7.57.0). Migration 004 runs on start.
+Threads, Manage Threads, Add Reactions, Manage Webhooks. `npm install` in app/. Migration 004 runs on start.
 
 ## Lane 6: Review
 - [x] findings  - [x] fixes
@@ -286,6 +285,19 @@ Threads, Manage Threads, Add Reactions, Manage Webhooks. `npm install` in app/ (
 - For lane 7: new schema version 5 (the sidecar waits for it); new optional settings
   `OUTREACH_UNANSWERED_MESSAGES` (app) and `SCRIM_LLM_DAILY_CALLS` (sidecar); live checks listed at
   the end of the review.
+
+## Follow-up: Codex instead of an API key (`mt/codex`)
+- [x] sidecar  - [x] app  - [x] docs
+- Owner decision (2026-11-28): no API key and no API SDK. The finder runs `codex exec`; the DM
+  classifier keeps a `codex app-server` running (default) or uses `@openai/codex-sdk` 0.171.0
+  (`CODEX_BACKEND=sdk`). A pending DM classification holds up only that person.
+- Checked against the installed CLI 0.171.0 with a temporary Codex home and a loopback stand-in for
+  the model, so no live model call was made. With the owner's own sign-in, model access, answer
+  quality and speed are unverified.
+- For lane 7: `codex login` (ChatGPT) as the user that runs the supervisor; no new secret.
+  `npm install` in app/ and recreate the sidecar venv. Before `DM_AI_ENABLED`, try one real DM
+  classification and one finder extraction, and watch the logs for "The DM classifier failed" or an
+  MCP server warning.
 
 ## Lane 7: Cutover
 - [ ] stop  - [ ] secrets  - [ ] cleanup  - [ ] tooling removed  - [ ] docs  - [ ] start  - [ ] switches  - [ ] /setup

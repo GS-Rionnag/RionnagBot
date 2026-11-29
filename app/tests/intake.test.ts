@@ -8,7 +8,10 @@ import {
 	type Board,
 	type BoardItem
 } from '../src/lib/server/features/adverts/board.ts';
-import type { Classifier } from '../src/lib/server/features/conversations/ai.ts';
+import type {
+	Classification,
+	Classifier
+} from '../src/lib/server/features/conversations/ai.ts';
 import { createCore, type Sides } from '../src/lib/server/features/conversations/core.ts';
 import { createIntake } from '../src/lib/server/features/conversations/intake.ts';
 import { createDmLimits } from '../src/lib/server/features/conversations/limits.ts';
@@ -114,6 +117,23 @@ function list(guildId: string, hours: number): BoardItem {
 		clock
 	)!;
 }
+
+/** A classifier that answers only when told to, one call at a time. */
+function pendingClassifier() {
+	const waiting: ((answer: Classification) => void)[] = [];
+	classify.mockImplementation(
+		() => new Promise<Classification>((resolve) => waiting.push(resolve))
+	);
+	return {
+		asked: (times: number) => vi.waitFor(() => expect(classify).toHaveBeenCalledTimes(times)),
+		answer: (answer: Classification) => waiting.shift()!(answer)
+	};
+}
+
+const settle = () => new Promise((done) => setTimeout(done, 10));
+
+const unhandled = () =>
+	db.prepare('SELECT COUNT(*) FROM dm_inbox WHERE processed_at IS NULL').pluck().get() as number;
 
 beforeEach(() => {
 	db = openDatabase(':memory:');
@@ -408,6 +428,35 @@ describe('a new DM', () => {
 		expect(db.prepare("SELECT COUNT(*) FROM conversation_messages WHERE direction = 'in'").pluck().get()).toBe(2);
 	});
 
+	test('an AI answer for an item no longer listed asks again with the current list', async () => {
+		const gone = list(GUILD, 5);
+		const stays = list(OTHER_GUILD, 30);
+		const ai = pendingClassifier();
+		const { intake } = build();
+		dm('the early one?');
+		const done = intake.processInbox();
+		await ai.asked(1);
+		board.removeItem(GUILD, gone.startsAt, clock);
+		ai.answer({ kind: 'item', item: gone.number });
+		await done;
+		expect(store.openFor(PERSON)).toBeUndefined();
+		expect(sent()).toEqual([whichOne([stays])]);
+	});
+
+	test('an AI answer that comes when nothing is listed any more goes to the owner', async () => {
+		const only = list(GUILD, 5);
+		const ai = pendingClassifier();
+		const { intake } = build();
+		dm('that scrim?');
+		const done = intake.processInbox();
+		await ai.asked(1);
+		board.removeItem(GUILD, only.startsAt, clock);
+		ai.answer({ kind: 'unclear', item: null });
+		await done;
+		expect(sent()).toEqual([]);
+		expect(sides.owner.fallback).toHaveBeenCalledTimes(1);
+	});
+
 	test('a post that cannot be opened sends the person to the owner instead', async () => {
 		const item = list(GUILD, 5);
 		sides.forum.start = vi.fn(async () => false);
@@ -417,5 +466,115 @@ describe('a new DM', () => {
 		expect(store.openFor(PERSON)).toBeUndefined();
 		expect(sides.owner.fallback).toHaveBeenCalledTimes(1);
 		expect(sent()).toEqual([]);
+	});
+});
+
+describe('while the AI is thinking about someone', () => {
+	const OTHER = '300000000000000002';
+
+	test('everyone else is still answered', async () => {
+		const item = list(GUILD, 5);
+		const ai = pendingClassifier();
+		const { intake } = build();
+		dm('any scrim?');
+		dm(`#${item.number}`, OTHER);
+		const done = intake.processInbox();
+		await vi.waitFor(() => expect(store.openFor(OTHER)).toBeDefined());
+		expect(store.openFor(PERSON)).toBeUndefined();
+		ai.answer({ kind: 'not_scrim', item: null });
+		expect(await done).toBe(2);
+		expect(sides.calls.at(-1)).toBe('owner any scrim?');
+	});
+
+	test('their own later DMs wait their turn', async () => {
+		const item = list(GUILD, 5);
+		const ai = pendingClassifier();
+		const { intake } = build();
+		dm('any scrim?');
+		dm(`#${item.number}`);
+		const done = intake.processInbox();
+		await ai.asked(1);
+		await settle();
+		expect(sides.calls).toEqual([]);
+		expect(unhandled()).toBe(1);
+		ai.answer({ kind: 'not_scrim', item: null });
+		await done;
+		expect(sides.calls.slice(0, 2)).toEqual(['owner any scrim?', `start ${item.number}`]);
+		expect(unhandled()).toBe(0);
+	});
+
+	test('the next look at the inbox takes new DMs and none twice', async () => {
+		const item = list(GUILD, 5);
+		const ai = pendingClassifier();
+		const { intake } = build();
+		dm('any scrim?');
+		dm('hello?');
+		const first = intake.processInbox();
+		await ai.asked(1);
+		dm(`#${item.number}`, OTHER);
+		expect(await intake.processInbox()).toBe(1);
+		expect(store.openFor(OTHER)).toBeDefined();
+		ai.answer({ kind: 'not_scrim', item: null });
+		await ai.asked(2);
+		ai.answer({ kind: 'not_scrim', item: null });
+		expect(await first).toBe(2);
+		expect(sides.owner.fallback).toHaveBeenCalledTimes(2);
+		expect(classify).toHaveBeenCalledTimes(2);
+	});
+
+	test('a conversation opened for them meanwhile takes the DM', async () => {
+		const first = list(GUILD, 5);
+		const second = list(OTHER_GUILD, 30);
+		const ai = pendingClassifier();
+		const { core, intake } = build();
+		dm('the later one?');
+		const done = intake.processInbox();
+		await ai.asked(1);
+		const open = await core.openItem({ id: PERSON, name: 'Opponent', avatarUrl: null }, first, clock);
+		ai.answer({ kind: 'item', item: second.number });
+		await done;
+		expect(store.openFor(PERSON)).toMatchObject({ id: open!.id, guildId: GUILD });
+		expect(sides.calls).toContain('relay in the later one?');
+		expect(sides.owner.fallback).not.toHaveBeenCalled();
+	});
+
+	test('stopping leaves their DMs to be handled at the next start', async () => {
+		const item = list(GUILD, 5);
+		const ai = pendingClassifier();
+		const { intake } = build();
+		dm('any scrim?');
+		dm(`#${item.number}`);
+		const done = intake.processInbox();
+		await ai.asked(1);
+		await intake.stop();
+		expect(unhandled()).toBe(2);
+		expect(db.prepare('SELECT COUNT(*) FROM conversation_messages').pluck().get()).toBe(0);
+		ai.answer({ kind: 'item', item: item.number });
+		await done;
+		expect(sides.calls).toEqual([]);
+		expect(sent()).toEqual([]);
+		expect(await intake.processInbox()).toBe(0);
+
+		classify.mockResolvedValue({ kind: 'not_scrim', item: null });
+		await build().intake.processInbox();
+		expect(sides.calls.slice(0, 2)).toEqual(['owner any scrim?', `start ${item.number}`]);
+		expect(db.prepare("SELECT COUNT(*) FROM conversation_messages WHERE direction = 'in'").pluck().get()).toBe(2);
+	});
+
+	test('stopping waits for a DM that is already being acted on', async () => {
+		const item = list(GUILD, 5);
+		let posted!: () => void;
+		sides.forum.start = vi.fn(() => new Promise<boolean>((resolve) => (posted = () => resolve(false))));
+		const { intake } = build();
+		dm(`#${item.number}`);
+		const done = intake.processInbox();
+		await vi.waitFor(() => expect(sides.forum.start).toHaveBeenCalled());
+		let stopped = false;
+		const stopping = intake.stop().then(() => (stopped = true));
+		await settle();
+		expect(stopped).toBe(false);
+		posted();
+		await Promise.all([stopping, done]);
+		expect(sides.owner.fallback).toHaveBeenCalledTimes(1);
 	});
 });

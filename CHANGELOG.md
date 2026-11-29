@@ -1,5 +1,15 @@
 # Change timeline
 
+## 2026-11-28 - AI through the Codex CLI (`mt/codex`, not live)
+
+- Run both AI uses on the owner's ChatGPT subscription through the Codex CLI. Remove the API
+  libraries and the API key settings.
+- Finder extraction runs `codex exec` (`CODEX_EXECUTABLE`, `CODEX_MODEL`, `CODEX_EFFORT`).
+- The DM classifier keeps one `codex app-server` running, or uses `@openai/codex-sdk`
+  (`CODEX_BACKEND`, `CODEX_DM_EFFORT`, `CODEX_TIMEOUT_SECONDS`). One person's pending
+  classification no longer delays anyone else's DMs.
+- Model runs get no tools, no MCP servers and none of the bot's secrets.
+
 ## 2026-11-28 - multi-team foundation (`mt/foundation`, not live)
 
 - Start a new multi-team database (`data/esports.sqlite3`) with one baseline schema; every

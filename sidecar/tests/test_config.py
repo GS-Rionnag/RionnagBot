@@ -33,8 +33,9 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.dm_mutual_cache_seconds, 600)
         self.assertFalse(settings.send_enabled)
         self.assertTrue(settings.llm_enabled)
-        self.assertIsNone(settings.openai_api_key)
-        self.assertEqual(settings.openai_model, "gpt-6-luna")
+        self.assertEqual(settings.codex_executable, "codex")
+        self.assertEqual(settings.codex_model, "gpt-6.2-sol")
+        self.assertEqual(settings.codex_effort, "medium")
         self.assertEqual(settings.llm_daily_calls, 200)
         self.assertEqual(settings.sources, frozenset())
 
@@ -42,7 +43,8 @@ class ConfigTest(unittest.TestCase):
         settings = self.load(
             SESSION + "ASSISTANT_SEND_ENABLED=true\nADVERT_CHANNEL_ID=223456789012345678\n"
             "DM_SOURCE_GUILD_ID=323456789012345678\nDM_MUTUAL_CACHE_SECONDS=30\n"
-            "OPENAI_API_KEY=fixture-key\nOPENAI_MODEL=fixture-model\nSCRIM_LLM_ENABLED=false\n"
+            "CODEX_EXECUTABLE=C:/tools/codex.exe\nCODEX_MODEL=fixture-model\nCODEX_EFFORT=High\n"
+            "SCRIM_LLM_ENABLED=false\n"
             "SCRIM_LLM_DAILY_CALLS=25\n"
         )
         self.assertEqual(settings.user_token, TOKEN)
@@ -50,11 +52,11 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.advert_channel, 223456789012345678)
         self.assertEqual(settings.dm_source_guild, 323456789012345678)
         self.assertEqual(settings.dm_mutual_cache_seconds, 30)
-        self.assertEqual(settings.openai_api_key, "fixture-key")
-        self.assertEqual(settings.openai_model, "fixture-model")
+        self.assertEqual(settings.codex_executable, "C:/tools/codex.exe")
+        self.assertEqual(settings.codex_model, "fixture-model")
+        self.assertEqual(settings.codex_effort, "high")
         self.assertFalse(settings.llm_enabled)
         self.assertEqual(settings.llm_daily_calls, 25)
-        self.assertNotIn("fixture-key", repr(settings))
         self.assertNotIn(TOKEN, repr(settings))
 
     def test_sending_requires_the_account_session(self):
@@ -71,6 +73,7 @@ class ConfigTest(unittest.TestCase):
             ("DM_MUTUAL_CACHE_SECONDS=private-text", "DM_MUTUAL_CACHE_SECONDS"),
             ("ASSISTANT_SEND_ENABLED=private-text", "ASSISTANT_SEND_ENABLED"),
             ("SCRIM_LLM_DAILY_CALLS=private-text", "SCRIM_LLM_DAILY_CALLS"),
+            ("CODEX_EFFORT=private-text", "CODEX_EFFORT"),
         ):
             with self.subTest(key=key):
                 with self.assertRaisesRegex(ValueError, key) as raised:

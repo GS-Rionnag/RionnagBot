@@ -69,8 +69,8 @@ Anti-goals (failure even if it works)
   Auto-replying to strangers is more detectable than reading. The owner was told and chose to proceed.
   It replaces the owner's personal account in the sidecar for everything: collecting, advertising and
   DMs. **(owner)** Rate limits in section 9 exist to lower the ban risk.
-- The assistant's token and the OpenAI API key live only in ignored private config files. Never print
-  them.
+- The assistant's token lives only in an ignored private config file. Never print it. AI calls use
+  the owner's ChatGPT sign-in kept by the Codex CLI; there is no API key. **(owner)**
 - AGENTS.md rules apply: never kill Python by name, never print secrets, no destructive Discord or
   data changes without explicit approval of the exact list.
 
@@ -78,7 +78,7 @@ Anti-goals (failure even if it works)
 
 | | A. Extend current app (chosen) | B. DM logic in the sidecar | C. New app |
 | --- | --- | --- | --- |
-| Shape | Node keeps all logic; sidecar is the assistant account's hands | Python receives DMs, calls OpenAI, posts to forums through the bot's REST API | Rewrite from scratch |
+| Shape | Node keeps all logic; sidecar is the assistant account's hands | Python receives DMs, calls the model, posts to forums through the bot's REST API | Rewrite from scratch |
 | For | Reuses the tested site and lineup rules; logic in one place; smallest selfbot | Fewer hops per DM | Clean slate |
 | Against | Every table gets a team column | Logic split across two languages; two writers as the bot; matcher can't easily see scrim state | Throws away working, tested code |
 
@@ -93,7 +93,7 @@ Anti-goals (failure even if it works)
  | Node app                  |    | Python sidecar                  |
  |  site, bot, scrims        |<-->|  collector (finder feed)        |
  |  advert board builder     |    |  advert post / edit / bump      |
- |  DM matcher (OpenAI SDK)  |    |  DM receive / send              |
+ |  DM matcher (Codex CLI)   |    |  DM receive / send              |
  |  forum + owner relays     |    |  Rivals search                  |
  +---------------------------+    +---------------------------------+
         loopback HTTP both ways (127.0.0.1, shared secret) + SQLite WAL
@@ -106,8 +106,8 @@ Anti-goals (failure even if it works)
   - Node sends outbound DMs and advert actions to the sidecar the same way.
   - SQLite stays the record (feed, advert board state, outbound queue), so a restart loses nothing.
   - Loopback push replaces polling, so the relay feels instant.
-- **Finder extraction** moves from the Codex CLI to the OpenAI Python SDK, with the same strict schema
-  and rules. **(designer's call)**
+- **Finder extraction** runs the Codex CLI (`codex exec`) on the owner's ChatGPT subscription, with
+  the same strict schema and rules. No API key or API SDK anywhere. **(owner)**
 - **Database:** a new fresh file `data/esports.sqlite3` with a new baseline schema (one migration), not
   appended migrations. Every team-owned row carries `guild_id`. The old file is deleted at cutover with
   owner approval. **(designer's call)**
@@ -287,7 +287,21 @@ Outreach DMs (section 8) are the riskiest thing the assistant does, so:
 
 ### The AI call (designer's call)
 
-- OpenAI Node SDK, model set in config, defaulting to OpenAI's cheapest current small model.
+- **Codex CLI on the owner's ChatGPT subscription** (`codex login`); no API key and no API SDK.
+  **(owner)** Model and effort are config values (`CODEX_MODEL` `gpt-6.2-sol`, `CODEX_DM_EFFORT`
+  `low`).
+- **Backend** (`CODEX_BACKEND`): `app-server`, the default and fastest **(owner)**, keeps one
+  `codex app-server` running and uses a new throwaway thread for each call; `sdk` uses
+  `@openai/codex-sdk`, which starts Codex for each call and keeps each thread in Codex's session
+  history.
+- **Locked down:** a stranger's text goes to an agent, so it runs in an empty folder with a read-only
+  sandbox and no shell, web search, apps, plugins, hooks, MCP servers or sub-agents, and its
+  environment never holds the bot token or an app secret.
+- **Time and failure:** each call has `CODEX_TIMEOUT_SECONDS` (60); at most three run at once. Any
+  failure counts as `unclear`. A failed app-server process is replaced after a pause that doubles up
+  to a minute.
+- **Waiting:** a person's later DMs queue behind their pending call; nobody else's do. The answer is
+  applied to the list as it is when it arrives.
 - **Output is structured only:** `{ "kind": "item" | "unclear" | "not_scrim", "item": number | null }`
   validated against the listed numbers. It never produces text that is sent.
 - **Input:** the current list (number, time, rank range) and the person's last 3 messages, each cut to
@@ -379,7 +393,7 @@ the coordinator merges them.
 1. Foundation (schema baseline, global commands, multi-server routing, Third Eye and Python removal,
    uwuify global). Must finish first.
 2. In parallel: Teams + site (setup, tiers, invites, pages) ‖ Sidecar (assistant session, advert
-   post/edit/bump, DM in/out, loopback API, OpenAI extraction).
+   post/edit/bump, DM in/out, loopback API, model extraction).
 3. Scrims automation + advert board + team log.
 4. DM matching, AI, forum relay, owner fallback (Opus).
 5. Review, then fixes.
@@ -405,5 +419,5 @@ The exact steps, models and handoff prompts go in the implementation plan.
 - Loopback API shape between Node and sidecar, and its shared-secret handling.
 - Exact template wording, as long as it is short and plain.
 - Site visual style (keep it clean; reuse the current look).
-- OpenAI default model name and prompt wording.
+- Default model name and prompt wording.
 - Which config file holds `ADVERT_CHANNEL_ID`, `DM_SOURCE_GUILD_ID`, `OWNER_DISCORD_ID`, limits.

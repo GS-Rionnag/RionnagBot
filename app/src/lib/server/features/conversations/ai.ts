@@ -1,12 +1,15 @@
 /**
- * Asks an OpenAI model which advert line a DM is about. The model sees only the list and the
- * person's last few messages, as data, and may answer only `{kind, item}`; anything else counts
- * as unclear. Its answer picks a template; no text it writes is ever sent.
+ * Asks a model, through the Codex CLI on the owner's ChatGPT subscription, which advert line a
+ * DM is about. The model sees only the list and the person's last few messages, as data, and may
+ * answer only `{kind, item}`; anything else counts as unclear. Its answer picks a template; no
+ * text it writes is ever sent.
  */
-import OpenAI from 'openai';
-import type { DmConfig } from '../../config.ts';
+import type { CodexSettings, DmConfig } from '../../config.ts';
 import type { Logger } from '../../log.ts';
 import type { BoardItem } from '../adverts/board.ts';
+import { createAppServerBackend, spawnAppServer } from './codex-app-server.ts';
+import { abortable, CodexError, type CodexBackend } from './codex-cli.ts';
+import { createSdkBackend } from './codex-sdk.ts';
 
 export type ClassificationKind = 'item' | 'unclear' | 'not_scrim';
 export interface Classification {
@@ -14,34 +17,10 @@ export interface Classification {
 	item: number | null;
 }
 
-/** The part of the OpenAI client this uses, so tests can stand in for it. */
-export interface ResponsesClient {
-	responses: {
-		create(
-			body: {
-				model: string;
-				instructions: string;
-				input: string;
-				text: {
-					format: {
-						type: 'json_schema';
-						name: string;
-						strict: true;
-						schema: { [key: string]: unknown };
-					};
-				};
-				max_output_tokens: number;
-				store: false;
-			},
-			options?: { timeout?: number; maxRetries?: number }
-		): PromiseLike<{ output_text: string; status?: string | null }>;
-	};
-}
-
 export const MESSAGES_READ = 3;
 export const MESSAGE_CHARS = 500;
-const MAX_OUTPUT_TOKENS = 2000;
-const TIMEOUT_MS = 20_000;
+/** Calls running at once; each is a model turn on this PC's one Codex. */
+const MAX_TURNS = 3;
 const UNCLEAR: Classification = { kind: 'unclear', item: null };
 
 export const INSTRUCTIONS = [
@@ -115,13 +94,36 @@ export function parseClassification(text: string, items: readonly BoardItem[]): 
 	return UNCLEAR;
 }
 
+/** Runs at most `most` pieces of work at once; the rest wait their turn, in order. */
+function limiter(most: number) {
+	let running = 0;
+	const waiting: (() => void)[] = [];
+	return async <T>(work: () => Promise<T>): Promise<T> => {
+		if (running < most) running++;
+		// A finishing piece of work hands its place straight to the next.
+		else await new Promise<void>((go) => waiting.push(go));
+		try {
+			return await work();
+		} finally {
+			const next = waiting.shift();
+			if (next) next();
+			else running--;
+		}
+	};
+}
+
 export function createClassifier(options: {
-	client: ResponsesClient;
-	model: string;
+	backend: CodexBackend;
 	timeZone: string;
+	/** From when a call starts, not counting the wait for a place. */
+	timeoutMs: number;
 	log: Logger;
+	maxTurns?: number;
 }) {
-	const { client, model, timeZone, log } = options;
+	const { backend, timeZone, timeoutMs, log, maxTurns = MAX_TURNS } = options;
+	const inTurn = limiter(maxTurns);
+	let closed = false;
+
 	return {
 		/** Never throws: a failed call or an unusable answer is unclear. */
 		async classify(
@@ -129,44 +131,55 @@ export function createClassifier(options: {
 			items: readonly BoardItem[]
 		): Promise<Classification> {
 			if (!items.length) return { kind: 'not_scrim', item: null };
-			try {
-				const response = await client.responses.create(
-					{
-						model,
+			return inTurn(async () => {
+				if (closed) return UNCLEAR;
+				try {
+					const signal = AbortSignal.timeout(timeoutMs);
+					const request = {
 						instructions: INSTRUCTIONS,
 						input: classifierInput(messages, items, timeZone),
-						text: {
-							format: { type: 'json_schema', name: 'dm_listing', strict: true, schema: SCHEMA }
-						},
-						max_output_tokens: MAX_OUTPUT_TOKENS,
-						store: false
-					},
-					{ timeout: TIMEOUT_MS, maxRetries: 1 }
-				);
-				if (response.status && response.status !== 'completed') return UNCLEAR;
-				return parseClassification(response.output_text ?? '', items);
-			} catch (error) {
-				// Provider errors can quote the request or the key, so only the type is logged.
-				log.warn(`The DM classifier failed (${(error as Error)?.name ?? 'error'})`);
-				return UNCLEAR;
-			}
+						schema: SCHEMA
+					};
+					const answer = await abortable(backend.ask(request, signal), signal);
+					return parseClassification(answer, items);
+				} catch (error) {
+					// Other errors can quote the request, so only their type is logged.
+					const why =
+						error instanceof CodexError ? error.message : ((error as Error)?.name ?? 'error');
+					log.warn(`The DM classifier failed (${why})`);
+					return UNCLEAR;
+				}
+			});
+		},
+
+		/** Ends the Codex process. Calls still waiting are unclear without being made. */
+		async close(): Promise<void> {
+			closed = true;
+			await backend.close();
 		}
 	};
 }
 
 export type Classifier = ReturnType<typeof createClassifier>;
 
-/** The classifier the settings ask for, or null when AI is off or has no key. */
+function codexBackend(codex: CodexSettings, log: Logger): CodexBackend {
+	const { executable, model, effort } = codex;
+	return codex.backend === 'sdk'
+		? createSdkBackend({ executable, model, effort })
+		: createAppServerBackend({ spawn: spawnAppServer(executable), model, effort, log });
+}
+
+/** The classifier the settings ask for, or null when AI is off. Codex starts on first use. */
 export function configuredClassifier(
-	dms: Pick<DmConfig, 'aiEnabled' | 'openaiApiKey' | 'openaiModel' | 'timeZone'>,
+	dms: Pick<DmConfig, 'aiEnabled' | 'codex' | 'timeZone'>,
 	log: Logger,
-	makeClient: (apiKey: string) => ResponsesClient = (apiKey) => new OpenAI({ apiKey })
+	makeBackend: (codex: CodexSettings, log: Logger) => CodexBackend = codexBackend
 ): Classifier | null {
-	if (!dms.aiEnabled || !dms.openaiApiKey) return null;
+	if (!dms.aiEnabled) return null;
 	return createClassifier({
-		client: makeClient(dms.openaiApiKey.reveal()),
-		model: dms.openaiModel,
+		backend: makeBackend(dms.codex, log),
 		timeZone: dms.timeZone,
+		timeoutMs: dms.codex.timeoutSeconds * 1000,
 		log
 	});
 }

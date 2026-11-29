@@ -134,14 +134,27 @@ Collection reads only the channels in `SCRIM_SOURCE_CHANNEL_IDS` and skips the a
 posts. It replays the last 24 hours and any older retained posts with active offers. On reconnect
 it catches up from the stored cursor and checks the retained posts for edits and deletes.
 
-The parser runs independently of the OpenAI fallback, which sends batches of up to 12 unresolved
-posts, with links, mentions, IDs and token-like text redacted, to `OPENAI_MODEL` (`gpt-6-luna`
-by default) with `OPENAI_API_KEY`, asking for strict structured output. Each offer returned must
-match rank and time evidence in its post. A provider that does not answer is retried after a
-minute; a post revision whose answers are unusable is given up after three. At most
-`SCRIM_LLM_DAILY_CALLS` calls (200 by default), answered or not, are made in any 24 hours, counted
-in the database; unread posts wait for room. `SCRIM_LLM_ENABLED=false`, or an empty key, means
-only the parser runs.
+The parser runs independently of the Codex fallback, which sends batches of up to 12 unresolved
+posts, with links, mentions, IDs and token-like text redacted, to `codex exec`, asking for strict
+structured output. Each offer returned must match rank and time evidence in its post. A run that
+gives no answer (it fails, or takes over two minutes) is retried after a minute; a post revision
+whose answers are unusable is given up after three. At most `SCRIM_LLM_DAILY_CALLS` calls (200 by
+default), answered or not, are made in any 24 hours, counted in the database; unread posts wait for
+room. `SCRIM_LLM_ENABLED=false`, or a Codex program that cannot be found at start, means only the
+parser runs.
+
+The calls use the owner's ChatGPT subscription through the Codex CLI (built against 0.171.0); there
+is no API key. Run `codex login` once as the Windows user that runs the supervisor.
+
+| setting | default | meaning |
+| --- | --- | --- |
+| `CODEX_EXECUTABLE` | `codex` | the program on `PATH`, or its path; an npm shim is run through node |
+| `CODEX_MODEL` | `gpt-6.2-sol` | the model |
+| `CODEX_EFFORT` | `medium` | reasoning effort: `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+
+Each run is ephemeral, in an empty temporary folder, with a read-only sandbox and without the
+owner's Codex config, shell, web search, apps, plugins, hooks or sub-agents. Its environment holds
+only what finding programs and the sign-in needs, never the account token or the link secret.
 
 ## Rivals search
 
