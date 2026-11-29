@@ -12,7 +12,7 @@ import {
 	PERSON,
 	type ConversationHarness
 } from './conversation-harness.ts';
-import { GUILD, NOW } from './scrim-fixtures.ts';
+import { GUILD, NOW, OTHER_GUILD } from './scrim-fixtures.ts';
 
 let h: ConversationHarness;
 let forumId: string;
@@ -378,6 +378,33 @@ describe('outreach', () => {
 		expect(h.store.openFor(PERSON)).toBeUndefined();
 		expect(h.scrims.endOutreach).not.toHaveBeenCalled();
 		expect(h.teamLog().at(-1)).toContain('its post could not be made');
+	});
+
+	test('takes in nothing said before it, and takes the person off the owner', async () => {
+		h.store.addMessage({
+			personId: PERSON,
+			conversationId: null,
+			direction: 'in',
+			content: 'a word for the owner only',
+			createdAt: NOW - 600
+		});
+		await h.forum.onOutreach(seed(queued()));
+		const thread = h.fake.state.threads.get(h.store.openFor(PERSON)!.threadId!)!;
+		expect(thread.posts.map((p) => p.content)).toEqual(['Hi! We’re looking for a scrim']);
+		expect(h.owner.forget).toHaveBeenCalledWith(PERSON);
+	});
+
+	test('whose post cannot be made leaves no message for another team to see', async () => {
+		h.fake.state.forums.clear();
+		await h.forum.onOutreach(seed(queued()));
+		addForumTeam(h.db, h.fake, OTHER_GUILD);
+		const item = h.list(OTHER_GUILD, 8);
+		h.dm(`#${item.number}`);
+		await h.intake.processInbox();
+		const conversation = h.store.openFor(PERSON)!;
+		expect(conversation.guildId).toBe(OTHER_GUILD);
+		const posts = h.fake.state.threads.get(conversation.threadId!)!.posts.map((p) => p.content);
+		expect(posts).not.toContain('Hi! We’re looking for a scrim');
 	});
 
 	test('closing an outreach conversation gives the outreach up', async () => {

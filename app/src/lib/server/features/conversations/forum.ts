@@ -461,6 +461,7 @@ export function createForumRelay(options: {
 			} catch (error) {
 				log.warn(`Could not look up an opponent (Discord code ${discordCode(error)})`);
 			}
+			// Only what follows the message belongs to this team: earlier DMs were not meant for it.
 			const conversation = store.open(
 				{
 					personId: seed.personId,
@@ -471,9 +472,9 @@ export function createForumRelay(options: {
 					personAvatarUrl: person?.avatarUrl ?? null
 				},
 				at,
-				at - options.expirySeconds
+				seed.at
 			);
-			store.addMessage({
+			const asked = store.addMessage({
 				personId: seed.personId,
 				conversationId: conversation.id,
 				direction: 'out',
@@ -491,9 +492,14 @@ export function createForumRelay(options: {
 				rankMax: seed.rankMax,
 				offerUrl: seed.offer.url
 			};
-			if (await start(conversation, item)) return;
-			// No post (already logged): their replies route as any DM would, and the outreach
-			// is given up as unanswered in time. The outreach message stays on record.
+			if (await start(conversation, item)) {
+				if (store.byId(conversation.id)?.status === 'open') await core.takeOver(seed.personId);
+				return;
+			}
+			// No post (already logged): their replies route as any DM would, and the outreach is
+			// given up as unanswered in time. The message to them stays in the send queue only: kept
+			// here unattached, it would be replayed into whichever team's post they reached next.
+			db.prepare('DELETE FROM conversation_messages WHERE id = ?').run(asked.id);
 			db.prepare(
 				'UPDATE conversation_messages SET conversation_id = NULL WHERE conversation_id = ?'
 			).run(conversation.id);

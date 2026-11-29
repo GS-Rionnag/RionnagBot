@@ -27,7 +27,7 @@ finding is fixed, with a test.
 
 ## High
 
-- [ ] **H1. An outreach conversation shows one team what was not meant for it.**
+- [x] **H1. An outreach conversation shows one team what was not meant for it.**
   `features/conversations/forum.ts:464-500`.
   *Scenario:* a person's DMs from the last 24 hours that no team took (messages for the owner, "Which
   one?" exchanges about other teams' times) are replayed into team A's post the moment team A's
@@ -36,7 +36,7 @@ finding is fixed, with a test.
   person also stays queued for the owner with a live Link button.
   *Fix:* take only messages from the outreach onwards; delete the outreach message record when no post
   can be made; take the person off the owner queue when the post opens.
-- [ ] **H2. People with some names are never relayed.** `features/conversations/discord.ts:124`.
+- [x] **H2. People with some names are never relayed.** `features/conversations/discord.ts:124`.
   *Scenario:* Discord rejects webhook names containing "discord" or "clyde", or equal to "everyone" or
   "here". Every DM from "Clyde" or "discord_dan" fails with a 400, is logged once as a warning, never
   reaches the team's post and gets no ✅. The same applies to `ASSISTANT_NAME`.
@@ -131,4 +131,7 @@ finding is fixed, with a test.
 
 ## Fixes
 
-Filled in as findings are fixed.
+- **H1:** the outreach post takes only what follows the message; with no post the message record is
+  dropped; the person leaves the owner queue.
+- **H2:** `webhookName` breaks up "discord" and "clyde" with a middle dot, renames a bare
+  "everyone"/"here" and fills a blank name.

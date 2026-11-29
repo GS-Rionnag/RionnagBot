@@ -107,6 +107,9 @@ export function createCore(options: {
 		return message;
 	}
 
+	/** A team is talking to the person now, so the owner need not. */
+	const takeOver = (personId: string) => side('owner').forget(personId);
+
 	/**
 	 * Opens a post for the item, replays what came before and tells the person. False, with
 	 * nothing open, when the post could not be made.
@@ -148,7 +151,7 @@ export function createCore(options: {
 		const opened = store.byId(conversation.id)!;
 		// Its post stopped working while the conversation so far was replayed.
 		if (opened.status !== 'open') return null;
-		await side('owner').forget(person.id);
+		await takeOver(person.id);
 		if (options.announce !== false && item.number !== null) {
 			await say(person.id, opened, gotIt({ ...item, number: item.number }), now);
 		}
@@ -197,7 +200,7 @@ export function createCore(options: {
 		return true;
 	}
 
-	return { say, openItem, close, openQueued };
+	return { say, openItem, close, openQueued, takeOver };
 }
 
 export type Core = ReturnType<typeof createCore>;
