@@ -44,11 +44,11 @@ finding is fixed, with a test.
 
 ## Medium
 
-- [ ] **M1. `OUTREACH_PER_HOUR=0` hides teams.** `features/scrims/automation.ts:152-162`.
+- [x] **M1. `OUTREACH_PER_HOUR=0` hides teams.** `features/scrims/automation.ts:152-162`.
   *Scenario:* the documented way to stop outreach (also suggested to lane 7). Every full time with a
   matching opponent advert waits for room that never comes: not asked and never advertised.
   *Fix:* with a limit of 0 there is no candidate, so the time is advertised.
-- [ ] **M2. "Which one?" breaks with many listed times, and AI input has no bound.**
+- [x] **M2. "Which one?" breaks with many listed times, and AI input has no bound.**
   `features/conversations/templates.ts:12-18`, `intake.ts:72-89`.
   *Scenario:* about 35 listed times (12 teams) make the reply longer than 2,000 characters; Discord
   refuses it and the person hears nothing. Every AI call also carries every listed time, so its cost

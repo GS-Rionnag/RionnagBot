@@ -5,7 +5,7 @@
  */
 import type { Db } from '../../db/index.ts';
 import type { Logger } from '../../log.ts';
-import type { BoardItem } from '../adverts/board.ts';
+import { fitting, type BoardItem } from '../adverts/board.ts';
 import type { Classifier } from './ai.ts';
 import type { Core, Person, Sides } from './core.ts';
 import type { DmLimits } from './limits.ts';
@@ -83,10 +83,12 @@ export function createIntake(options: {
 			.unrouted(person.id, at - HOUR, 'in')
 			.map((m) => m.content)
 			.filter(Boolean);
-		const answer = await classifier.classify(recent, items);
-		const picked = answer.kind === 'item' ? items.find((i) => i.number === answer.item) : undefined;
+		// Only what an advert can show, so a call costs no more as teams are added.
+		const shown = fitting(items);
+		const answer = await classifier.classify(recent, shown);
+		const picked = answer.kind === 'item' ? shown.find((i) => i.number === answer.item) : undefined;
 		if (picked) return open(picked);
-		if (answer.kind === 'unclear') return ask(items);
+		if (answer.kind === 'unclear') return ask(shown);
 		return toOwner();
 	}
 

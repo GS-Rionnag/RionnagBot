@@ -263,6 +263,25 @@ describe('a time reaching a full team', () => {
 		expect(items()).toEqual([]);
 	});
 
+	test('goes on the advert when messages to opponents are switched off', async () => {
+		scrims = createScrims({
+			db,
+			store,
+			log: silentLogger,
+			publicOrigin: 'https://esports.example',
+			opponentDms: false,
+			advert: { channelId: CHANNEL },
+			outreach: { perHour: 0 },
+			now: () => clock
+		});
+		fill([T[0]]);
+		offer('1', T[0]);
+		await advance();
+		expect(outreach()).toEqual([]);
+		expect(dms()).toEqual([]);
+		expect(items()).toEqual([T[0]]);
+	});
+
 	test('asks instead of advertising when a matching advert appears later', async () => {
 		fill([T[0]]);
 		await advance();

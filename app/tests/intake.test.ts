@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SESSION_SECONDS } from '../src/lib/scrims.ts';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
-import { createBoard, type Board, type BoardItem } from '../src/lib/server/features/adverts/board.ts';
+import {
+	createBoard,
+	renderAdvert,
+	type Board,
+	type BoardItem
+} from '../src/lib/server/features/adverts/board.ts';
 import type { Classifier } from '../src/lib/server/features/conversations/ai.ts';
 import { createCore, type Sides } from '../src/lib/server/features/conversations/core.ts';
 import { createIntake } from '../src/lib/server/features/conversations/intake.ts';
@@ -11,6 +16,7 @@ import {
 	createConversationStore,
 	type ConversationStore
 } from '../src/lib/server/features/conversations/store.ts';
+import { whichOne } from '../src/lib/server/features/conversations/templates.ts';
 import { silentLogger } from './helpers.ts';
 import { addTeam, GUILD, NOW, OTHER_GUILD } from './scrim-fixtures.ts';
 
@@ -227,6 +233,42 @@ describe('a new DM', () => {
 		expect(sent()).toEqual([which, which]);
 		expect(sides.owner.fallback).toHaveBeenCalledTimes(1);
 		expect(sides.calls.at(-1)).toBe('owner scrim pls');
+	});
+
+	test('with many times listed, asks and classifies only what the advert can show', async () => {
+		for (let team = 0; team < 20; team++) {
+			const guild = String(200000000000000100n + BigInt(team));
+			addTeam(db, guild);
+			for (const slot of [0, 1, 2]) list(guild, 2 + team + slot * 20);
+		}
+		classify.mockResolvedValue({ kind: 'unclear', item: null });
+		const { intake } = build();
+		dm('any scrim going?');
+		await intake.processInbox();
+		const offered = (classify.mock.calls[0] as unknown as [string[], BoardItem[]])[1];
+		const advert = renderAdvert(board.listed(clock))!;
+		expect(board.listed(clock)).toHaveLength(60);
+		expect(offered.length).toBeLessThan(60);
+		const [reply] = sent();
+		expect(reply.length).toBeLessThanOrEqual(2000);
+		for (const { number } of offered) {
+			expect(advert).toContain(`\n${number}. <t:`);
+			expect(reply).toContain(`\n${number}. <t:`);
+		}
+		expect(reply.match(/\n\d+\. <t:/g)).toHaveLength(offered.length);
+	});
+
+	test('a "Which one?" list too long for a message keeps the soonest', () => {
+		const many = Array.from({ length: 80 }, (_, index) => ({
+			number: index + 1,
+			startsAt: NOW + (index + 1) * HOUR,
+			rankMin: 'Grandmaster III',
+			rankMax: 'Grandmaster I'
+		}));
+		const text = whichOne(many);
+		expect(text.length).toBeLessThanOrEqual(2000);
+		expect(text).toContain('\n1. <t:');
+		expect(text).not.toContain('\n80. <t:');
 	});
 
 	test('not about a scrim goes to the owner', async () => {
