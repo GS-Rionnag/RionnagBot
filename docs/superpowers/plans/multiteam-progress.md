@@ -208,7 +208,7 @@ Lane 3 notes for lane 7:
   range and team-inactive hooks wired. Next: 4.5 (automation). Nothing half-finished.
 
 ## Lane 5: Conversations
-- [x] 5.1  - [x] 5.2  - [ ] 5.3  - [ ] 5.4  - [ ] 5.5  - [ ] 5.6
+- [x] 5.1  - [x] 5.2  - [x] 5.3  - [ ] 5.4  - [ ] 5.5  - [ ] 5.6
 
 - 5.1 done: `features/conversations/match.ts` (item numbers and `#n`, clock times in ET or a zone the
   DM names, weekdays, `<t:…>` stamps; ranks, stacks and long sentences are not numbers). Next: 5.2.
@@ -217,6 +217,10 @@ Lane 3 notes for lane 7:
   anything else or a failed call is `unclear`) and `limits.ts`; `config.dms` (DM_AI_ENABLED,
   OPENAI_API_KEY as a Secret, OPENAI_MODEL `gpt-6-luna`, DM_TIME_ZONE, limits) in the env example.
   Next: 5.3. Nothing half-finished.
+- 5.3 done: `conversations/{store,core,intake,templates}.ts` and migration `004-conversations`
+  (relay columns). Intake marks each `dm_inbox` row handled before routing (at most once).
+  Next: 5.4 (forum side; intake tests use fake sides). Half-finished: nothing is wired into
+  services yet (5.4–5.6).
 
 ## Lane 6: Review
 - [ ] findings  - [ ] fixes
