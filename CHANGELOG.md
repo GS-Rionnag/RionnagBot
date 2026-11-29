@@ -1,5 +1,9 @@
 # Change timeline
 
+## 2026-11-28 - profile redesign research
+
+- Documented the multi-team profile walkthrough, Match Sheet design, framework decision and implementation plan, with synthetic browser evidence and usability acceptance criteria in [the redesign handoff](docs/redesign/HANDOFF.md).
+
 ## 2026-11-28 - redesign preparation
 
 - Added project-local frontend skills and handoff documentation for design research and a possible framework migration.

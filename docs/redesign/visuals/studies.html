@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match Sheet — mobile setup and team times</title>
+<style>
+:root { color-scheme: light dark; font-family: var(--font-sans, system-ui, sans-serif); }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; align-items: start; }
+figure { margin: 0; min-width: 0; }
+figcaption { font-size: 14px; margin: 4px 0 10px; font-weight: 650; color: var(--foreground,CanvasText); }
+.sheet { background: #f7f4eb; color: #182c33; padding: 16px; border-radius: var(--radius,4px); color-scheme: light; }
+.mast, .nav, .between, .roles, .hours { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.mast { padding-bottom: 8px; font-size: 13px; }
+.mast b { letter-spacing: .04em; font-size: 16px; }
+.nav { border-top: 1px solid #b6bdb4; border-bottom: 2px solid #164d48; padding: 9px 0; font-size: 14px; }
+h2, h3, .time { font-family: "Barlow Condensed","Arial Narrow",system-ui,sans-serif; line-height: 1.06; margin: 0; letter-spacing: -.035em; }
+h2 { font-size: clamp(30px,4vw,40px); margin: 18px 0 10px; }
+h3 { font-size: 22px; margin: 20px 0 10px; }
+p { line-height: 1.45; font-size: 15px; margin: 9px 0 12px; }
+.quiet { color: #50615f; font-size: 13px; }
+.between { margin-top: 14px; font-size: 13px; }
+.link { color: #164d48; text-decoration: underline; text-underline-offset: 3px; }
+.days { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; margin: 8px 0 14px; }
+.days span, .field { display: grid; place-content: center; min-height: 44px; border: 1px solid #697b76; border-radius: 3px; font-size: 14px; font-weight: 650; }
+.days .on, .current { background: #164d48; color: white; }
+.hours > div { flex: 1; }
+.field { margin-top: 4px; justify-content: start; padding: 0 10px; }
+.action { margin-top: 14px; background: #a33824; color: white; text-align: center; padding: 13px 10px; border-radius: 3px; font-weight: 700; }
+.summary, .slot { border-top: 1px solid #9ba9a2; padding-top: 12px; margin-top: 14px; }
+.summary { border-top: 3px solid #164d48; }
+.tabs { display: flex; border-bottom: 1px solid #697b76; }
+.tabs span { padding: 10px 12px; font-size: 14px; font-weight: 650; }
+.time { font-size: 25px; font-weight: 700; }
+.lineup { font-size: 14px; margin: 6px 0; }
+.slot .action { display: inline-block; min-width: 132px; margin: 4px 0 2px; }
+@media(max-width:590px){main{grid-template-columns:1fr;} .sheet{max-width:420px;margin-inline:auto;} figcaption{max-width:420px;margin-inline:auto;}}
+</style>
+<main aria-label="Two static design studies using fictional player and team data">
+<figure><figcaption>Setup · final question</figcaption><div class="sheet">
+<div class="mast"><b>✦ RIONNAG</b><span>Account ▾</span></div>
+<div class="nav"><span>Home</span><strong>Profile</strong><span>Northstar ▾</span></div>
+<div class="between"><span>← Back</span><span>3 of 3 · Weekly hours</span></div>
+<h2>When can you play?</h2><p>Pick your usual hours. You choose each scrim separately.</p>
+<p><strong>New York time</strong> · <span class="link">Change</span></p>
+<div class="days"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span class="on">✓ Sat</span><span class="on">✓ Sun</span></div>
+<div class="hours"><div>From<span class="field">7 PM ▾</span></div><div>Until<span class="field">11 PM ▾</span></div></div>
+<p class="link">Add another time range</p><p class="link">Edit individual hours</p>
+<div class="summary"><strong>Nightjar · Strategist</strong><p>Saturday and Sunday · 7–11 PM</p><span class="link">View full week</span></div>
+<div class="action">Save profile</div>
+</div></figure>
+<figure><figcaption>Team scrims · after saving</figcaption><div class="sheet">
+<div class="mast"><b>✦ RIONNAG</b><span>Account ▾</span></div>
+<div class="nav"><span>Home</span><span>Profile</span><strong>Northstar ▾</strong></div>
+<h2>Northstar scrims</h2><p>Profile saved. These scrim times fit your hours.</p>
+<div class="tabs"><span class="current">My hours</span><span>All times</span></div>
+<h3>Sunday, November 29 ▾</h3><p class="quiet">New York time · Two-hour practice matches</p>
+<div class="slot"><b class="time">7:00–9:00 PM</b><p class="lineup">5 of 6 positions filled · Needs a Strategist</p><p class="link">Lineup and opponents ▾</p><div class="action">Join this time</div></div>
+<div class="slot"><b class="time">7:30–9:30 PM</b><p class="lineup">2 of 6 positions filled</p><p class="link">Lineup and opponents ▾</p><div class="action">Join this time</div></div>
+<div class="slot"><b class="time">8:00–10:00 PM</b><p class="lineup">No players yet</p><p class="link">Lineup and opponents ▾</p><div class="action">Join this time</div></div>
+</div></figure>
+</main>
+</html>
