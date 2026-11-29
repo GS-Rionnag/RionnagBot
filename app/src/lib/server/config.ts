@@ -86,6 +86,31 @@ export interface Config {
 	};
 	/** How long a conversation, or a message to an opponent, may go without activity. */
 	conversationExpirySeconds: number;
+	/** How DMs to the assistant account are matched to advert lines. */
+	dms: DmConfig;
+}
+
+export interface DmConfig {
+	/** Whether unmatched DMs may be classified by AI. Off, or without a key, they go to the owner. */
+	aiEnabled: boolean;
+	/** Null when unset. Never logged. */
+	openaiApiKey: Secret | null;
+	openaiModel: string;
+	/** Where times in DMs are read when the DM names no zone. */
+	timeZone: string;
+	limits: DmLimitSettings;
+}
+
+export interface DmLimitSettings {
+	aiPerPersonHour: number;
+	aiPerPersonDay: number;
+	aiPerDay: number;
+	/** "Which one?" replies to one person in an hour. */
+	unclearPerHour: number;
+	/** More messages than this within `muteWindowSeconds` mutes the person. */
+	muteMessages: number;
+	muteWindowSeconds: number;
+	muteSeconds: number;
 }
 
 function readEnv(path: string, problem: string): Record<string, string | undefined> {
@@ -211,6 +236,16 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 			: fail('DM_RECIPIENTS must be off, all or Discord user IDs separated by commas');
 	};
 
+	const timeZone = (key: string, fallback: string) => {
+		const value = get(key) || fallback;
+		try {
+			new Intl.DateTimeFormat('en-US', { timeZone: value });
+			return value;
+		} catch {
+			return fail(`${key} must be an IANA time zone such as America/New_York`);
+		}
+	};
+
 	const discordToken = new Secret(botToken());
 	const clientId = snowflake('DISCORD_CLIENT_ID');
 	const clientSecret = new Secret(required('DISCORD_CLIENT_SECRET'));
@@ -250,6 +285,21 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 			perHour: count('OUTREACH_PER_HOUR', 6, 0),
 			personSeconds: count('OUTREACH_PERSON_SECONDS', 86_400)
 		},
-		conversationExpirySeconds: count('CONVERSATION_EXPIRY_SECONDS', 86_400)
+		conversationExpirySeconds: count('CONVERSATION_EXPIRY_SECONDS', 86_400),
+		dms: {
+			aiEnabled: oneOf('DM_AI_ENABLED', ['true', 'false'], 'true') === 'true',
+			openaiApiKey: get('OPENAI_API_KEY') ? new Secret(get('OPENAI_API_KEY')) : null,
+			openaiModel: get('OPENAI_MODEL') || 'gpt-6-luna',
+			timeZone: timeZone('DM_TIME_ZONE', 'America/New_York'),
+			limits: {
+				aiPerPersonHour: count('DM_AI_PER_PERSON_HOUR', 5, 0),
+				aiPerPersonDay: count('DM_AI_PER_PERSON_DAY', 20, 0),
+				aiPerDay: count('DM_AI_PER_DAY', 300, 0),
+				unclearPerHour: count('DM_UNCLEAR_PER_HOUR', 2, 0),
+				muteMessages: count('DM_MUTE_MESSAGES', 10),
+				muteWindowSeconds: count('DM_MUTE_WINDOW_SECONDS', 60),
+				muteSeconds: count('DM_MUTE_SECONDS', 3600)
+			}
+		}
 	};
 }

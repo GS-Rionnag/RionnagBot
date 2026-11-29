@@ -208,11 +208,15 @@ Lane 3 notes for lane 7:
   range and team-inactive hooks wired. Next: 4.5 (automation). Nothing half-finished.
 
 ## Lane 5: Conversations
-- [x] 5.1  - [ ] 5.2  - [ ] 5.3  - [ ] 5.4  - [ ] 5.5  - [ ] 5.6
+- [x] 5.1  - [x] 5.2  - [ ] 5.3  - [ ] 5.4  - [ ] 5.5  - [ ] 5.6
 
 - 5.1 done: `features/conversations/match.ts` (item numbers and `#n`, clock times in ET or a zone the
   DM names, weekdays, `<t:…>` stamps; ranks, stacks and long sentences are not numbers). Next: 5.2.
   Nothing half-finished.
+- 5.2 done: `conversations/ai.ts` (`openai` 7.57.0, Responses API, strict `{kind,item}` schema,
+  anything else or a failed call is `unclear`) and `limits.ts`; `config.dms` (DM_AI_ENABLED,
+  OPENAI_API_KEY as a Secret, OPENAI_MODEL `gpt-6-luna`, DM_TIME_ZONE, limits) in the env example.
+  Next: 5.3. Nothing half-finished.
 
 ## Lane 6: Review
 - [ ] findings  - [ ] fixes
