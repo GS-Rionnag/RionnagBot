@@ -48,7 +48,7 @@ export function createConversations(options: {
 	};
 	teamLog: (guildId: string, text: string) => void;
 	discord: RelayDiscord;
-	dms: Pick<DmConfig, 'timeZone' | 'limits'>;
+	dms: Pick<DmConfig, 'timeZone' | 'limits' | 'debounce'>;
 	classifier: Classifier | null;
 	ownerId: string | null;
 	expirySeconds: number;
@@ -114,6 +114,7 @@ export function createConversations(options: {
 		listed,
 		timeZone: dms.timeZone,
 		expirySeconds,
+		debounce: dms.debounce,
 		log,
 		now
 	});
@@ -275,6 +276,8 @@ export function createConversations(options: {
 				sweep(now()).catch((error) => log.error('The conversation sweep failed', error));
 			}, SWEEP_MS);
 			timer.unref();
+			// DMs that arrived or were still waiting while the app was down.
+			readInbox();
 			return async () => {
 				clearInterval(timer);
 				removers.forEach((remove) => remove());

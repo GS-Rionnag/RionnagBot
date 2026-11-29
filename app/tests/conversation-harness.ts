@@ -29,7 +29,11 @@ export function fakeOwnerSide(): OwnerSide & { calls: string[] } {
 	const calls: string[] = [];
 	return {
 		calls,
-		fallback: vi.fn(async (_p, m) => void calls.push(`fallback ${m.content}`)),
+		fallback: vi.fn(
+			async (_p: unknown, batch: readonly { content: string }[]) =>
+				void calls.push(`fallback ${batch.map((m) => m.content).join(' / ')}`)
+		),
+		waiting: vi.fn(() => false),
 		relay: vi.fn(async (_c, m) => void calls.push(`relay ${m.content}`)),
 		closed: vi.fn(async () => {}),
 		forget: vi.fn(async () => {}),
@@ -122,6 +126,7 @@ export function conversationHarness(
 		listed: (at) => board.listed(at),
 		timeZone: 'America/New_York',
 		expirySeconds: EXPIRY,
+		debounce: { firstSeconds: 0, seconds: 0, maxSeconds: 0 },
 		log: silentLogger,
 		now
 	});

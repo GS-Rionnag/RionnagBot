@@ -27,6 +27,7 @@ beforeEach(() => {
 	h = conversationHarness({
 		owner: {
 			fallback: (p, m) => sides.real!.fallback(p, m),
+			waiting: (p) => sides.real!.waiting(p),
 			relay: (c, m) => sides.real!.relay(c, m),
 			closed: (c, r) => sides.real!.closed(c, r),
 			forget: (p) => sides.real!.forget(p),

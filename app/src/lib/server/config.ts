@@ -117,7 +117,18 @@ export interface DmConfig {
 	assistantAvatarUrl: string | null;
 	/** Where times in DMs are read when the DM names no zone. */
 	timeZone: string;
+	debounce: DebounceSettings;
 	limits: DmLimitSettings;
+}
+
+/** How long DMs from someone without a conversation wait, to be handled together. */
+export interface DebounceSettings {
+	/** Quiet needed before the intake has a session with the person. */
+	firstSeconds: number;
+	/** Quiet needed once it has one. */
+	seconds: number;
+	/** The longest a DM waits, however much more follows it. */
+	maxSeconds: number;
 }
 
 export interface DmLimitSettings {
@@ -333,6 +344,11 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 			assistantName: get('ASSISTANT_NAME') || 'Scrim assistant',
 			assistantAvatarUrl: avatarUrl('ASSISTANT_AVATAR_URL'),
 			timeZone: timeZone('DM_TIME_ZONE', 'America/New_York'),
+			debounce: {
+				firstSeconds: count('DM_DEBOUNCE_FIRST_SECONDS', 5, 0, 600),
+				seconds: count('DM_DEBOUNCE_SECONDS', 2, 0, 600),
+				maxSeconds: count('DM_DEBOUNCE_MAX_SECONDS', 20, 0, 600)
+			},
 			limits: {
 				aiPerPersonHour: count('DM_AI_PER_PERSON_HOUR', 5, 0),
 				aiPerPersonDay: count('DM_AI_PER_PERSON_DAY', 20, 0),

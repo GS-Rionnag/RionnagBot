@@ -180,6 +180,17 @@ describe('DM settings', () => {
 		});
 	});
 
+	test('wait for 5 seconds of quiet before a conversation, 2 within one, 20 at most', () => {
+		expect(load().dms.debounce).toEqual({ firstSeconds: 5, seconds: 2, maxSeconds: 20 });
+		const changed = load({
+			...base,
+			DM_DEBOUNCE_FIRST_SECONDS: '8',
+			DM_DEBOUNCE_SECONDS: '0',
+			DM_DEBOUNCE_MAX_SECONDS: '60'
+		});
+		expect(changed.dms.debounce).toEqual({ firstSeconds: 8, seconds: 0, maxSeconds: 60 });
+	});
+
 	test('read the Codex settings', () => {
 		const { dms } = load({
 			...base,
@@ -204,7 +215,10 @@ describe('DM settings', () => {
 		['CODEX_BACKEND', 'api'],
 		['CODEX_DM_EFFORT', 'ultra'],
 		['CODEX_TIMEOUT_SECONDS', '987654'],
-		['CODEX_TIMEOUT_SECONDS', '000']
+		['CODEX_TIMEOUT_SECONDS', '000'],
+		['DM_DEBOUNCE_FIRST_SECONDS', '-1'],
+		['DM_DEBOUNCE_SECONDS', '2.5'],
+		['DM_DEBOUNCE_MAX_SECONDS', '86400']
 	])('reject a malformed %s (%s) by key name only', (key, value) => {
 		const error = failure(() => load({ ...base, [key]: value }));
 		expect(error.message).toContain(key);

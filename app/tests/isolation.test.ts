@@ -52,6 +52,7 @@ const config: Config = {
 		assistantName: 'Scrim assistant',
 		assistantAvatarUrl: null,
 		timeZone: 'America/New_York',
+		debounce: { firstSeconds: 5, seconds: 2, maxSeconds: 20 },
 		limits: DEFAULT_DM_LIMITS
 	},
 	advert: {

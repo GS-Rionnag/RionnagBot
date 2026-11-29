@@ -55,7 +55,7 @@ function running() {
 		},
 		teamLog: createTeamStore(db, () => NOW).log,
 		discord: fake.discord,
-		dms: { timeZone: 'America/New_York', limits: DEFAULT_DM_LIMITS },
+		dms: { timeZone: 'America/New_York', limits: DEFAULT_DM_LIMITS, debounce: { firstSeconds: 0, seconds: 0, maxSeconds: 0 } },
 		classifier,
 		ownerId: null,
 		expirySeconds: 86_400,

@@ -84,6 +84,14 @@ export function createDmLimits(db: Db, settings: Partial<DmLimitSettings> = {}) 
 				.immediate();
 		},
 
+		/** Uncounts a message that was given back to the inbox, to be counted when handled. */
+		forgetMessage(personId: string, sentAt: number): void {
+			db.prepare(
+				`DELETE FROM dm_limits WHERE rowid = (SELECT rowid FROM dm_limits
+					WHERE person_id = ? AND kind = 'msg' AND at = ? LIMIT 1)`
+			).run(personId, sentAt);
+		},
+
 		/** Forgets counts no limit looks at any more, and mutes that have ended. */
 		prune(now: number): void {
 			const keep = Math.max(DAY, limits.muteWindowSeconds);

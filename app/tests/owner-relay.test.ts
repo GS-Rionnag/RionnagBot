@@ -44,6 +44,7 @@ beforeEach(() => {
 		discord: fake.discord,
 		dms: {
 			timeZone: 'America/New_York',
+			debounce: { firstSeconds: 0, seconds: 0, maxSeconds: 0 },
 			limits: {
 				aiPerPersonHour: 5,
 				aiPerPersonDay: 20,
