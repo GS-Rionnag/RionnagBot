@@ -103,7 +103,7 @@ finding is fixed, with a test.
 
 | # | Finding | Why left |
 | --- | --- | --- |
-| L1 | A post inherits the forum's auto-archive time; set shorter than 24 hours, Discord archives it and the relay closes early (`conversations/discord.ts:108`). | Setup leaves Discord's default, which is longer than the expiry. |
+| L1 | A post inherits the forum's auto-archive time; set shorter than 24 hours, Discord archives it and the relay closes early (`conversations/discord.ts:108`). | Setup leaves Discord's default; lane 7 checks it live. |
 | L2 | The owner relay cuts messages over 2,000 characters and links attachments (`conversations/owner.ts:39,157`). | Owner-only; the full text is in the assistant's DMs. |
 | L3 | A Manager message over 2,000 characters is cut and still ticked; a sticker alone is ignored silently (`conversations/forum.ts:392-397`). | Rare (Nitro length only). |
 | L4 | `notifyNext` is not single-flight: two at once can send two notices, one of which cannot be linked (`conversations/owner.ts:100-128`). | Narrow race; the person is offered again later. |
@@ -114,7 +114,7 @@ finding is fixed, with a test.
 | L9 | The DM classifier allows one library retry, so one counted call can be two requests (`conversations/ai.ts:144`). | Spend stays bounded at twice the limits. |
 | L10 | The sidecar does not space out DMs beyond Discord's own rate limits. | Volume is bounded by outreach and AI limits and M6. |
 | L11 | In an owner-linked conversation a second listed item is not queued (`conversations/intake.ts:52`). | The owner reads the message and can act. |
-| L12 | A post closed while the bot is offline is not noticed; the next relayed DM reopens it. | Narrow; closing it again ends the relay. |
+| L12 | A post closed while the bot is offline is not noticed; the next relayed DM may reopen it. | Narrow, and not checked live; closing it again ends the relay. |
 | L13 | While sending is off or paused, outreach rows expire hourly and the next advert's author is used up for a day though nothing was sent (`adverts/outreach.ts:143-170`). | Only affects a switched-off or paused assistant. |
 
 ## Coordinator items decided without a change
@@ -135,3 +135,40 @@ finding is fixed, with a test.
   dropped; the person leaves the owner queue.
 - **H2:** `webhookName` breaks up "discord" and "clyde" with a middle dot, renames a bare
   "everyone"/"here" and fills a blank name.
+- **M1:** with a limit of 0 no opponent is a candidate, so full times are advertised.
+- **M2:** `fitting` (`features/adverts/board.ts`) gives the soonest times one advert holds; the
+  classifier and "Which one?" get only those, and the template stops at 2,000 characters.
+- **M3:** inside a conversation a bare number counts only on its own, and the conversation's own time
+  stands beside the others as number 0. Numbers beside time words are no longer items anywhere.
+- **M4:** the flood window uses each DM's sent time.
+- **M5:** a queued number opens only if its item has been listed since before it was queued.
+- **M6:** `OUTREACH_UNANSWERED_MESSAGES` (default 2); further messages get ❌ and a note.
+- **M7:** Close, Link and End defer their reply, then edit it.
+- **M8:** the minute sweep retries unposted messages in order, ten times, then notes it in the post.
+- **M9:** `SendGate` pauses the whole outbox until restart, after a captcha on a send, a message
+  request, a history check or a sender check; the bot DMs the owner when a row reports it. After a
+  captcha on a sender check with nothing queued, that happens with the next queued row.
+- **M10:** migration `005-extraction-budget` (`extraction_calls`) and `SCRIM_LLM_DAILY_CALLS`; the
+  sidecar now waits for schema version 5.
+
+## Checks after the fixes
+
+`npm run verify` in `app/` passes (lint, svelte-check with 0 errors, 867 tests, build). The sidecar's
+121 tests pass. Nothing was checked against live Discord or OpenAI.
+
+## For the owner to decide
+
+1. **Follow-up cap (M6)** is new behaviour: 2 messages to an opponent who has not answered. Section 11
+   says every message in a post is sent.
+2. **DMs sent while the sidecar is down** are lost to the bot (see above).
+3. **A time waiting on the hourly limit** is not advertised meanwhile (see above).
+4. **Blocked teams (L7):** should blocking also end their open conversations?
+5. **Retention (L6):** how long should stored DM text be kept?
+
+## For lane 7 to check live
+
+- Press **Close conversation** once: the private "Conversation closed." reply should still appear
+  after the post is locked.
+- The new scrim requests forum's auto-archive time should be longer than 24 hours (L1).
+- A DM from a test account whose display name contains "clyde" reaches the post (H2).
+- `uv pip install` and the app's migration 005 run before the new sidecar starts reading the schema.

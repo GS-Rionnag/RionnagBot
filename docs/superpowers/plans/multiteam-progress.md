@@ -271,7 +271,18 @@ Threads, Manage Threads, Add Reactions, Manage Webhooks. `npm install` in app/ (
 7.57.0). Migration 004 runs on start.
 
 ## Lane 6: Review
-- [ ] findings  - [ ] fixes
+- [x] findings  - [x] fixes
+- Lane 6 (mt/review): complete. [multiteam-review.md](multiteam-review.md) has 2 High and 10 Medium
+  findings, all fixed with tests, and 13 Low ones left with reasons. `npm run verify` (867 tests) and
+  121 sidecar tests pass. Nothing half-finished. Next: lane 7.
+- Coordinator items: captcha now pauses all assistant sending until restart; finder extraction has a
+  daily cap. Offline DMs and the hourly-limit advertising are left as they are (reasons in the
+  review).
+- For the owner: the new follow-up cap, blocked teams' open conversations, DM retention and the two
+  items left (review, "For the owner to decide").
+- For lane 7: new schema version 5 (the sidecar waits for it); new optional settings
+  `OUTREACH_UNANSWERED_MESSAGES` (app) and `SCRIM_LLM_DAILY_CALLS` (sidecar); live checks listed at
+  the end of the review.
 
 ## Lane 7: Cutover
 - [ ] stop  - [ ] secrets  - [ ] cleanup  - [ ] tooling removed  - [ ] docs  - [ ] start  - [ ] switches  - [ ] /setup
