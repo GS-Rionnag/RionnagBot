@@ -10,7 +10,10 @@ export function buildFeatures(options: {
 	log: Logger;
 	teams: Teams;
 	publicOrigin: string;
+	/** Built with the rest of the services, which it shares. */
+	conversations?: Feature;
 }): Feature[] {
-	const { db, log, teams, publicOrigin } = options;
-	return [uwuifyFeature({ db, log }), teamsFeature(teams, { publicOrigin })];
+	const { db, log, teams, publicOrigin, conversations } = options;
+	const features = [uwuifyFeature({ db, log }), teamsFeature(teams, { publicOrigin })];
+	return conversations ? [...features, conversations] : features;
 }

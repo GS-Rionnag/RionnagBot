@@ -208,7 +208,62 @@ Lane 3 notes for lane 7:
   range and team-inactive hooks wired. Next: 4.5 (automation). Nothing half-finished.
 
 ## Lane 5: Conversations
-- [ ] 5.1  - [ ] 5.2  - [ ] 5.3  - [ ] 5.4  - [ ] 5.5  - [ ] 5.6
+- [x] 5.1  - [x] 5.2  - [x] 5.3  - [x] 5.4  - [x] 5.5  - [x] 5.6  - [x] lane complete
+
+- 5.1 done: `features/conversations/match.ts` (item numbers and `#n`, clock times in ET or a zone the
+  DM names, weekdays, `<t:…>` stamps; ranks, stacks and long sentences are not numbers). Next: 5.2.
+  Nothing half-finished.
+- 5.2 done: `conversations/ai.ts` (`openai` 7.57.0, Responses API, strict `{kind,item}` schema,
+  anything else or a failed call is `unclear`) and `limits.ts`; `config.dms` (DM_AI_ENABLED,
+  OPENAI_API_KEY as a Secret, OPENAI_MODEL `gpt-6-luna`, DM_TIME_ZONE, limits) in the env example.
+  Next: 5.3. Nothing half-finished.
+- 5.3 done: `conversations/{store,core,intake,templates}.ts` and migration `004-conversations`
+  (relay columns). Intake marks each `dm_inbox` row handled before routing (at most once).
+  Next: 5.4 (forum side; intake tests use fake sides). Half-finished: nothing is wired into
+  services yet (5.4–5.6).
+- 5.4 done: `conversations/{forum,discord,delivery}.ts` (REST port, posts, webhook relay with one
+  webhook re-creation, ✅/❌ from outbox results, buttons, outreach posts, close and failure
+  handling); tests in `forum-relay.test.ts` with `relay-fake.ts`. Next: 5.5, then wiring the
+  feature (events, buttons, wakes) into services. Half-finished: not wired into the bot yet.
+- 5.5 done: `conversations/owner.ts` (one notice at a time, "More from" follow-ups, Link/End, relay
+  both ways with ticks, taken off when a team takes the person) and `index.ts`
+  (`createConversations`: feature with events and buttons, dm/outbox wakes, 60 s expiry sweep).
+  Next: 5.6. Half-finished: `expiry.ts` untested; not wired into services.
+- 5.6 done: `expiry.ts` tested; conversations wired into services (`getServices().conversations`,
+  feature in `buildFeatures`, outreach and team-inactive hooks, dm/outbox wakes, 60 s sweep).
+  `npm run verify` green (823 tests). Lane 5 complete. Nothing half-finished.
+
+Lane 5 choices for the owner to check (designer's calls beyond the spec):
+- DM times are read in `DM_TIME_ZONE` (default America/New_York) unless the DM names a zone
+  ("8pm cet", "5pm pst"); a weekday narrows a time. Bare numbers count as item numbers only in
+  messages of five words or fewer, and not after a rank word or before "stack", "v", "players".
+- An AI call that fails or answers badly counts as unclear ("Which one?", twice an hour, then
+  owner). A sticker-only DM with no open conversation goes to the owner.
+- A flood mute drops the person's DMs silently for the hour; the owner gets one line.
+- When a post cannot be made (no forum, no access), the person goes to the owner instead and
+  `#team-log` says to run `/setup`. For an outreach, no conversation opens and the outreach is
+  given up later as unanswered (not at once).
+- The forum post's buttons are removed when the conversation ends. Confirm/Cancel answers are
+  public in the post on success, private on refusal. Closing by button posts a note in the post.
+- While someone is notified to the owner, their further DMs reach the owner as "More from …".
+  If they are matched to a team meanwhile, the notice loses its Link button and the next
+  person is told. A notice or a waiting person expires after `CONVERSATION_EXPIRY_SECONDS`.
+- The person is never told about a close; their next DM routes afresh. The queued second item
+  opens with the usual "Got it, #n" message.
+- DM intake marks each `dm_inbox` row handled before routing it: a crash can drop one DM, never
+  answer it twice.
+
+For lane 6: Review Focus 1–3 are tested in `ai.test.ts`, `intake.test.ts` and
+`forum-relay.test.ts`. Mutual-server membership is the sidecar's (lane 3). The owner relay
+lists links for owner-side attachments rather than re-uploading them.
+
+For lane 7: `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`) in `app/esports.env`, and
+`OWNER_DISCORD_ID` (without it the fallback only records messages). Optional `ASSISTANT_NAME`
+and `ASSISTANT_AVATAR_URL` (a Discord CDN link) for how the assistant shows in posts. The bot
+needs the Direct Messages intent (non-privileged) and the Message Content intent (already used
+by uwuify) so it can read posts and the owner's DMs; in the forum it needs Send Messages in
+Threads, Manage Threads, Add Reactions, Manage Webhooks. `npm install` in app/ (new `openai`
+7.57.0). Migration 004 runs on start.
 
 ## Lane 6: Review
 - [ ] findings  - [ ] fixes

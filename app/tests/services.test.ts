@@ -10,9 +10,10 @@ import {
 	type StartOptions
 } from '../src/lib/server/services.ts';
 import { silentLogger } from './helpers.ts';
+import { fakeRelayDiscord } from './relay-fake.ts';
 
 const startServices = (options: StartOptions) => start({
-	log: silentLogger, acquireGatewayLock: () => acquireLock(gatewayLock), ...options
+	log: silentLogger, relayDiscord: fakeRelayDiscord().discord, acquireGatewayLock: () => acquireLock(gatewayLock), ...options
 });
 
 let root: string;

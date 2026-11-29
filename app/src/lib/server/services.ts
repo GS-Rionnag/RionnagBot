@@ -8,6 +8,9 @@ import { loadFeatures } from './bot/features.ts';
 import { loadConfig, resolvePaths, type Config } from './config.ts';
 import { openDatabase, type Db } from './db/index.ts';
 import { buildFeatures } from './features/index.ts';
+import { configuredClassifier } from './features/conversations/ai.ts';
+import { restRelayDiscord, type RelayDiscord } from './features/conversations/discord.ts';
+import { createConversations, type Conversations } from './features/conversations/index.ts';
 import { createScrims, type Scrims } from './features/scrims/index.ts';
 import { restDiscord, type DmDiscord } from './features/scrims/notify/discord.ts';
 import { restTeamDiscord, type TeamDiscord } from './features/teams/discord.ts';
@@ -23,6 +26,8 @@ export interface Services {
 	db: Db;
 	teams: Teams;
 	scrims: Scrims;
+	/** DMs to the assistant account, the forum relay and the owner fallback. */
+	conversations: Conversations;
 	/** Wake calls to and from the sidecar. */
 	link: Link;
 	rivals: RivalsSearch;
@@ -52,6 +57,8 @@ export interface StartOptions {
 	teamDiscord?: TeamDiscord;
 	/** Where scrim DMs go. Defaults to the REST API with the bot token. */
 	dmDiscord?: DmDiscord;
+	/** What conversation relays do in Discord. Defaults to the REST API with the bot token. */
+	relayDiscord?: RelayDiscord;
 	log?: Logger;
 }
 
@@ -109,6 +116,23 @@ async function start(options: StartOptions) {
 		teams.hooks.onMemberRemoved.add((guildId, userId) => scrims.memberRemoved(guildId, userId));
 		teams.hooks.onTeamInactive.add((guildId) => scrims.teamInactive(guildId));
 		teams.hooks.onTeamRangeChanged.add((guildId) => scrims.rangeChanged(guildId));
+		const conversationLog = options.log ?? createLogger('conversations');
+		const conversations = createConversations({
+			db,
+			scrims,
+			teamLog: teams.store.log,
+			discord: options.relayDiscord ?? restRelayDiscord(rest),
+			dms: config.dms,
+			classifier: configuredClassifier(config.dms, conversationLog),
+			ownerId: config.ownerDiscordId,
+			expirySeconds: config.conversationExpirySeconds,
+			assistant: { name: config.dms.assistantName, avatarUrl: config.dms.assistantAvatarUrl },
+			wakeSidecar: wakes.wakeSidecar,
+			log: conversationLog
+		});
+		scrims.hooks.onOutreach.add((seed) => conversations.onOutreach(seed));
+		scrims.hooks.onOutreachEnded.add((end) => conversations.onOutreachEnded(end));
+		teams.hooks.onTeamInactive.add((guildId) => conversations.teamInactive(guildId));
 
 		if (config.botEnabled && !dev) {
 			if (legacyServiceActive(config.rootDir)) {
@@ -120,7 +144,13 @@ async function start(options: StartOptions) {
 			if (!lock) throw new Error('Another instance of this bot is already running.');
 			const botLog = createLogger('bot');
 			const features = loadFeatures(
-				buildFeatures({ db, log: botLog, teams, publicOrigin: config.publicOrigin })
+				buildFeatures({
+					db,
+					log: botLog,
+					teams,
+					publicOrigin: config.publicOrigin,
+					conversations: conversations.feature
+				})
 			);
 			bot = await startBot({ config, features, log: botLog });
 			stopRounds.push(teams.start());
@@ -130,6 +160,7 @@ async function start(options: StartOptions) {
 					recipients: config.dmRecipients
 				})
 			);
+			stopRounds.push(conversations.start(wakes));
 			await wakes.start(Number(env.NODE_LINK_PORT?.trim() || DEFAULT_NODE_LINK_PORT));
 		} else {
 			log.info(dev ? 'Dev server: bot stays offline' : 'BOT_ENABLED is false: bot stays offline');
@@ -140,6 +171,7 @@ async function start(options: StartOptions) {
 			db,
 			teams,
 			scrims,
+			conversations,
 			link: wakes,
 			rivals: createRivalsSearch({ port: config.sidecarPort, log }),
 			picks: createPickSigner(),

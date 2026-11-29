@@ -16,6 +16,7 @@ import { componentId, loadFeatures } from '../src/lib/server/bot/features.ts';
 import { bindFeatureEvents, routeInteraction } from '../src/lib/server/bot/router.ts';
 import type { Feature } from '../src/lib/server/bot/types.ts';
 import { Secret, type Config } from '../src/lib/server/config.ts';
+import { DEFAULT_DM_LIMITS } from '../src/lib/server/features/conversations/limits.ts';
 import { silentLogger } from './helpers.ts';
 
 const GUILD = '200000000000000001';
@@ -39,6 +40,15 @@ const config: Config = {
 	opponentDms: true,
 	outreach: { perHour: 6, personSeconds: 86_400 },
 	conversationExpirySeconds: 86_400,
+	dms: {
+		aiEnabled: false,
+		openaiApiKey: null,
+		openaiModel: 'gpt-6-luna',
+		assistantName: 'Scrim assistant',
+		assistantAvatarUrl: null,
+		timeZone: 'America/New_York',
+		limits: DEFAULT_DM_LIMITS
+	},
 	advert: {
 		channelId: null,
 		bumpAfterMessages: 5,

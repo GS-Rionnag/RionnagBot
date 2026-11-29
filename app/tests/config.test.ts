@@ -155,6 +155,40 @@ describe('scrim settings', () => {
 	});
 });
 
+describe('DM settings', () => {
+	test('default to the agreed limits, with AI on but no key', () => {
+		const { dms } = load();
+		expect(dms).toMatchObject({
+			aiEnabled: true,
+			openaiApiKey: null,
+			openaiModel: 'gpt-6-luna',
+			timeZone: 'America/New_York',
+			limits: {
+				aiPerPersonHour: 5,
+				aiPerPersonDay: 20,
+				aiPerDay: 300,
+				unclearPerHour: 2,
+				muteMessages: 10,
+				muteWindowSeconds: 60,
+				muteSeconds: 3600
+			}
+		});
+	});
+
+	test('keep the OpenAI key out of logs', () => {
+		const { dms } = load({ ...base, OPENAI_API_KEY: 'sk-test-value', DM_AI_ENABLED: 'false' });
+		expect(dms.aiEnabled).toBe(false);
+		expect(dms.openaiApiKey?.reveal()).toBe('sk-test-value');
+		expect(JSON.stringify(dms)).not.toContain('sk-test-value');
+	});
+
+	test('reject a time zone that does not exist', () => {
+		const error = failure(() => load({ ...base, DM_TIME_ZONE: 'Mars/Olympus' }));
+		expect(error.message).toContain('DM_TIME_ZONE');
+		expect(error.message).not.toContain('Mars/Olympus');
+	});
+});
+
 describe('outreach settings', () => {
 	test('default to the agreed limits', () => {
 		expect(load().outreach).toEqual({ perHour: 6, personSeconds: 86_400 });
