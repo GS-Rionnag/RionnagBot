@@ -129,6 +129,8 @@ export function createConversationStore(db: Db) {
 					conversation.personAvatarUrl ?? null
 				);
 			const id = Number(added.lastInsertRowid);
+			// The conversation replaces whatever the intake was doing with them.
+			db.prepare('DELETE FROM intake_sessions WHERE person_id = ?').run(conversation.personId);
 			db.prepare(
 				`UPDATE conversation_messages SET conversation_id = ?
 				WHERE person_id = ? AND conversation_id IS NULL AND created_at >= ?`
@@ -221,6 +223,19 @@ export function createConversationStore(db: Db) {
 						ORDER BY created_at, id`
 					)
 					.all(personId, since, direction ?? null, direction ?? null) as MessageRow[]
+			).map(toMessage);
+		},
+
+		/** What was said, either way, outside any conversation, from that message on, in order. */
+		since(personId: string, firstMessageId: number): StoredMessage[] {
+			return (
+				db
+					.prepare(
+						`SELECT ${MESSAGE} FROM conversation_messages
+						WHERE person_id = ? AND conversation_id IS NULL AND id >= ?
+						ORDER BY id`
+					)
+					.all(personId, firstMessageId) as MessageRow[]
 			).map(toMessage);
 		},
 

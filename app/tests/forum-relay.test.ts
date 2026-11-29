@@ -24,11 +24,18 @@ beforeEach(() => {
 });
 afterEach(() => h.db.close());
 
-/** A DM naming a listed item, handled: returns the open conversation and its thread. */
-async function opened(text = '#1') {
+/** DMs naming a listed item and agreeing to it, each handled in turn. */
+async function accept(number: number) {
+	for (const text of [`#${number}`, 'yes']) {
+		h.dm(text);
+		await h.intake.processInbox();
+	}
+}
+
+/** A listed item the person agreed to: returns the open conversation and its thread. */
+async function opened() {
 	const item = h.list(GUILD, 5);
-	h.dm(text.replace('#1', `#${item.number}`));
-	await h.intake.processInbox();
+	await accept(item.number);
 	const conversation = h.store.openFor(PERSON)!;
 	return {
 		item,
@@ -88,17 +95,24 @@ describe('opening', () => {
 		h.dm('scrim tonight?');
 		h.dm(`ok #${item.number}`);
 		await h.intake.processInbox();
+		h.dm('yes');
+		await h.intake.processInbox();
 		const thread = h.fake.state.threads.get(h.store.openFor(PERSON)!.threadId!)!;
 		expect(thread.posts.map((p) => [p.username, p.content])).toEqual([
 			['Opponent', 'scrim tonight?'],
 			['Opponent', `ok #${item.number}`],
 			[
 				'Assistant',
+				`Do you want the scrim at <t:${item.startsAt}:F> (Diamond I - Grandmaster III)? Reply yes or no.`
+			],
+			['Opponent', 'yes'],
+			[
+				'Assistant',
 				`Got it, #${item.number}: <t:${item.startsAt}:F>. A team manager will reply here shortly.`
 			]
 		]);
 		expect(thread.posts[0].avatarUrl).toBe('https://cdn.discordapp.com/avatars/opponent.png');
-		expect(thread.posts[2].avatarUrl).toBe('https://cdn.discordapp.com/assistant.png');
+		expect(thread.posts[4].avatarUrl).toBe('https://cdn.discordapp.com/assistant.png');
 	});
 });
 
@@ -464,8 +478,7 @@ describe('outreach', () => {
 		await h.forum.onOutreach(seed(queued()));
 		addForumTeam(h.db, h.fake, OTHER_GUILD);
 		const item = h.list(OTHER_GUILD, 8);
-		h.dm(`#${item.number}`);
-		await h.intake.processInbox();
+		await accept(item.number);
 		const conversation = h.store.openFor(PERSON)!;
 		expect(conversation.guildId).toBe(OTHER_GUILD);
 		const posts = h.fake.state.threads.get(conversation.threadId!)!.posts.map((p) => p.content);

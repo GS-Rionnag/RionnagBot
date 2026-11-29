@@ -1,6 +1,6 @@
 /**
  * The other way of reaching Codex (`CODEX_BACKEND=sdk`): OpenAI's `@openai/codex-sdk`, which
- * starts one Codex run for each classification, each in a new thread.
+ * starts one Codex run for each AI turn, each in a new thread.
  *
  * The SDK cannot pass `--ignore-user-config` or `--ephemeral`, so the restrictions are given as
  * overrides, the owner's MCP servers are turned off by name, and Codex keeps each thread, with

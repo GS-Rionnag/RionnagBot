@@ -1,6 +1,6 @@
 /**
  * Working out which advert line a DM means without AI: an item number, or a time that only
- * listed items can be at. Anything less certain returns null and is left to the classifier.
+ * listed items can be at. Anything less certain returns null and is left to the AI.
  */
 import type { BoardItem } from '../adverts/board.ts';
 

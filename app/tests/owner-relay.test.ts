@@ -44,6 +44,7 @@ beforeEach(() => {
 		discord: fake.discord,
 		dms: {
 			timeZone: 'America/New_York',
+			debounce: { firstSeconds: 0, seconds: 0, maxSeconds: 0 },
 			limits: {
 				aiPerPersonHour: 5,
 				aiPerPersonDay: 20,
@@ -54,7 +55,7 @@ beforeEach(() => {
 				muteSeconds: 3600
 			}
 		},
-		classifier: null,
+		responder: null,
 		ownerId: OWNER,
 		expirySeconds: 86_400,
 		assistant: { name: 'Assistant', avatarUrl: null },
@@ -75,6 +76,12 @@ async function dm(personId: string, content: string, name = personId === ALICE ?
 	return id;
 }
 
+/** DMs naming a listed item and agreeing to it. */
+async function accept(personId: string, number: number) {
+	await dm(personId, `#${number}`);
+	return dm(personId, 'yes');
+}
+
 const toOwner = () => fake.state.sent.filter((s) => s.channelId === OWNER_DM);
 const outbox = (kind: string) =>
 	(
@@ -82,6 +89,11 @@ const outbox = (kind: string) =>
 			.prepare('SELECT id, payload FROM sidecar_outbox WHERE kind = ? ORDER BY id')
 			.all(kind) as { id: number; payload: string }[]
 	).map((r) => ({ id: r.id, payload: JSON.parse(r.payload) }));
+
+/** What the assistant has been asked to send, in order. */
+const sent = () => outbox('dm_send').map((row) => row.payload.content as string);
+const ASKED_OWNER = 'Requesting a link with the owner, please wait for a reply.';
+const LINKED = 'Owner conversation linked. Messages are not AI for now.';
 
 async function link(personId: string) {
 	return conversations.owner.press('link', personId, OWNER);
@@ -148,7 +160,7 @@ describe('buttons that take a while', () => {
 			},
 			clock
 		)!;
-		await dm(ALICE, `#${item.number}`);
+		await accept(ALICE, item.number);
 		const conversation = conversations.store.openFor(ALICE)!;
 		const { steps, done } = press(
 			`conversations:close:${conversation.id}`,
@@ -187,7 +199,7 @@ describe('buttons that take a while', () => {
 			},
 			clock
 		)!;
-		await dm(ALICE, `#${item.number}`);
+		await accept(ALICE, item.number);
 		const thread = fake.state.threads.get(conversations.store.openFor(ALICE)!.threadId!)!;
 		const working = fake.discord.executeWebhook;
 		fake.discord.executeWebhook = async () => {
@@ -239,7 +251,7 @@ describe('notices', () => {
 			},
 			clock
 		)!;
-		await dm(ALICE, `#${item.number}`);
+		await accept(ALICE, item.number);
 		expect(conversations.store.openFor(ALICE)).toMatchObject({ kind: 'forum' });
 		expect(fake.state.edits.at(-1)).toMatchObject({ channelId: OWNER_DM, message: { buttons: [] } });
 		expect(toOwner().at(-1)!.message.content).toBe(`New message from Bob (${BOB}): hi there`);
@@ -247,12 +259,28 @@ describe('notices', () => {
 });
 
 describe('a linked conversation', () => {
+	test('tells the person, once, that the owner is linked', async () => {
+		await dm(ALICE, 'hello');
+		await link(ALICE);
+		await link(ALICE);
+		expect(sent()).toEqual([ASKED_OWNER, LINKED]);
+		const told = outbox('dm_send').at(-1)!;
+		expect(told.payload.user_id).toBe(ALICE);
+		// It is part of the conversation, and not passed back to the owner as theirs.
+		const { id } = conversations.store.openFor(ALICE)!;
+		expect(conversations.store.messages(id).at(-1)!.content).toBe(LINKED);
+		expect(toOwner().map((s) => s.message.content)).not.toContain(LINKED);
+	});
+
 	test('relays both ways with ticks; // notes stay', async () => {
 		const first = await dm(ALICE, 'hello');
 		expect(await link(ALICE)).toContain('Linked with Alice');
 		const conversation = conversations.store.openFor(ALICE)!;
 		expect(conversation.kind).toBe('owner');
-		expect(conversations.store.messages(conversation.id).map((m) => m.dmMessageId)).toEqual([first]);
+		const theirs = conversations.store
+			.messages(conversation.id)
+			.filter((m) => m.direction === 'in');
+		expect(theirs.map((m) => m.dmMessageId)).toEqual([first]);
 
 		const second = await dm(ALICE, 'so?');
 		expect(toOwner().at(-1)!.message.content).toBe('**Alice:** so?');
@@ -266,8 +294,8 @@ describe('a linked conversation', () => {
 			conversations.owner.onOwnerMessage({ id, channelId: OWNER_DM, authorId: OWNER, content, attachments: [] });
 		await owner('o1', 'hi, what do you need?');
 		await owner('o2', '// looks like a recruit');
-		const sends = outbox('dm_send');
-		expect(sends.map((s) => s.payload.content)).toEqual(['hi, what do you need?']);
+		const sends = outbox('dm_send').slice(-1);
+		expect(sent()).toEqual([ASKED_OWNER, LINKED, 'hi, what do you need?']);
 		expect(sends[0].payload.user_id).toBe(ALICE);
 		db.prepare(`UPDATE sidecar_outbox SET status = 'done', updated_at = ? WHERE id = ?`).run(clock, sends[0].id);
 		await conversations.settle();
@@ -284,7 +312,7 @@ describe('a linked conversation', () => {
 			content: 'relay me',
 			attachments: []
 		});
-		expect(outbox('dm_send')).toEqual([]);
+		expect(sent()).toEqual([ASKED_OWNER, LINKED]);
 	});
 
 	test('End brings the next waiting person, with everything they sent', async () => {
@@ -296,8 +324,8 @@ describe('a linked conversation', () => {
 		expect(await conversations.owner.press('end', String(conversation.id), OWNER)).toBe('Ended.');
 		expect(conversations.store.byId(conversation.id)!.status).toBe('closed');
 		expect(toOwner().at(-1)!.message.content).toBe(`New message from Bob (${BOB}): first\nsecond`);
-		// Alice was not told, and her next DM starts afresh.
-		expect(outbox('dm_send')).toEqual([]);
+		// Ending tells nobody anything.
+		expect(sent()).toEqual([ASKED_OWNER, ASKED_OWNER, LINKED]);
 		await dm(ALICE, 'hello again');
 		expect(conversations.store.openFor(ALICE)).toBeUndefined();
 	});

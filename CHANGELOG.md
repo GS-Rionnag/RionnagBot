@@ -1,5 +1,18 @@
 # Change timeline
 
+## 2026-11-29 - conversational DM intake (`mt/converse`, not live)
+
+- Owner decision: the AI may now write replies to people who DM the assistant, with mentions,
+  links and code removed and at most 300 characters. This reverses the earlier rule that AI text is
+  never sent.
+- DMs from someone without a conversation are handled together once they pause
+  (`DM_DEBOUNCE_FIRST_SECONDS`, `DM_DEBOUNCE_SECONDS`, `DM_DEBOUNCE_MAX_SECONDS`).
+- A DM naming one listed time is asked to confirm it; a yes opens the post. Anything else is an AI
+  conversation that ends in a match or the owner. People are told when the owner is asked for and
+  when the owner links them. "Which one?" is used only with AI off.
+- New database version 6 (intake sessions). DMs default to `gpt-6-luna` at medium effort and
+  finder extraction to `gpt-6.1-terra` at low effort.
+
 ## 2026-11-28 - AI through the Codex CLI (`mt/codex`, not live)
 
 - Run both AI uses on the owner's ChatGPT subscription through the Codex CLI. Remove the API

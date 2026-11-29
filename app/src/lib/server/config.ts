@@ -109,7 +109,7 @@ export interface CodexSettings {
 }
 
 export interface DmConfig {
-	/** Whether unmatched DMs may be classified by AI. Off, they go to the owner. */
+	/** Whether AI may answer DMs the intake cannot place. Off, they go to the owner. */
 	aiEnabled: boolean;
 	codex: CodexSettings;
 	/** How the assistant is shown when its DMs are mirrored into a forum post. */
@@ -117,7 +117,18 @@ export interface DmConfig {
 	assistantAvatarUrl: string | null;
 	/** Where times in DMs are read when the DM names no zone. */
 	timeZone: string;
+	debounce: DebounceSettings;
 	limits: DmLimitSettings;
+}
+
+/** How long DMs from someone without a conversation wait, to be handled together. */
+export interface DebounceSettings {
+	/** Quiet needed before the intake has a session with the person. */
+	firstSeconds: number;
+	/** Quiet needed once it has one. */
+	seconds: number;
+	/** The longest a DM waits, however much more follows it. */
+	maxSeconds: number;
 }
 
 export interface DmLimitSettings {
@@ -326,13 +337,18 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 			codex: {
 				backend: oneOf('CODEX_BACKEND', CODEX_BACKENDS, 'app-server'),
 				executable: get('CODEX_EXECUTABLE') || 'codex',
-				model: get('CODEX_MODEL') || 'gpt-6.2-sol',
-				effort: oneOf('CODEX_DM_EFFORT', CODEX_EFFORTS, 'low'),
+				model: get('CODEX_MODEL') || 'gpt-6-luna',
+				effort: oneOf('CODEX_DM_EFFORT', CODEX_EFFORTS, 'medium'),
 				timeoutSeconds: count('CODEX_TIMEOUT_SECONDS', 60, 1, 600)
 			},
 			assistantName: get('ASSISTANT_NAME') || 'Scrim assistant',
 			assistantAvatarUrl: avatarUrl('ASSISTANT_AVATAR_URL'),
 			timeZone: timeZone('DM_TIME_ZONE', 'America/New_York'),
+			debounce: {
+				firstSeconds: count('DM_DEBOUNCE_FIRST_SECONDS', 5, 0, 600),
+				seconds: count('DM_DEBOUNCE_SECONDS', 2, 0, 600),
+				maxSeconds: count('DM_DEBOUNCE_MAX_SECONDS', 20, 0, 600)
+			},
 			limits: {
 				aiPerPersonHour: count('DM_AI_PER_PERSON_HOUR', 5, 0),
 				aiPerPersonDay: count('DM_AI_PER_PERSON_DAY', 20, 0),

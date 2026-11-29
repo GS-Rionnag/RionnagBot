@@ -45,13 +45,14 @@ const config: Config = {
 		codex: {
 			backend: 'app-server',
 			executable: 'codex',
-			model: 'gpt-6.2-sol',
-			effort: 'low',
+			model: 'gpt-6-luna',
+			effort: 'medium',
 			timeoutSeconds: 60
 		},
 		assistantName: 'Scrim assistant',
 		assistantAvatarUrl: null,
 		timeZone: 'America/New_York',
+		debounce: { firstSeconds: 5, seconds: 2, maxSeconds: 20 },
 		limits: DEFAULT_DM_LIMITS
 	},
 	advert: {

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -114,7 +114,7 @@ describe('openDatabase', () => {
 		expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
 		expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
 		expect(db.pragma('busy_timeout', { simple: true })).toBe(5000);
-		expect(MIGRATIONS).toHaveLength(5);
+		expect(MIGRATIONS).toHaveLength(6);
 		expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
 		const tables = db
 			.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
@@ -153,10 +153,23 @@ describe('openDatabase', () => {
 				'dm_limits',
 				'dm_mutes',
 				'scrim_ready_times',
-				'extraction_calls'
+				'extraction_calls',
+				'intake_sessions'
 			].sort()
 		);
 		expect(db.pragma('foreign_key_check')).toEqual([]);
+	});
+
+	test('each migration file holds its SQL as its only backtick string', () => {
+		// The sidecar's tests read the schema out of these files that way.
+		const source = new URL('../src/lib/server/db/', import.meta.url);
+		const files = readdirSync(source).filter((name) => /^\d{3}-.*\.ts$/.test(name));
+		expect(files).toHaveLength(MIGRATIONS.length);
+		for (const [index, name] of files.sort().entries()) {
+			const parts = readFileSync(new URL(name, source), 'utf8').split('`');
+			expect(parts.length, name).toBe(3);
+			expect(parts[1].replaceAll('\r', ''), name).toBe(MIGRATIONS[index].replaceAll('\r', ''));
+		}
 	});
 
 	test('keeps data and version when reopened', () => {

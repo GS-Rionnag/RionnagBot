@@ -105,8 +105,8 @@ def load_settings(path, *, environ=None):
         advert_dry_run=enabled("ADVERT_DRY_RUN"),
         llm_enabled=enabled("SCRIM_LLM_ENABLED", True),
         codex_executable=get("CODEX_EXECUTABLE", "codex"),
-        codex_model=get("CODEX_MODEL", "gpt-6.2-sol"),
-        codex_effort=effort("CODEX_EFFORT", "medium"),
+        codex_model=get("CODEX_MODEL", "gpt-6.1-terra"),
+        codex_effort=effort("CODEX_EFFORT", "low"),
         llm_daily_calls=number(
             "SCRIM_LLM_DAILY_CALLS", get("SCRIM_LLM_DAILY_CALLS", "200"), 100_000
         ),

@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import { SESSION_SECONDS } from '../src/lib/scrims.ts';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
 import { createBoard, type BoardItem } from '../src/lib/server/features/adverts/board.ts';
-import type { Classifier } from '../src/lib/server/features/conversations/ai.ts';
+import type { Responder } from '../src/lib/server/features/conversations/ai.ts';
 import {
 	createCore,
 	type OwnerSide,
@@ -29,7 +29,11 @@ export function fakeOwnerSide(): OwnerSide & { calls: string[] } {
 	const calls: string[] = [];
 	return {
 		calls,
-		fallback: vi.fn(async (_p, m) => void calls.push(`fallback ${m.content}`)),
+		fallback: vi.fn(
+			async (_p: unknown, batch: readonly { content: string }[]) =>
+				void calls.push(`fallback ${batch.map((m) => m.content).join(' / ')}`)
+		),
+		waiting: vi.fn(() => false),
 		relay: vi.fn(async (_c, m) => void calls.push(`relay ${m.content}`)),
 		closed: vi.fn(async () => {}),
 		forget: vi.fn(async () => {}),
@@ -60,7 +64,7 @@ export function addForumTeam(db: Db, fake: ReturnType<typeof fakeRelayDiscord>, 
 }
 
 export function conversationHarness(
-	options: { owner?: OwnerSide; classifier?: Classifier | null } = {}
+	options: { owner?: OwnerSide; responder?: Responder | null } = {}
 ) {
 	const db = openDatabase(':memory:');
 	const fake = fakeRelayDiscord();
@@ -118,10 +122,11 @@ export function conversationHarness(
 		core,
 		sides,
 		limits,
-		classifier: options.classifier ?? null,
+		responder: options.responder ?? null,
 		listed: (at) => board.listed(at),
 		timeZone: 'America/New_York',
 		expirySeconds: EXPIRY,
+		debounce: { firstSeconds: 0, seconds: 0, maxSeconds: 0 },
 		log: silentLogger,
 		now
 	});

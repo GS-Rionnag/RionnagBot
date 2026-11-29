@@ -48,8 +48,10 @@ export interface ForumSide {
 }
 
 export interface OwnerSide {
-	/** Nobody else can handle the person: queue them for the owner. */
-	fallback(person: Person, message: StoredMessage): Promise<void>;
+	/** Nobody else can handle the person: queue them for the owner, with what they just sent. */
+	fallback(person: Person, messages: readonly StoredMessage[]): Promise<void>;
+	/** Whether the person is already queued for the owner. */
+	waiting(personId: string): boolean;
 	relay(conversation: Conversation, message: StoredMessage): Promise<void>;
 	closed(conversation: Conversation, reason: CloseReason): Promise<void>;
 	/** The person was matched to a team, so the owner need not handle them. */

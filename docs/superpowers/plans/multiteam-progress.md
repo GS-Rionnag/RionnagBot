@@ -299,5 +299,15 @@ Threads, Manage Threads, Add Reactions, Manage Webhooks. `npm install` in app/. 
   classification and one finder extraction, and watch the logs for "The DM classifier failed" or an
   MCP server warning.
 
+## Follow-up: conversational DM intake (`mt/converse`)
+- [x] sessions  - [x] debounce  - [x] reply cleaning  - [x] confirm and AI turn  - [x] owner link
+  - [x] models  - [x] docs
+- Owner decision (2026-11-29): the AI writes DM intake replies (spec sections 2 and 10).
+- Real calls with the owner's sign-in (9, `gpt-6-luna` medium, app-server): sensible answers, about
+  3 s with the app-server start and 1.7 to 2.3 s warm. No live Discord. Finder extraction on
+  `gpt-6.1-terra` is unverified.
+- For lane 7: new schema version 6 (the sidecar needs 5 or later; older app code refuses it). Try one real DM from start to owner
+  link, and one finder extraction.
+
 ## Lane 7: Cutover
 - [ ] stop  - [ ] secrets  - [ ] cleanup  - [ ] tooling removed  - [ ] docs  - [ ] start  - [ ] switches  - [ ] /setup

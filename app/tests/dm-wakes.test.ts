@@ -3,10 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { SESSION_SECONDS } from '../src/lib/scrims.ts';
 import { openDatabase } from '../src/lib/server/db/index.ts';
 import { createBoard } from '../src/lib/server/features/adverts/board.ts';
-import type {
-	Classification,
-	Classifier
-} from '../src/lib/server/features/conversations/ai.ts';
+import type { Responder, Turn } from '../src/lib/server/features/conversations/ai.ts';
 import { createConversations } from '../src/lib/server/features/conversations/index.ts';
 import { DEFAULT_DM_LIMITS } from '../src/lib/server/features/conversations/limits.ts';
 import { createLink } from '../src/lib/server/link/index.ts';
@@ -40,11 +37,11 @@ function running() {
 		},
 		NOW
 	)!;
-	let answer!: (value: Classification) => void;
-	const classifier = {
-		classify: vi.fn(() => new Promise<Classification>((resolve) => (answer = resolve))),
-		close: vi.fn(async () => answer?.({ kind: 'unclear', item: null }))
-	} satisfies Classifier;
+	let answer!: (turn: Turn) => void;
+	const responder = {
+		answer: vi.fn(() => new Promise<Turn>((resolve) => (answer = resolve))),
+		close: vi.fn(async () => answer?.({ action: 'owner' }))
+	} satisfies Responder;
 	const conversations = createConversations({
 		db,
 		scrims: {
@@ -55,8 +52,8 @@ function running() {
 		},
 		teamLog: createTeamStore(db, () => NOW).log,
 		discord: fake.discord,
-		dms: { timeZone: 'America/New_York', limits: DEFAULT_DM_LIMITS },
-		classifier,
+		dms: { timeZone: 'America/New_York', limits: DEFAULT_DM_LIMITS, debounce: { firstSeconds: 0, seconds: 0, maxSeconds: 0 } },
+		responder,
 		ownerId: null,
 		expirySeconds: 86_400,
 		assistant: { name: 'Assistant', avatarUrl: null },
@@ -80,22 +77,35 @@ function running() {
 					content, attachments, created_at) VALUES (?, ?, ?, 'Opponent', NULL, ?, '[]', ?)`
 			)
 			.run(`dm-${++count}`, `dmch-${personId}`, personId, content, NOW);
-	return { db, conversations, link, classifier, dm, item };
+	/** Who the assistant has sent a DM. */
+	const answeredPeople = () =>
+		db
+			.prepare("SELECT payload ->> 'user_id' FROM sidecar_outbox WHERE kind = 'dm_send'")
+			.pluck()
+			.all();
+	return { db, conversations, link, responder, dm, item, answeredPeople };
 }
 
 describe('the running inbox', () => {
-	test('a later wake answers others while one person is being classified', async () => {
-		const { db, conversations, link, classifier, dm, item } = running();
+	test('DMs waiting when it starts are handled without a wake', async () => {
+		const { conversations, link, dm, item, answeredPeople } = running();
+		dm(QUICK, `#${item.number}`);
+		const stop = conversations.start(link);
+		await vi.waitFor(() => expect(answeredPeople()).toEqual([QUICK]));
+		await stop();
+	});
+
+	test('a later wake answers others while the AI is thinking about one person', async () => {
+		const { db, conversations, link, responder, dm, item, answeredPeople } = running();
 		const stop = conversations.start(link);
 		await link.start(0);
 		dm(SLOW, 'any scrim?');
-		await vi.waitFor(() => expect(classifier.classify).toHaveBeenCalled());
+		await vi.waitFor(() => expect(responder.answer).toHaveBeenCalled());
 		dm(QUICK, `#${item.number}`);
-		await vi.waitFor(() => expect(conversations.store.openFor(QUICK)).toBeDefined());
-		expect(conversations.store.openFor(SLOW)).toBeUndefined();
+		await vi.waitFor(() => expect(answeredPeople()).toEqual([QUICK]));
 
 		await stop();
-		expect(classifier.close).toHaveBeenCalledTimes(1);
+		expect(responder.close).toHaveBeenCalledTimes(1);
 		const left = db
 			.prepare('SELECT author_id FROM dm_inbox WHERE processed_at IS NULL')
 			.pluck()
