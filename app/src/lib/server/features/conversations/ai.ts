@@ -46,7 +46,8 @@ export const INSTRUCTIONS = [
 	'something you cannot handle.',
 	'Never mention other teams. Never say a scrim is booked or confirmed.',
 	'A reply is plain text of at most 300 characters with no links and no mentions. To show a',
-	'listed time, copy its "time" value exactly.'
+	'listed time, copy its "time" value exactly. Discord shows that as the day, date and time in',
+	'the reader\'s own zone, so write no day, date or clock time beside it.'
 ].join(' ');
 
 const SCHEMA = {
