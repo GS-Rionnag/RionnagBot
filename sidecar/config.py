@@ -11,6 +11,8 @@ from dotenv import dotenv_values
 
 # The server DMs are accepted from. It holds the advert channel and is not a team.
 SCRIM_POST_GUILD_ID = 1238065957885448303
+# Reasoning efforts the Codex CLI takes. `ultra` starts sub-agents, so it is not offered.
+CODEX_EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
 
 
 @dataclass(frozen=True)
@@ -23,8 +25,9 @@ class Settings:
     send_enabled: bool
     advert_dry_run: bool
     llm_enabled: bool
-    openai_api_key: str | None = field(repr=False)
-    openai_model: str
+    codex_executable: str
+    codex_model: str
+    codex_effort: str
     llm_daily_calls: int
     browser_fallback: bool
     link_secret: str | None = field(repr=False)
@@ -67,6 +70,12 @@ def load_settings(path, *, environ=None):
             raise ValueError(f"{key} must be a whole number from 1 to {maximum}")
         return int(value)
 
+    def effort(key, default):
+        value = get(key).lower() or default
+        if value not in CODEX_EFFORTS:
+            raise ValueError(f"{key} must be one of {', '.join(CODEX_EFFORTS)}")
+        return value
+
     token = None
     if enabled("DISCORD_USER_SESSION_ENABLED"):
         token = get("DISCORD_USER_TOKEN")
@@ -95,8 +104,9 @@ def load_settings(path, *, environ=None):
         send_enabled=send,
         advert_dry_run=enabled("ADVERT_DRY_RUN"),
         llm_enabled=enabled("SCRIM_LLM_ENABLED", True),
-        openai_api_key=get("OPENAI_API_KEY") or None,
-        openai_model=get("OPENAI_MODEL", "gpt-6-luna"),
+        codex_executable=get("CODEX_EXECUTABLE", "codex"),
+        codex_model=get("CODEX_MODEL", "gpt-6.2-sol"),
+        codex_effort=effort("CODEX_EFFORT", "medium"),
         llm_daily_calls=number(
             "SCRIM_LLM_DAILY_CALLS", get("SCRIM_LLM_DAILY_CALLS", "200"), 100_000
         ),

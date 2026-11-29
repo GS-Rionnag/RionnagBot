@@ -1,19 +1,18 @@
 import asyncio
 import json
 import logging
+import os
+import subprocess
 import tempfile
 import threading
 import traceback
 import unittest
-from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import httpx2
-
 from sidecar.extraction import Extractor
-from sidecar.fallback import SCHEMA, OpenAIExtractor, configured_fallback, decode
+from sidecar.fallback import SCHEMA, CodexExtractor, command, configured_fallback, decode
 from sidecar.store import Source, open_store
 from sidecar.tests.support import migrate
 from sidecar.tests.test_offers import utc
@@ -21,7 +20,6 @@ from sidecar.tests.test_offers import utc
 NOW = utc("2027-07-05T15:00:00Z")
 START = utc("2027-07-06T00:00:00Z")
 AMBIGUOUS = "Scrims today, GM and Cel, 8pm ET or 9pm ET?"
-KEY = "sk-fixture-key-0123456789"
 
 
 def post(mid, content):
@@ -33,18 +31,6 @@ def model_offer(rank="Grandmaster", start="2027-07-06T00:00:00Z", end=None):
         "rank_minimum": rank, "rank_maximum": rank,
         "Start_Time_timestamp": start, "End_Time_timestamp": end,
     }
-
-
-def answer(text, status="completed"):
-    """A Responses API reply as the service sends it."""
-    return httpx2.Response(200, json={
-        "id": "resp_1", "object": "response", "created_at": 0, "status": status,
-        "model": "fixture-model", "parallel_tool_calls": False, "tool_choice": "auto", "tools": [],
-        "output": [{
-            "type": "message", "id": "msg_1", "status": status, "role": "assistant",
-            "content": [{"type": "output_text", "text": text, "annotations": []}],
-        }],
-    })
 
 
 class ExtractionTest(unittest.IsolatedAsyncioTestCase):
@@ -233,102 +219,166 @@ class ExtractionTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(node["required"], list(node["properties"]))
 
 
-class OpenAITest(unittest.TestCase):
-    def setUp(self):
-        self.requests = []
-        self.reply = answer(json.dumps({"messages": [{"index": 0, "scrims": [model_offer()]}]}))
+class FakeCodex:
+    """Stands in for `subprocess.run`: records the call and writes the answer file as the CLI does."""
 
-    def handle(self, request):
-        self.requests.append(request)
-        if isinstance(self.reply, Exception):
-            raise self.reply
-        return self.reply
+    def __init__(self, answer, returncode=0, error=None):
+        self.answer, self.returncode, self.error = answer, returncode, error
+        self.calls = []
+
+    def __call__(self, args, **options):
+        schema = Path(args[args.index("--output-schema") + 1])
+        output = Path(args[args.index("--output-last-message") + 1])
+        self.calls.append(SimpleNamespace(
+            args=args, options=options, directory=output.parent,
+            schema=json.loads(schema.read_text(encoding="utf-8")),
+        ))
+        if self.error:
+            raise self.error
+        if self.answer is not None:
+            output.write_text(self.answer, encoding="utf-8")
+        return subprocess.CompletedProcess(args, self.returncode)
+
+
+class CodexTest(unittest.TestCase):
+    def setUp(self):
+        self.codex = FakeCodex(json.dumps({"messages": [{"index": 0, "scrims": [model_offer()]}]}))
+        self.patch("sidecar.fallback.subprocess.run", lambda *a, **k: self.codex(*a, **k))
+        self.patch("sidecar.fallback.command", lambda executable: ["node", f"{executable}.js"])
+
+    def patch(self, target, replacement):
+        patched = patch(target, replacement)
+        patched.start()
+        self.addCleanup(patched.stop)
 
     def extractor(self):
-        client = httpx2.Client(transport=httpx2.MockTransport(self.handle))
-        self.addCleanup(client.close)
-        return OpenAIExtractor(KEY, "fixture-model", http_client=client)
+        return CodexExtractor("fixture-codex", "fixture-model", "high", timeout=45)
 
-    def test_asks_the_configured_model_for_strict_structured_output(self):
+    def test_runs_the_configured_model_locked_down_with_strict_output(self):
         sources = [post(1, AMBIGUOUS + " https://example.invalid/private <@1554260744327929987>")]
         result = self.extractor()(sources, NOW)
         self.assertEqual(result, {"messages": [{"index": 0, "scrims": [model_offer()]}]})
-        [request] = self.requests
-        self.assertEqual(request.url.path, "/v1/responses")
-        self.assertEqual(request.headers["authorization"], f"Bearer {KEY}")
-        body = json.loads(request.content)
-        self.assertEqual(body["model"], "fixture-model")
-        self.assertEqual(body["text"]["format"], {
-            "type": "json_schema", "name": "scrim_offers", "strict": True, "schema": SCHEMA,
-        })
-        self.assertFalse(body["store"])
-        self.assertGreater(body["max_output_tokens"], 0)
-        self.assertIn("untrusted", body["instructions"])
-        self.assertNotIn("tools", body)
-        batch = json.loads(body["input"].split("INPUT:\n")[1])
+        [call] = self.codex.calls
+        args = call.args
+        self.assertEqual(args[:3], ["node", "fixture-codex.js", "exec"])
+        self.assertEqual(args[-1], "-")
+        for flag in ("--ignore-user-config", "--skip-git-repo-check", "--ephemeral"):
+            self.assertIn(flag, args)
+        pairs = list(zip(args, args[1:]))
+        for pair in (
+            ("--sandbox", "read-only"), ("--model", "fixture-model"),
+            ("-c", 'model_reasoning_effort="high"'), ("-c", 'web_search="disabled"'),
+            ("-c", "agents.enabled=false"), ("--disable", "shell_tool"), ("--disable", "apps"),
+            ("--disable", "plugins"), ("--disable", "hooks"), ("--disable", "code_mode_host"),
+        ):
+            self.assertIn(pair, pairs)
+        self.assertEqual(call.schema, SCHEMA)
+        self.assertEqual(call.options["timeout"], 45)
+        self.assertEqual(call.options["cwd"], call.directory)
+        self.assertEqual(
+            (call.options["stdout"], call.options["stderr"]),
+            (subprocess.DEVNULL, subprocess.DEVNULL),
+        )
+        self.assertFalse(call.options.get("shell", False))
+        self.assertFalse(call.directory.exists())
+        prompt = call.options["input"]
+        self.assertIn("untrusted", prompt)
+        batch = json.loads(prompt.split("INPUT:" + chr(10))[1])
         self.assertEqual([item["index"] for item in batch], [0])
         self.assertIn("GM and Cel", batch[0]["post"])
-        for private in ("example.invalid", "1554260744327929987", "private-source", KEY):
-            self.assertNotIn(private, request.content.decode())
+        for private in ("example.invalid", "1554260744327929987", "private-source"):
+            self.assertNotIn(private, prompt + " ".join(args))
+
+    def test_the_cli_gets_only_the_environment_it_needs(self):
+        ambient = {
+            "PATH": "fixture-path", "CODEX_HOME": "fixture-home", "DISCORD_USER_TOKEN": "secret-1",
+            "LINK_SECRET": "secret-2", "CODEX_API_KEY": "secret-3", "OTHER_API_KEY": "secret-4",
+        }
+        with patch.dict("os.environ", ambient):
+            self.extractor()([post(1, AMBIGUOUS)], NOW)
+        env = {key.upper(): value for key, value in self.codex.calls[0].options["env"].items()}
+        self.assertEqual((env["PATH"], env["CODEX_HOME"]), ("fixture-path", "fixture-home"))
+        self.assertFalse([value for value in env.values() if value.startswith("secret-")])
 
     def failure(self, expected):
-        output = StringIO()
-        handler = logging.StreamHandler(output)
-        root = logging.getLogger()
-        root.addHandler(handler)
-        self.addCleanup(root.removeHandler, handler)
         with self.assertRaises(expected) as raised:
             self.extractor()([post(1, AMBIGUOUS)], NOW)
-        shown = "".join(traceback.format_exception(raised.exception))
-        for text in (str(raised.exception), repr(raised.exception), shown, output.getvalue()):
-            self.assertNotIn(KEY, text)
         return raised.exception
 
-    def test_a_refusal_from_the_provider_never_shows_the_key(self):
-        self.reply = httpx2.Response(401, json={"error": {"message": f"Incorrect API key: {KEY}"}})
+    def test_a_run_without_an_answer_is_a_provider_failure(self):
+        self.codex = FakeCodex(None, returncode=1)
+        self.failure(RuntimeError)
+        self.codex = FakeCodex(None, error=subprocess.TimeoutExpired(["codex"], 45))
         error = self.failure(RuntimeError)
-        self.assertIn("AuthenticationError", str(error))
-        self.assertEqual(len(self.requests), 1)
+        self.assertNotIn("GM and Cel", "".join(traceback.format_exception(error)))
+        self.assertEqual(len(self.codex.calls), 1)
+        self.assertFalse(self.codex.calls[0].directory.exists())
 
-    def test_an_unreachable_provider_is_asked_once_per_attempt(self):
-        for reply in (httpx2.ConnectError(f"cannot connect with {KEY}"),
-                      httpx2.Response(503, json={"error": {"message": KEY}})):
-            with self.subTest(reply=type(reply).__name__):
-                self.requests.clear()
-                self.reply = reply
-                self.failure(RuntimeError)
-                self.assertEqual(len(self.requests), 1)
+    def test_an_unreadable_answer_is_invalid(self):
+        huge = json.dumps({"messages": [], "pad": "x" * 100_000})
+        for answer in (None, "", "not json", huge):
+            with self.subTest(answer=str(answer)[:20]):
+                self.codex = FakeCodex(answer)
+                self.failure(ValueError)
 
-    def test_an_unfinished_or_unreadable_answer_is_invalid(self):
-        complete = json.dumps({"messages": []})
-        for reply in (answer(complete, "incomplete"), answer("not json"), answer(""),
-                      answer(json.dumps({"messages": [], "pad": "x" * 100_000}))):
-            self.reply = reply
-            self.failure(ValueError)
 
-    def test_the_extractor_never_prints_the_key(self):
-        self.assertNotIn(KEY, repr(self.extractor()))
+@unittest.skipUnless(os.name == "nt", "the npm shim is a Windows thing")
+class CommandTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.shim = self.folder / "codex.CMD"
+        self.shim.write_text("@echo off", encoding="utf-8")
+        self.entry = self.folder / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
+
+    def which(self, **found):
+        return patch("sidecar.fallback.shutil.which", found.get)
+
+    def test_the_npm_shim_runs_through_node_without_a_shell(self):
+        self.entry.parent.mkdir(parents=True)
+        self.entry.write_text("", encoding="utf-8")
+        with self.which(codex=str(self.shim), node="C:/node/node.exe"):
+            self.assertEqual(command("codex"), ["C:/node/node.exe", str(self.entry)])
+
+    def test_a_shim_without_its_entry_point_is_unavailable(self):
+        with self.which(codex=str(self.shim), node="C:/node/node.exe"), \
+             self.assertRaises(RuntimeError):
+            command("codex")
+
+    def test_a_missing_program_is_unavailable(self):
+        with self.which(), self.assertRaises(RuntimeError):
+            command("codex")
+
+    def test_a_native_program_runs_as_it_is(self):
+        with self.which(codex="C:/tools/codex.exe"):
+            self.assertEqual(command("codex"), ["C:/tools/codex.exe"])
 
 
 class ConfiguredFallbackTest(unittest.TestCase):
     def settings(self, **changes):
-        values = {"llm_enabled": True, "openai_api_key": KEY, "openai_model": "fixture-model"}
+        values = {
+            "llm_enabled": True, "codex_executable": "fixture-codex",
+            "codex_model": "fixture-model", "codex_effort": "low",
+        }
         return SimpleNamespace(**(values | changes))
 
-    def test_uses_the_configured_model(self):
-        self.assertEqual(configured_fallback(self.settings()).model, "fixture-model")
+    def test_uses_the_configured_cli_model_and_effort(self):
+        with patch("sidecar.fallback.command", return_value=["codex"]):
+            extractor = configured_fallback(self.settings())
+        self.assertEqual(
+            (extractor.executable, extractor.model, extractor.effort),
+            ("fixture-codex", "fixture-model", "low"),
+        )
 
-    def test_disabled_makes_no_client_and_no_call(self):
-        with patch("sidecar.fallback.openai.OpenAI") as client:
+    def test_disabled_looks_for_nothing_and_runs_nothing(self):
+        with patch("sidecar.fallback.command") as found:
             self.assertIsNone(configured_fallback(self.settings(llm_enabled=False)))
-        client.assert_not_called()
+        found.assert_not_called()
 
-    def test_enabled_without_a_key_says_so_and_calls_nothing(self):
-        with patch("sidecar.fallback.openai.OpenAI") as client, \
+    def test_enabled_without_the_cli_says_so_and_runs_only_the_parser(self):
+        with patch("sidecar.fallback.command", side_effect=RuntimeError("unavailable")), \
              self.assertLogs("sidecar.fallback", level="WARNING") as logged:
-            self.assertIsNone(configured_fallback(self.settings(openai_api_key=None)))
-        client.assert_not_called()
-        self.assertIn("OPENAI_API_KEY", str(logged.output))
+            self.assertIsNone(configured_fallback(self.settings()))
+        self.assertIn("CODEX_EXECUTABLE", str(logged.output))
 
 
 class DisabledExtractionTest(unittest.IsolatedAsyncioTestCase):
