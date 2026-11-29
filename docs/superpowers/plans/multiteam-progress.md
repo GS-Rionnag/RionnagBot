@@ -306,7 +306,7 @@ Threads, Manage Threads, Add Reactions, Manage Webhooks. `npm install` in app/. 
 - Real calls with the owner's sign-in (9, `gpt-6-luna` medium, app-server): sensible answers, about
   3 s with the app-server start and 1.7 to 2.3 s warm. No live Discord. Finder extraction on
   `gpt-6.1-terra` is unverified.
-- For lane 7: new schema version 6 (the sidecar waits for it). Try one real DM from start to owner
+- For lane 7: new schema version 6 (the sidecar needs 5 or later; older app code refuses it). Try one real DM from start to owner
   link, and one finder extraction.
 
 ## Lane 7: Cutover
