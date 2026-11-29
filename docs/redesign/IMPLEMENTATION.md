@@ -38,9 +38,19 @@ Implement in the existing application once the redesign enters its coding phase.
 
 - Revalidate same-game return membership after a successful transaction, wake the existing scrim service and redirect with a fixed receipt. Fall back to personal Home if the return is invalid. Keep personal edits independent of a specific team.
 - Build a day-first picker. Feature one selected time, prefer a forming lineup, and offer compact alternate team activity. For manual selection, derive period → hour → minute controls from the returned starts. Preserve `view=all`, `day`, `at`, anchors and POST intents. Show the end time, local zone, filled roles, vacancies, waiting and opponent links for the selection. If showing “Needs a Strategist,” compute it from actual remaining role counts. Join/leave always names and targets that exact start. Keep confirmed bookings and withdrawal separate from an unconfirmed vote.
-- Keep manager actions and search/advert status on the team page. Retain server lineup key, status checks, confirmed roster visibility, cancellation checkbox and stale-state messages.
+- Keep manager actions and search/advert status on the team page. Retain server lineup key, status checks, private manager history, cancellation checkbox and stale-state messages.
 
 **Accept when** saving alone creates zero votes. A new invited player arrives back at their own team's times. All five starts in an ordinary four-hour window can be selected while only one full scrim preview is visible. Verify empty, partially filled, full, waiting, confirmed, DST duplicate/missing hours and a DM link outside My hours. Preview every option and assert zero mutations until explicit Join. Move selection during a pending vote and confirm its result cannot appear against another time. Joining/undo affects one guild and start. A different team reuses the profile but has its own votes. Personal edits with a stale guild context succeed safely. A Discord time link still selects the right date/time and scrolls to the slot. A changed six-person lineup cannot be confirmed from a stale review.
+
+### 5a. Add player visibility and precise filtering
+
+- Build the selected-start roster and filter predicates defined in [UX](UX.md) and [Architecture](ARCHITECTURE.md). Show every seated name under the count, a keyboard-operable lineup disclosure, six role positions, a separate waitlist and confirmed playing rows. Keep manager actions/history separate.
+- Apply teammate, open role, lineup state and local start bounds across the current team/horizon. Include explicit Apply and Clear, an active summary, zero matches and recovery. Ensure the date chooser, recommendation, manual time picker and “other times” all consume the same filtered starts. A stale response cannot replace another slot's names.
+- Update the member-facing roster expectation in `scrim-pages.test.ts` to allow this limited projection. Preserve denials for foreign, signed-out and inactive-team requests (including filter submissions), and retain tests for Manager-only history and actions. Verify a shared player belonging to two guilds cannot be used to query the other guild's participants.
+
+**Accept when** a 5/6 preview lists exactly five assigned names and the expanded lineup shows the correct vacant role plus any waiters. Exercise fallback-role placement, same display names, opponent link access, confirmation, withdrawal and stale data. Test intersection, a filter that moves the player to another matching day, equal/overnight time bounds, DST, no matches, and clearing while keeping My hours. A vote that fills the last matching seat yields one accurate receipt and zero votes on any replacement preview.
+
+**Usability task:** “Find a practice with Sol where a Strategist can fill the last position, starting between 7 and 8:30 PM. Tell me who else is playing and who is waiting.” At least 7/8 first-time players should select the correct practice within 45 seconds without assistance, identify the open role and distinguish assigned players from waiters. This task requires zero joins.
 
 ## 6. Finish management and account surfaces
 

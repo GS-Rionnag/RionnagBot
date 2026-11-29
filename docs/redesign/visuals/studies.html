@@ -27,6 +27,18 @@ h1 { font-size:clamp(34px,6vw,52px); margin:22px 0 8px; }
 p { margin:7px 0; }
 .small { color:var(--muted); font-size:14px; }
 .topline { margin:18px 0 6px; }
+.filters form { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,178px),1fr)); gap:12px; margin:6px 0 14px; }
+.filters label { display:grid; gap:4px; font-size:14px; }
+.filters select,.filters input { width:100%; min-width:0; }
+.filters input[type=time] { min-height:44px; background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:4px; padding:6px; font:inherit; }
+.filters .group,.filters p { grid-column:1/-1; }
+#players { margin-top:14px; border-top:1px solid var(--line); }
+#players summary { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; }
+#players summary strong { color:var(--ink); }
+#players dl { display:grid; grid-template-columns:auto 1fr; gap:8px 18px; margin:8px 0; }
+#players dt { font-weight:650; }
+#players dd { margin:0; overflow-wrap:anywhere; }
+#names { overflow-wrap:anywhere; }
 .date { justify-content:space-between; border-bottom:1px solid var(--line); padding:8px 0 12px; }
 .date select { flex:1; text-align:center; }
 .date button { min-width:44px; }
@@ -61,13 +73,23 @@ figure { margin:8px 0; }
 <header><strong class="brand">✦ RIONNAG</strong><details class="appearance"><summary>Appearance</summary><fieldset><legend>Appearance</legend><label><input type="radio" name="theme" value="system" checked>System</label><label><input type="radio" name="theme" value="light">Light</label><label><input type="radio" name="theme" value="dark">Dark</label></fieldset></details></header>
 <h1 id="title">Northstar scrims</h1><p class="small">Two-hour practice matches · New York time</p>
 <div class="topline"><div class="group" id="filter" aria-label="Filter dates"><button data-filter="mine" aria-pressed="true">My hours</button><button data-filter="all" aria-pressed="false">All times</button></div></div>
-<div class="date"><button id="prev" aria-label="Previous day">←</button><select id="day" aria-label="Practice date"></select><button id="next" aria-label="Next day">→</button></div>
+<details id="filters" class="filters"><summary id="filterLabel">Filters</summary><form id="filterForm">
+<label>Playing with<select name="player"><option value="">Any teammate</option></select></label>
+<label>Open role<select name="role"><option value="">Any role</option><option>Vanguard</option><option>Duelist</option><option>Strategist</option></select></label>
+<label>Lineup<select name="state"><option value="">Any lineup</option><option value="forming">Forming</option><option value="one">One seat left</option><option value="full">Full team</option><option value="confirmed">Confirmed</option></select></label>
+<label>Earliest start<input type="time" name="from"></label><label>Latest start<input type="time" name="until"></label>
+<p class="small">Times are local. For overnight starts, try 10 PM to 2 AM.</p>
+<div class="group"><button type="submit">Apply filters</button><button type="button" id="clear">Clear filters</button></div></form></details>
+<p id="applied" role="status" class="small"></p>
+<p role="status" id="notice" tabindex="-1"></p>
+<div id="empty" hidden><p>No practice times match these filters.</p><button id="resetEmpty">Clear filters</button></div>
+<div id="results"><div class="date"><button id="prev" aria-label="Previous day">←</button><select id="day" aria-label="Practice date"></select><button id="next" aria-label="Next day">→</button></div>
 <div class="heading"><div><div class="hour" id="start">7 PM</div><p id="end">Ends at 9 PM</p></div><button id="choose" aria-expanded="false" aria-controls="picker">Choose another start</button></div>
 <div id="picker" hidden><fieldset><legend>Time of day</legend><div class="group" id="period"></div></fieldset><fieldset><legend>Hour</legend><div class="group" id="hour"></div></fieldset><fieldset><legend>Minutes past the hour</legend><div class="group" id="minute"></div></fieldset></div>
-<div class="seatrow"><strong id="roster">5 of 6 positions filled</strong><div class="seats" id="seats" aria-hidden="true"></div></div>
-<p id="need"></p><details><summary>Lineup and opponents</summary><p id="lineup"></p><p class="small">No opponent adverts yet.</p></details>
-<button class="primary" id="join">Join Sunday at 7 PM</button><p role="status" id="notice"></p>
-<details class="others" id="otherBox"><summary id="otherLabel">Other times with players</summary><div class="group" id="others"></div></details>
+<details id="players"><summary><strong id="roster">5 of 6 players</strong><span id="viewPlayers">View lineup ▾</span></summary><dl id="lineup"></dl><p id="waiting" class="small"></p></details>
+<p id="names"></p><p id="need" class="small"></p><details><summary>Opponent adverts</summary><p class="small">No opponent adverts yet.</p></details>
+<button class="primary" id="join">Join Sunday at 7 PM</button>
+<details class="others" id="otherBox"><summary id="otherLabel">Other times with players</summary><div class="group" id="others"></div></details></div>
 </section>
 <details class="companion"><summary>View mobile profile setup study</summary><figure><figcaption>Setup · final question</figcaption><div class="sheet surface">
 <div class="mast"><b>✦ RIONNAG</b><span>Account ▾</span></div>
@@ -88,7 +110,20 @@ figure { margin:8px 0; }
 const find = (id) => document.getElementById(id);
 const dates = ['Sunday, November 29','Monday, November 30','Tuesday, December 1'];
 const practice = [[19,19.5,20,20.5,21],[18,18.5,19],[]];
-const lineups = [{'19':[2,2,1],'19.5':[1,1,0]},{'18.5':[1,2,1]},{}];
+const roles=['Vanguard','Duelist','Strategist'];
+const lineups=[
+  {19:[['Moss','Rowan'],['Ember','Kite'],['Sol']],19.5:[['Rowan'],['Kite'],[]]},
+  {18.5:[['Moss'],['Ember','Kite'],['Sol']],19:[['Moss','Rowan'],['Ember','Kite'],['Sol','Wren']]},
+  {}
+];
+const isConfirmed=(d,t)=>d===1&&t===19;
+const waitlist=(d,t)=>d===0&&t===19?['Finch']:[];
+const filterForm=find('filterForm');
+const defaults={player:'',role:'',state:'',from:'',until:''};
+let filters={...defaults};
+for(const name of ['Ember','Kite','Moss','Rowan','Sol','Wren'])filterForm.elements.player.add(new Option(name,name));
+const minutes=value=>{const [h,m]=value.split(':').map(Number);return h*60+m;};
+const localClock=value=>{const [h,m]=value.split(':').map(Number);return (h%12||12)+':'+String(m).padStart(2,'0')+(h<12?' AM':' PM');};
 const periods = ['Overnight','Morning','Afternoon','Evening'];
 const format = (time) => (Math.floor(time)%12 || 12)+(time%1 ? ':30' : '')+(Math.floor(time)%24 < 12 ? ' AM' : ' PM');
 const os = matchMedia('(prefers-color-scheme: dark)');
@@ -109,13 +144,28 @@ document.querySelectorAll('[name=theme]').forEach(input=>input.addEventListener(
 os.addEventListener('change',setAppearance);
 let day=0, mode='mine', selected=19, activityPage=0;
 const picks=new Set();
-const starts=()=>mode==='mine' ? practice[day] : Array.from({length:48},(_,i)=>i/2);
-const key=(time)=>day+'-'+time;
-const counts=(time)=>{const row=[...(lineups[day][time] || [0,0,0])]; if(picks.has(key(time)))row[2]++; return row;};
-const total=(time)=>counts(time).reduce((a,b)=>a+b,0);
-const visibleDays=()=>dates.map((_,i)=>i).filter(i=>mode==='all'||practice[i].length);
+const key=(time,d=day)=>d+'-'+time;
+function seats(d,t){
+  const groups=(lineups[d][t] || [[],[],[]]).map(group=>[...group]);
+  if(picks.has(key(t,d))&&groups[2].length<2)groups[2].push('Jules (you)');
+  return groups;
+}
+const total=(time,d=day)=>seats(d,time).flat().length;
+function matches(d,t){
+  const groups=seats(d,t), names=groups.flat(), n=names.length, booked=isConfirmed(d,t);
+  if(filters.player&&!names.includes(filters.player))return false;
+  if(filters.role&&(booked||groups[roles.indexOf(filters.role)].length===2))return false;
+  if(filters.state==='confirmed'&&!booked)return false;
+  if(filters.state==='one'&&(booked||n!==5))return false;
+  if(filters.state==='forming'&&(booked||n===0||n===6))return false;
+  if(filters.state==='full'&&(booked||n!==6))return false;
+  const start=t*60,from=filters.from?minutes(filters.from):0,until=filters.until?minutes(filters.until):1439;
+  return from<=until ? start>=from&&start<=until : start>=from||start<=until;
+}
+const starts=(d=day)=>(mode==='mine'?practice[d]:Array.from({length:48},(_,i)=>i/2)).filter(t=>matches(d,t));
+const visibleDays=()=>dates.map((_,i)=>i).filter(i=>starts(i).length);
 const recommend=()=>{
-  const open=starts().filter(t=>total(t)<6);
+  const open=starts().filter(t=>!isConfirmed(day,t)&&total(t)<6);
   return [...(open.length ? open : starts())].sort((a,b)=>total(b)-total(a)||a-b)[0];
 };
 function buttons(id,values,active,label,choose) {
@@ -127,21 +177,41 @@ function buttons(id,values,active,label,choose) {
   if(hadFocus)parent.querySelector('[aria-pressed=true]')?.focus();
 }
 function render(){
-  const options=starts(), valid=visibleDays(), period=Math.floor(selected/6), hour=Math.floor(selected);
+  const valid=visibleDays();
+  const description=[filters.player&&'With '+filters.player,filters.role&&'Open '+filters.role,
+    filters.state&&filterForm.elements.state.querySelector('option[value="'+filters.state+'"]').textContent,
+    filters.from&&'From '+localClock(filters.from),filters.until&&'Until '+localClock(filters.until)].filter(Boolean);
+  const matchCount=valid.reduce((n,d)=>n+starts(d).length,0);
+  find('filterLabel').textContent=description.length?'Filters ('+description.length+')':'Filters';
+  find('applied').textContent=description.length?description.join(' · ')+' — '+matchCount+' matching '+(matchCount===1?'time':'times'):'';
+  find('results').hidden=!valid.length;find('empty').hidden=!!valid.length;
+  document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===mode)));
+  if(!valid.length)return;
+  if(!valid.includes(day)){day=valid[0];selected=recommend();}
+  const options=starts();
+  if(!options.includes(selected))selected=recommend();
+  const period=Math.floor(selected/6), hour=Math.floor(selected);
   find('day').replaceChildren(...valid.map(i=>new Option(dates[i],String(i),false,i===day)));
   find('prev').disabled=day===valid[0];find('next').disabled=day===valid.at(-1);
-  document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===mode)));
   const unique=arr=>[...new Set(arr)];
   const set=time=>{selected=time;activityPage=0;find('notice').textContent='';render();};
   buttons('period',unique(options.map(t=>Math.floor(t/6))),period,v=>periods[v],v=>set(options.find(t=>Math.floor(t/6)===v)));
   buttons('hour',unique(options.filter(t=>Math.floor(t/6)===period).map(Math.floor)),hour,format,v=>set(options.find(t=>Math.floor(t)===v)));
   buttons('minute',options.filter(t=>Math.floor(t)===hour),selected,t=>t%1 ? ':30' : ':00',set);
   find('start').textContent=format(selected);find('end').textContent='Ends at '+format(selected+2)+(selected+2>=24?' the next day':'');
-  const n=total(selected), roles=counts(selected), joined=picks.has(key(selected));
-  find('roster').textContent=n?n+' of 6 positions filled':'No players yet';
-  find('seats').innerHTML=Array.from({length:6},(_,i)=>i<n?'<i class="filled"></i>':'<i></i>').join('');
-  find('need').textContent=joined?'You’re in as Strategist':n===5&&roles[2]===1?'Needs a Strategist':n?'Team is forming.':'Be the first to join.';
-  find('lineup').textContent=['Vanguard','Duelist','Strategist'].map((role,i)=>role+' '+roles[i]+'/2').join(' · ');
+  const groups=seats(day,selected), names=groups.flat(), n=names.length, joined=picks.has(key(selected));
+  const waiting=waitlist(day,selected);
+  find('roster').textContent=n+' of 6 players';
+  find('names').textContent=names.join(', ');
+  find('lineup').replaceChildren();
+  groups.forEach((group,i)=>{
+    const label=document.createElement('dt'), list=document.createElement('dd');
+    label.textContent=roles[i];list.textContent=[...group,...Array(2-group.length).fill('Open seat')].join(' · ');
+    find('lineup').append(label,list);
+  });
+  find('waiting').textContent=waiting.length?'Waiting for a role: '+waiting.join(', '):'';
+  find('need').textContent=isConfirmed(day,selected)?'Confirmed':joined?'You’re in as Strategist':n===5&&groups[2].length===1?'Needs a Strategist':n===6?'Full team':n?'Team is forming.':'Be the first to join.';
+  find('join').hidden=isConfirmed(day,selected);
   find('join').textContent=(joined?'Leave ':'Join ')+dates[day].split(',')[0]+' at '+format(selected);
   const active=options.filter(t=>t!==selected&&total(t)>0);
   find('otherBox').hidden=!active.length;
@@ -157,13 +227,31 @@ function render(){
     find('others').append(next);
   }
 }
-function changeDay(value){day=value;selected=recommend();activityPage=0;find('notice').textContent='';find('otherBox').open=false;render();}
+function changeDay(value){if(value!==undefined)day=value;selected=recommend();activityPage=0;find('notice').textContent='';find('otherBox').open=false;render();}
+function applyFilters(){
+  filters=Object.fromEntries(new FormData(filterForm));
+  activityPage=0;find('filters').open=false;find('notice').textContent='';render();
+  find('filterLabel').focus();
+}
+filterForm.onsubmit=e=>{e.preventDefault();applyFilters();};
+function clearFilters(){filterForm.reset();applyFilters();}
+find('clear').onclick=clearFilters;find('resetEmpty').onclick=clearFilters;
+find('players').ontoggle=()=>{find('viewPlayers').textContent=find('players').open?'Hide lineup ▴':'View lineup ▾';};
 find('day').onchange=e=>changeDay(Number(e.target.value));
 find('prev').onclick=()=>changeDay(visibleDays()[visibleDays().indexOf(day)-1]);
 find('next').onclick=()=>changeDay(visibleDays()[visibleDays().indexOf(day)+1]);
 document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{mode=b.dataset.filter;changeDay(visibleDays().includes(day)?day:visibleDays()[0]);});
 find('choose').onclick=()=>{find('picker').hidden=!find('picker').hidden;find('choose').setAttribute('aria-expanded',String(!find('picker').hidden));find('choose').textContent=find('picker').hidden?'Choose another start':'Close time picker';};
-find('join').onclick=()=>{const k=key(selected);if(picks.has(k))picks.delete(k);else picks.add(k);render();find('notice').textContent=picks.has(k)?'Joined in this design study.':'Left in this design study.';};
+find('join').onclick=()=>{
+  const originalDay=day, time=selected, k=key(time);
+  if(isConfirmed(day,time))return;
+  if(picks.has(k))picks.delete(k);else picks.add(k);
+  render();
+  const receipt=(picks.has(k)?'Joined ':'Left ')+dates[originalDay].split(',')[0]+' at '+format(time)+'.';
+  const noLongerMatches=!starts(originalDay).includes(time);
+  find('notice').textContent=receipt+(noLongerMatches?' That time no longer matches your filters.':'');
+  if(noLongerMatches)find('notice').focus();
+};
 render();
 </script>
 </html>

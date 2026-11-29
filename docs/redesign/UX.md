@@ -48,6 +48,32 @@ When 7–11 PM fits on an ordinary day, 7, 7:30, 8, 8:30 and 9 PM are all valid 
 
 Hold the selected start steady while its roster changes. If that time fills or becomes confirmed during a join, refresh its status and actions in place. If it expires, explain why and invite a new selection before another vote. Retain a selected player's ability to leave a time or see their waiting state even when a different time has become more popular.
 
+## Find a time with the right players
+
+On the selected scrim, show **5 of 6 players** followed immediately by all five assigned players’ Discord display names. Someone looking for a friend should be able to spot them without opening a menu. Activating the count or **View lineup** expands the same section to show the actual assigned positions:
+
+| Position | Sunday at 7 PM, example |
+| --- | --- |
+| Vanguard | Moss · Rowan |
+| Duelist | Ember · Kite |
+| Strategist | Sol · **Open seat** |
+| Waiting for a role | Finch |
+
+Waiting players volunteered for this time and are visible in a separate group. They do not occupy one of the six seats. An assigned player filling their second role appears under the role they will actually play. Label the viewer “(you).” On confirmation, show the booked players still playing. A withdrawal opens a seat in the display while the session remains confirmed. Retain the fuller management history in the Manager view.
+
+**Filters** sits beside My hours / All times or directly beneath it on a phone. It starts collapsed with all refinements unset. Open it to combine the following:
+
+| Control | Match rule |
+| --- | --- |
+| Playing with | Pick one specific teammate currently assigned to an upcoming lineup for this team. Match their identity among the seated players, including active confirmed bookings. A waiting-only or withdrawn player does not satisfy “Playing with.” |
+| Open role | Any role, Vanguard, Duelist or Strategist. Match an unconfirmed time with fewer than two occupied seats for the selected role. Empty times can match. |
+| Lineup | Any lineup; **Forming** (1–5 assigned, unconfirmed); **One seat left** (exactly 5 assigned, unconfirmed); **Full team** (6 assigned, unconfirmed); **Confirmed** (booked, including short rosters). |
+| Earliest / latest start | Optional inclusive local-clock bounds. Either may be blank. A 7–8:30 PM range includes an 8:30 start even though the session ends later. Equal bounds mean that exact clock minute. A later lower bound wraps through midnight. Keep both occurrences of a repeated DST clock time distinct. |
+
+Apply intersects every chosen condition with the current My hours / All times scope over the 14-day horizon. Show plain applied labels and one match count across dates; the day chooser includes only dates with matches. Preserve the selected start if still included, otherwise prefer a match on the same date, then the earliest matching date. Keep one selected preview. Example: **Playing with Sol + Open Strategist + One seat left + start between 7 and 8:30 PM** returns the Sunday 7 PM lineup above. Finch is waiting and looking up Finch does not identify that time as playing together.
+
+**Clear filters** resets refinements and keeps the hours scope. A zero-result state keeps the applied values, offers Clear filters and allows switching to All times. Editing filters is a read-only task. Keep personal bookings, withdrawal and manager queues reachable outside these discovery filters. If joining fills the last seat and removes the preview from the results, give an independent receipt naming the original day/time and explaining why it disappeared. Keep the successful vote. A new time must require its own explicit join.
+
 ## Returning edits, interruptions and recovery
 
 A saved sheet has **Change account**, **Edit roles**, **Edit weekly hours** and **Edit game details** where applicable. Open the requested section with all other saved values in the draft. A one-section edit can save immediately. A full review remains available. Show which teams the profile affects using only names already available to this viewer, or simply “All your Marvel Rivals teams.” Removing a membership keeps that profile.

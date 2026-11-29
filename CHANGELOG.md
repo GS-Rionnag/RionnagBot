@@ -1,5 +1,9 @@
 # Change timeline
 
+## 2026-11-29 - scrim filters and player lineups
+
+- Extended the design study and handoff with named team lineups, waiting players and combined filters for a teammate, open role, lineup state and local start time.
+
 ## 2026-11-29 - scrim picker and appearance design
 
 - Revised the redesign handoff with a day-first scrim picker, explicit Light, Dark and System appearance choices, and an interactive design study for choosing a practice start.
