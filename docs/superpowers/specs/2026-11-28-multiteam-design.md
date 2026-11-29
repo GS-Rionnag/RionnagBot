@@ -288,8 +288,8 @@ Outreach DMs (section 8) are the riskiest thing the assistant does, so:
 ### The AI call (designer's call)
 
 - **Codex CLI on the owner's ChatGPT subscription** (`codex login`); no API key and no API SDK.
-  **(owner)** Model and effort are config values (`CODEX_MODEL` `gpt-6.2-sol`, `CODEX_DM_EFFORT`
-  `low`).
+  **(owner)** Model and effort are config values (`CODEX_MODEL` `gpt-6-luna`, `CODEX_DM_EFFORT`
+  `medium`).
 - **Backend** (`CODEX_BACKEND`): `app-server`, the default and fastest **(owner)**, keeps one
   `codex app-server` running and uses a new throwaway thread for each call; `sdk` uses
   `@openai/codex-sdk`, which starts Codex for each call and keeps each thread in Codex's session

@@ -242,8 +242,8 @@ describe('configuredResponder', () => {
 	const codex = {
 		backend: 'app-server' as const,
 		executable: 'codex',
-		model: 'gpt-6.2-sol',
-		effort: 'low' as const,
+		model: 'gpt-6-luna',
+		effort: 'medium' as const,
 		timeoutSeconds: 60
 	};
 	const dms = { aiEnabled: true, codex, timeZone: 'America/New_York' };

@@ -149,8 +149,8 @@ is no API key. Run `codex login` once as the Windows user that runs the supervis
 | setting | default | meaning |
 | --- | --- | --- |
 | `CODEX_EXECUTABLE` | `codex` | the program on `PATH`, or its path; an npm shim is run through node |
-| `CODEX_MODEL` | `gpt-6.2-sol` | the model |
-| `CODEX_EFFORT` | `medium` | reasoning effort: `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
+| `CODEX_MODEL` | `gpt-6.1-terra` | the model |
+| `CODEX_EFFORT` | `low` | reasoning effort: `minimal`, `low`, `medium`, `high`, `xhigh`, `max` |
 
 Each run is ephemeral, in an empty temporary folder, with a read-only sandbox and without the
 owner's Codex config, shell, web search, apps, plugins, hooks or sub-agents. Its environment holds

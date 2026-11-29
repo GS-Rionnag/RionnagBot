@@ -45,8 +45,8 @@ const config: Config = {
 		codex: {
 			backend: 'app-server',
 			executable: 'codex',
-			model: 'gpt-6.2-sol',
-			effort: 'low',
+			model: 'gpt-6-luna',
+			effort: 'medium',
 			timeoutSeconds: 60
 		},
 		assistantName: 'Scrim assistant',

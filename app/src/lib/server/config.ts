@@ -337,8 +337,8 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 			codex: {
 				backend: oneOf('CODEX_BACKEND', CODEX_BACKENDS, 'app-server'),
 				executable: get('CODEX_EXECUTABLE') || 'codex',
-				model: get('CODEX_MODEL') || 'gpt-6.2-sol',
-				effort: oneOf('CODEX_DM_EFFORT', CODEX_EFFORTS, 'low'),
+				model: get('CODEX_MODEL') || 'gpt-6-luna',
+				effort: oneOf('CODEX_DM_EFFORT', CODEX_EFFORTS, 'medium'),
 				timeoutSeconds: count('CODEX_TIMEOUT_SECONDS', 60, 1, 600)
 			},
 			assistantName: get('ASSISTANT_NAME') || 'Scrim assistant',

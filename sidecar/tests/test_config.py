@@ -34,8 +34,8 @@ class ConfigTest(unittest.TestCase):
         self.assertFalse(settings.send_enabled)
         self.assertTrue(settings.llm_enabled)
         self.assertEqual(settings.codex_executable, "codex")
-        self.assertEqual(settings.codex_model, "gpt-6.2-sol")
-        self.assertEqual(settings.codex_effort, "medium")
+        self.assertEqual(settings.codex_model, "gpt-6.1-terra")
+        self.assertEqual(settings.codex_effort, "low")
         self.assertEqual(settings.llm_daily_calls, 200)
         self.assertEqual(settings.sources, frozenset())
 

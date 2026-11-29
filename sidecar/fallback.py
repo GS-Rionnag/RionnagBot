@@ -127,7 +127,7 @@ class CodexExtractor:
     something unusable.
     """
 
-    def __init__(self, executable="codex", model="gpt-6.2-sol", effort="medium", *, timeout=120):
+    def __init__(self, executable="codex", model="gpt-6.1-terra", effort="low", *, timeout=120):
         self.executable = executable
         self.model = model
         self.effort = effort
