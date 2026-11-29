@@ -12,7 +12,7 @@ Implement in the existing application once the redesign enters its coding phase.
 
 ## 2. Establish the shell and entry states
 
-- Implement tokens, type, themes, focus, shared link/button/notice styling and the two-row phone header. Replace the avatar-only personal entry with named Profile and Account destinations. Link the team switcher to team scrims and preserve privilege-filtered navigation.
+- Implement tokens, type, persistent System/Light/Dark appearance controls, pre-paint resolution, focus, shared link/button/notice styling and the two-row phone header. Replace the avatar-only personal entry with named Profile and Account destinations. Link the team switcher to team scrims and preserve privilege-filtered navigation.
 - Rework `/`, invite errors, `+error.svelte` and Home. Keep first-time public home informational, returning-cookie sign-in, invite/callback behavior and the GitHub link. In Home and direct editor compute account-search eligibility with the same predicate as the endpoint. Handle zero, one and several teams, including a saved profile after leaving all teams.
 - On a new player's team board place one setup CTA and a browse alternative. Carry only an authorized candidate team ID into setup.
 
@@ -37,10 +37,10 @@ Implement in the existing application once the redesign enters its coding phase.
 ## 5. Connect saving to the team board
 
 - Revalidate same-game return membership after a successful transaction, wake the existing scrim service and redirect with a fixed receipt. Fall back to personal Home if the return is invalid. Keep personal edits independent of a specific team.
-- Rebuild the list by date. Preserve `view=all`, `day`, `at`, anchors and POST intents. Explain 2-hour duration, local date/zone, filled roles, vacancies, waiting and opponent links. If showing “Needs a Strategist,” compute it from actual remaining role counts. Put “Join this time” or “Leave time” in each eligible row. Keep confirmed bookings and withdrawal separate from an unconfirmed vote.
+- Build a day-first picker. Feature one selected time, prefer a forming lineup, and offer compact alternate team activity. For manual selection, derive period → hour → minute controls from the returned starts. Preserve `view=all`, `day`, `at`, anchors and POST intents. Show the end time, local zone, filled roles, vacancies, waiting and opponent links for the selection. If showing “Needs a Strategist,” compute it from actual remaining role counts. Join/leave always names and targets that exact start. Keep confirmed bookings and withdrawal separate from an unconfirmed vote.
 - Keep manager actions and search/advert status on the team page. Retain server lineup key, status checks, confirmed roster visibility, cancellation checkbox and stale-state messages.
 
-**Accept when** saving alone creates zero votes. A new invited player arrives back at their own team's times. Five valid starts fit a four-hour window on an ordinary unclipped day. Joining/undo affects one guild and start. A different team reuses the profile but has its own votes. Personal edits with a stale guild context succeed safely. A Discord time link still selects the right date/time and scrolls to the slot. A changed six-person lineup cannot be confirmed from a stale review.
+**Accept when** saving alone creates zero votes. A new invited player arrives back at their own team's times. All five starts in an ordinary four-hour window can be selected while only one full scrim preview is visible. Verify empty, partially filled, full, waiting, confirmed, DST duplicate/missing hours and a DM link outside My hours. Preview every option and assert zero mutations until explicit Join. Move selection during a pending vote and confirm its result cannot appear against another time. Joining/undo affects one guild and start. A different team reuses the profile but has its own votes. Personal edits with a stale guild context succeed safely. A Discord time link still selects the right date/time and scrolls to the slot. A changed six-person lineup cannot be confirmed from a stale review.
 
 ## 6. Finish management and account surfaces
 
@@ -61,7 +61,7 @@ rtk proxy npm.cmd --prefix app run verify
 
 Add focused regressions for new range conversion, mixed legacy selections, duplicate submits/field names, restricted return contexts and browser Back state. Retain the existing negative permission tests. Update UI assertions only where the documented journey changes. Do not weaken server assertions to accommodate a layout. Exercise manager range/tier actions and cross-guild attempts with `site-harness.ts`, and use `scrim-fixtures.ts` for six-role ready, waiting, confirmed and short-team cases. Keep existing Discord/sidecar contracts and their regressions when touching related paths.
 
-Compare screenshots of the *implemented* form and board with [Design](DESIGN.md) in both themes at 320, 390, 768, 1024 and 1440 CSS px. Check keyboard-only navigation, at least one screen reader (NVDA on Windows or VoiceOver), 200% zoom, reduced motion, forced colors, long names, blocked fonts, offline save, keyboard-visible mobile layout and a real touch browser. Assert no page-wide horizontal scrolling, no invisible primary target, and exactly one commit on double activation. Run the performance comparison in [Architecture](ARCHITECTURE.md).
+Compare screenshots of the *implemented* form and board with [Design](DESIGN.md) in both themes at 320, 390, 768, 1024 and 1440 CSS px. Set Dark over a light OS, reload and navigate public → profile → board; repeat with Light over dark OS. Check System follows OS updates, unavailable storage still permits a current-tab override, and first paint matches the persisted choice. Check keyboard-only navigation, at least one screen reader (NVDA on Windows or VoiceOver), 200% zoom, reduced motion, forced colors, long names, blocked fonts, offline save, keyboard-visible mobile layout and a real touch browser. Assert no page-wide horizontal scrolling, no invisible primary target, and exactly one commit on double activation. Run the performance comparison in [Architecture](ARCHITECTURE.md).
 
 ## Moderated usability test
 
@@ -76,6 +76,7 @@ Compare screenshots of the *implemented* form and board with [Design](DESIGN.md)
 | Independent first profile | At least 7/8 finish without a prompt. Median setup ≤90 s, including controlled search response but excluding OAuth. No incorrect account, role or weekly window saved. |
 | Effort on the common path | At most 8 intentional activations with the weekend shortcut, detected zone and suggested range. Zero precise-grid interactions or optional-field decisions required. |
 | Finding first practice | At least 7/8 join the intended team and time unassisted within 30 s of save. Zero votes or confirmations caused by saving. |
+| Choosing a different start | On a separate task, ask for 8:30 PM when the featured time is 7 PM. At least 7/8 select the exact start and correctly read the 10:30 PM end within 20 s without assistance. No unintended votes while browsing. |
 | Understanding | At least 7/8 correctly explain that hours repeat, joining is deliberate and the game profile is shared across their teams. Record answers without coaching. |
 | Returning edit | At least 7/8 add Friday 10 PM–2 AM while keeping existing weekend hours on a later task. They can verify the end is Saturday without instructions. |
 | Error recovery and access | In a separate scripted trial, failed search, taken UID, invalid zone and retry preserve unrelated answers. Keyboard and screen-reader participants complete setup and locate Save without traversing 168 cells. |

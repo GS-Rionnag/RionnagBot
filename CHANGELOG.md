@@ -1,5 +1,9 @@
 # Change timeline
 
+## 2026-11-29 - scrim picker and appearance design
+
+- Revised the redesign handoff with a day-first scrim picker, explicit Light, Dark and System appearance choices, and an interactive design study for choosing a practice start.
+
 ## 2026-11-28 - profile redesign research
 
 - Documented the multi-team profile walkthrough, Match Sheet design, framework decision and implementation plan, with synthetic browser evidence and usability acceptance criteria in [the redesign handoff](docs/redesign/HANDOFF.md).

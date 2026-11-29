@@ -2,43 +2,74 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Match Sheet — mobile setup and team times</title>
+<title>Match Sheet · Choose a scrim</title>
 <style>
-:root { color-scheme: light dark; font-family: var(--font-sans, system-ui, sans-serif); }
 * { box-sizing: border-box; }
-body { margin: 0; }
-main { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; align-items: start; }
-figure { margin: 0; min-width: 0; }
-figcaption { font-size: 14px; margin: 4px 0 10px; font-weight: 650; color: var(--foreground,CanvasText); }
-.sheet { background: #f7f4eb; color: #182c33; padding: 16px; border-radius: var(--radius,4px); color-scheme: light; }
-.mast, .nav, .between, .roles, .hours { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.mast { padding-bottom: 8px; font-size: 13px; }
-.mast b { letter-spacing: .04em; font-size: 16px; }
-.nav { border-top: 1px solid #b6bdb4; border-bottom: 2px solid #164d48; padding: 9px 0; font-size: 14px; }
-h2, h3, .time { font-family: "Barlow Condensed","Arial Narrow",system-ui,sans-serif; line-height: 1.06; margin: 0; letter-spacing: -.035em; }
-h2 { font-size: clamp(30px,4vw,40px); margin: 18px 0 10px; }
-h3 { font-size: 22px; margin: 20px 0 10px; }
-p { line-height: 1.45; font-size: 15px; margin: 9px 0 12px; }
-.quiet { color: #50615f; font-size: 13px; }
-.between { margin-top: 14px; font-size: 13px; }
-.link { color: #164d48; text-decoration: underline; text-underline-offset: 3px; }
-.days { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; margin: 8px 0 14px; }
-.days span, .field { display: grid; place-content: center; min-height: 44px; border: 1px solid #697b76; border-radius: 3px; font-size: 14px; font-weight: 650; }
-.days .on, .current { background: #164d48; color: white; }
-.hours > div { flex: 1; }
-.field { margin-top: 4px; justify-content: start; padding: 0 10px; }
-.action { margin-top: 14px; background: #a33824; color: white; text-align: center; padding: 13px 10px; border-radius: 3px; font-weight: 700; }
-.summary, .slot { border-top: 1px solid #9ba9a2; padding-top: 12px; margin-top: 14px; }
-.summary { border-top: 3px solid #164d48; }
-.tabs { display: flex; border-bottom: 1px solid #697b76; }
-.tabs span { padding: 10px 12px; font-size: 14px; font-weight: 650; }
-.time { font-size: 25px; font-weight: 700; }
-.lineup { font-size: 14px; margin: 6px 0; }
-.slot .action { display: inline-block; min-width: 132px; margin: 4px 0 2px; }
-@media(max-width:590px){main{grid-template-columns:1fr;} .sheet{max-width:420px;margin-inline:auto;} figcaption{max-width:420px;margin-inline:auto;}}
+body { margin: 0; font: 16px/1.45 var(--font-sans,system-ui,sans-serif); }
+main { color: var(--foreground,CanvasText); }
+.surface { --paper:#f7f4eb; --ink:#182c33; --muted:#50615f; --line:#697b76; --green:#164d48; --on-green:white; --action:#a33824; --on-action:white; background:var(--paper); color:var(--ink); color-scheme:light; padding:clamp(16px,4vw,34px); border-radius:var(--radius,4px); }
+.surface[data-theme="dark"] { --paper:#152328; --ink:#edf1e8; --muted:#bac9c1; --line:#8cada5; --green:#97d6c0; --on-green:#182c33; --action:#ff9d82; --on-action:#182c33; color-scheme:dark; }
+header,.topline,.date,.group,.seatrow,.split,.heading,.nav { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+header,.topline,.split,.heading,.seatrow { justify-content:space-between; }
+header { border-bottom:2px solid var(--green); padding-bottom:12px; }
+.brand { font-size:20px; letter-spacing:.04em; }
+button,select,summary { font:inherit; cursor:pointer; }
+button,select { min-height:44px; border:1px solid var(--line); border-radius:4px; padding:6px 11px; color:var(--ink); background:var(--paper); }
+button:hover,select:hover,summary:hover { text-decoration:underline; text-underline-offset:3px; }
+:focus-visible { outline:3px solid var(--green); outline-offset:3px; }
+button[aria-pressed="true"],.active { color:var(--on-green); background:var(--green); border-color:var(--green); font-weight:650; }
+summary { min-height:44px; align-content:center; font-weight:600; color:var(--green); }
+details.appearance { position:relative; }
+.appearance fieldset { position:absolute; z-index:2; right:0; min-width:145px; background:var(--paper); border:1px solid var(--line); padding:10px; margin:0; }
+.appearance label { display:flex; align-items:center; gap:7px; min-height:44px; }
+h1,h2,.hour { font-family:"Barlow Condensed","Arial Narrow",system-ui,sans-serif; line-height:1; margin:0; letter-spacing:-.035em; }
+h1 { font-size:clamp(34px,6vw,52px); margin:22px 0 8px; }
+p { margin:7px 0; }
+.small { color:var(--muted); font-size:14px; }
+.topline { margin:18px 0 6px; }
+.date { justify-content:space-between; border-bottom:1px solid var(--line); padding:8px 0 12px; }
+.date select { flex:1; text-align:center; }
+.date button { min-width:44px; }
+.heading { align-items:baseline; margin-top:18px; }
+.hour { font-size:clamp(42px,8vw,64px); font-weight:700; font-variant-numeric:tabular-nums; }
+#picker { border-block:1px solid var(--line); padding:12px 0; margin-top:12px; }
+fieldset { border:0; padding:0; margin:0 0 12px; }
+legend { font-size:14px; color:var(--muted); margin-bottom:5px; }
+.seatrow { margin:18px 0 0; }
+.seats { display:flex; gap:4px; }
+.seats i { width:16px; height:8px; border:1px solid var(--line); }
+.seats .filled { background:var(--green); border-color:var(--green); }
+.primary { color:var(--on-action); background:var(--action); font-weight:700; border-color:transparent; min-height:48px; margin:10px 0; padding-inline:20px; }
+.others { margin-top:10px; border-top:1px solid var(--line); }
+[hidden] { display:none!important; }
+figure { margin:8px 0; }
+.companion { margin-top:12px; }
+.companion > summary { color:var(--foreground,CanvasText); }
+.sheet { max-width:410px; }
+.sheet h2 { margin:16px 0 6px; font-size:32px; }
+.sheet .nav,.sheet .summary { border-block-start:2px solid var(--green); padding-block-start:10px; }
+.sheet .days,.sheet .hours,.sheet .mast,.sheet .between { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
+.sheet .days span,.sheet .field { display:inline-block; padding:10px 5px; border:1px solid var(--line); }
+.sheet .on { background:var(--green); color:var(--on-green); }
+.sheet .field { margin-left:6px; }
+.sheet .link { text-decoration:underline; color:var(--green); }
+.sheet .action { padding:12px; background:var(--action); color:var(--on-action); text-align:center; font-weight:bold; }
+@media(max-width:480px){.primary{width:100%;}.group button{flex-grow:1;}.heading{align-items:flex-start;}.seatrow{align-items:baseline;}}
 </style>
-<main aria-label="Two static design studies using fictional player and team data">
-<figure><figcaption>Setup · final question</figcaption><div class="sheet">
+<main>
+<section class="surface" data-theme="dark" aria-labelledby="title">
+<header><strong class="brand">✦ RIONNAG</strong><details class="appearance"><summary>Appearance</summary><fieldset><legend>Appearance</legend><label><input type="radio" name="theme" value="system" checked>System</label><label><input type="radio" name="theme" value="light">Light</label><label><input type="radio" name="theme" value="dark">Dark</label></fieldset></details></header>
+<h1 id="title">Northstar scrims</h1><p class="small">Two-hour practice matches · New York time</p>
+<div class="topline"><div class="group" id="filter" aria-label="Filter dates"><button data-filter="mine" aria-pressed="true">My hours</button><button data-filter="all" aria-pressed="false">All times</button></div></div>
+<div class="date"><button id="prev" aria-label="Previous day">←</button><select id="day" aria-label="Practice date"></select><button id="next" aria-label="Next day">→</button></div>
+<div class="heading"><div><div class="hour" id="start">7 PM</div><p id="end">Ends at 9 PM</p></div><button id="choose" aria-expanded="false" aria-controls="picker">Choose another start</button></div>
+<div id="picker" hidden><fieldset><legend>Time of day</legend><div class="group" id="period"></div></fieldset><fieldset><legend>Hour</legend><div class="group" id="hour"></div></fieldset><fieldset><legend>Minutes past the hour</legend><div class="group" id="minute"></div></fieldset></div>
+<div class="seatrow"><strong id="roster">5 of 6 positions filled</strong><div class="seats" id="seats" aria-hidden="true"></div></div>
+<p id="need"></p><details><summary>Lineup and opponents</summary><p id="lineup"></p><p class="small">No opponent adverts yet.</p></details>
+<button class="primary" id="join">Join Sunday at 7 PM</button><p role="status" id="notice"></p>
+<details class="others" id="otherBox"><summary id="otherLabel">Other times with players</summary><div class="group" id="others"></div></details>
+</section>
+<details class="companion"><summary>View mobile profile setup study</summary><figure><figcaption>Setup · final question</figcaption><div class="sheet surface">
 <div class="mast"><b>✦ RIONNAG</b><span>Account ▾</span></div>
 <div class="nav"><span>Home</span><strong>Profile</strong><span>Northstar ▾</span></div>
 <div class="between"><span>← Back</span><span>3 of 3 · Weekly hours</span></div>
@@ -50,15 +81,89 @@ p { line-height: 1.45; font-size: 15px; margin: 9px 0 12px; }
 <div class="summary"><strong>Nightjar · Strategist</strong><p>Saturday and Sunday · 7–11 PM</p><span class="link">View full week</span></div>
 <div class="action">Save profile</div>
 </div></figure>
-<figure><figcaption>Team scrims · after saving</figcaption><div class="sheet">
-<div class="mast"><b>✦ RIONNAG</b><span>Account ▾</span></div>
-<div class="nav"><span>Home</span><span>Profile</span><strong>Northstar ▾</strong></div>
-<h2>Northstar scrims</h2><p>Profile saved. These scrim times fit your hours.</p>
-<div class="tabs"><span class="current">My hours</span><span>All times</span></div>
-<h3>Sunday, November 29 ▾</h3><p class="quiet">New York time · Two-hour practice matches</p>
-<div class="slot"><b class="time">7:00–9:00 PM</b><p class="lineup">5 of 6 positions filled · Needs a Strategist</p><p class="link">Lineup and opponents ▾</p><div class="action">Join this time</div></div>
-<div class="slot"><b class="time">7:30–9:30 PM</b><p class="lineup">2 of 6 positions filled</p><p class="link">Lineup and opponents ▾</p><div class="action">Join this time</div></div>
-<div class="slot"><b class="time">8:00–10:00 PM</b><p class="lineup">No players yet</p><p class="link">Lineup and opponents ▾</p><div class="action">Join this time</div></div>
-</div></figure>
+</details>
 </main>
+<script>
+// Fictional dates and rosters used only by this documentation study.
+const find = (id) => document.getElementById(id);
+const dates = ['Sunday, November 29','Monday, November 30','Tuesday, December 1'];
+const practice = [[19,19.5,20,20.5,21],[18,18.5,19],[]];
+const lineups = [{'19':[2,2,1],'19.5':[1,1,0]},{'18.5':[1,2,1]},{}];
+const periods = ['Overnight','Morning','Afternoon','Evening'];
+const format = (time) => (Math.floor(time)%12 || 12)+(time%1 ? ':30' : '')+(Math.floor(time)%24 < 12 ? ' AM' : ' PM');
+const os = matchMedia('(prefers-color-scheme: dark)');
+const setAppearance = () => {
+  const value=document.querySelector('[name=theme]:checked').value;
+  const theme=value==='system' ? (os.matches ? 'dark':'light') : value;
+  document.querySelectorAll('.surface').forEach(surface=>surface.dataset.theme=theme);
+};
+try {
+  const saved=localStorage.getItem('rionnag-design-study-appearance');
+  if(['system','light','dark'].includes(saved)) document.querySelector('[name=theme][value='+saved+']').checked=true;
+} catch {}
+setAppearance();
+document.querySelectorAll('[name=theme]').forEach(input=>input.addEventListener('change',()=>{
+  setAppearance();
+  try { localStorage.setItem('rionnag-design-study-appearance',input.value); } catch {}
+}));
+os.addEventListener('change',setAppearance);
+let day=0, mode='mine', selected=19, activityPage=0;
+const picks=new Set();
+const starts=()=>mode==='mine' ? practice[day] : Array.from({length:48},(_,i)=>i/2);
+const key=(time)=>day+'-'+time;
+const counts=(time)=>{const row=[...(lineups[day][time] || [0,0,0])]; if(picks.has(key(time)))row[2]++; return row;};
+const total=(time)=>counts(time).reduce((a,b)=>a+b,0);
+const visibleDays=()=>dates.map((_,i)=>i).filter(i=>mode==='all'||practice[i].length);
+const recommend=()=>{
+  const open=starts().filter(t=>total(t)<6);
+  return [...(open.length ? open : starts())].sort((a,b)=>total(b)-total(a)||a-b)[0];
+};
+function buttons(id,values,active,label,choose) {
+  const parent=find(id), hadFocus=parent.contains(document.activeElement);
+  parent.replaceChildren(...values.map(value=>{
+    const button=document.createElement('button');button.textContent=label(value);
+    button.setAttribute('aria-pressed',String(value===active));button.onclick=()=>choose(value);return button;
+  }));
+  if(hadFocus)parent.querySelector('[aria-pressed=true]')?.focus();
+}
+function render(){
+  const options=starts(), valid=visibleDays(), period=Math.floor(selected/6), hour=Math.floor(selected);
+  find('day').replaceChildren(...valid.map(i=>new Option(dates[i],String(i),false,i===day)));
+  find('prev').disabled=day===valid[0];find('next').disabled=day===valid.at(-1);
+  document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===mode)));
+  const unique=arr=>[...new Set(arr)];
+  const set=time=>{selected=time;activityPage=0;find('notice').textContent='';render();};
+  buttons('period',unique(options.map(t=>Math.floor(t/6))),period,v=>periods[v],v=>set(options.find(t=>Math.floor(t/6)===v)));
+  buttons('hour',unique(options.filter(t=>Math.floor(t/6)===period).map(Math.floor)),hour,format,v=>set(options.find(t=>Math.floor(t)===v)));
+  buttons('minute',options.filter(t=>Math.floor(t)===hour),selected,t=>t%1 ? ':30' : ':00',set);
+  find('start').textContent=format(selected);find('end').textContent='Ends at '+format(selected+2)+(selected+2>=24?' the next day':'');
+  const n=total(selected), roles=counts(selected), joined=picks.has(key(selected));
+  find('roster').textContent=n?n+' of 6 positions filled':'No players yet';
+  find('seats').innerHTML=Array.from({length:6},(_,i)=>i<n?'<i class="filled"></i>':'<i></i>').join('');
+  find('need').textContent=joined?'You’re in as Strategist':n===5&&roles[2]===1?'Needs a Strategist':n?'Team is forming.':'Be the first to join.';
+  find('lineup').textContent=['Vanguard','Duelist','Strategist'].map((role,i)=>role+' '+roles[i]+'/2').join(' · ');
+  find('join').textContent=(joined?'Leave ':'Join ')+dates[day].split(',')[0]+' at '+format(selected);
+  const active=options.filter(t=>t!==selected&&total(t)>0);
+  find('otherBox').hidden=!active.length;
+  find('otherLabel').textContent='Other times with players ('+active.length+')';
+  const pageCount=Math.ceil(active.length/3);
+  activityPage=Math.min(activityPage,Math.max(0,pageCount-1));
+  const visible=active.slice(activityPage*3,activityPage*3+3);
+  find('others').replaceChildren(...visible.map(t=>{const b=document.createElement('button');b.textContent=format(t)+' · '+total(t)+'/6';b.onclick=()=>{find('otherBox').open=false;set(t);find('choose').focus();};return b;}));
+  if(pageCount>1){
+    const next=document.createElement('button');
+    next.textContent=activityPage+1===pageCount?'Back to first three':'More team times';
+    next.onclick=()=>{activityPage=(activityPage+1)%pageCount;render();find('others').firstElementChild.focus();};
+    find('others').append(next);
+  }
+}
+function changeDay(value){day=value;selected=recommend();activityPage=0;find('notice').textContent='';find('otherBox').open=false;render();}
+find('day').onchange=e=>changeDay(Number(e.target.value));
+find('prev').onclick=()=>changeDay(visibleDays()[visibleDays().indexOf(day)-1]);
+find('next').onclick=()=>changeDay(visibleDays()[visibleDays().indexOf(day)+1]);
+document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{mode=b.dataset.filter;changeDay(visibleDays().includes(day)?day:visibleDays()[0]);});
+find('choose').onclick=()=>{find('picker').hidden=!find('picker').hidden;find('choose').setAttribute('aria-expanded',String(!find('picker').hidden));find('choose').textContent=find('picker').hidden?'Choose another start':'Close time picker';};
+find('join').onclick=()=>{const k=key(selected);if(picks.has(k))picks.delete(k);else picks.add(k);render();find('notice').textContent=picks.has(k)?'Joined in this design study.':'Left in this design study.';};
+render();
+</script>
 </html>
