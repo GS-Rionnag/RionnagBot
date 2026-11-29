@@ -18,6 +18,10 @@ export const ownerRequested = 'Requesting a link with the owner, please wait for
 
 export const ownerLinked = 'Owner conversation linked. Messages are not AI for now.';
 
+/** Sent only when someone ends a conversation by hand, never when it expires. */
+export const ownerEnded = 'Owner conversation ended. Messages are handled by AI again.';
+export const forumEnded = 'This scrim conversation has ended. Messages are handled by AI again.';
+
 /** Discord's limit for a message. */
 const MESSAGE_LIMIT = 2000;
 

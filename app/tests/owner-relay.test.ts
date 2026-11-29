@@ -324,8 +324,14 @@ describe('a linked conversation', () => {
 		expect(await conversations.owner.press('end', String(conversation.id), OWNER)).toBe('Ended.');
 		expect(conversations.store.byId(conversation.id)!.status).toBe('closed');
 		expect(toOwner().at(-1)!.message.content).toBe(`New message from Bob (${BOB}): first\nsecond`);
-		// Ending tells nobody anything.
-		expect(sent()).toEqual([ASKED_OWNER, ASKED_OWNER, LINKED]);
+		// Only the person whose link ended is told the AI is back.
+		expect(sent()).toEqual([
+			ASKED_OWNER,
+			ASKED_OWNER,
+			LINKED,
+			'Owner conversation ended. Messages are handled by AI again.'
+		]);
+		expect(outbox('dm_send').at(-1)!.payload.user_id).toBe(ALICE);
 		await dm(ALICE, 'hello again');
 		expect(conversations.store.openFor(ALICE)).toBeUndefined();
 	});

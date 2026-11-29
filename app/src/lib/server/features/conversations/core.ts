@@ -9,7 +9,7 @@ import { enqueue, newNonce } from '../../link/outbox.ts';
 import type { Logger } from '../../log.ts';
 import type { BoardItem } from '../adverts/board.ts';
 import type { Conversation, ConversationStore, StoredMessage } from './store.ts';
-import { gotIt } from './templates.ts';
+import { forumEnded, gotIt, ownerEnded } from './templates.ts';
 
 /** What a conversation is about: a listed item, or an outreach time (no number). */
 export interface ConversationItem {
@@ -187,6 +187,10 @@ export function createCore(options: {
 			log.error('Could not finish closing a conversation', error);
 		}
 		const { guildId, startsAt, personId } = ended;
+		// Ended by hand: the person learns the AI answers again. Expiry stays silent.
+		if (reason === 'button' || reason === 'thread' || reason === 'owner_end') {
+			await say(personId, null, ended.kind === 'forum' ? forumEnded : ownerEnded, now);
+		}
 		if (guildId !== null && startsAt !== null && reason !== 'outreach_failed') {
 			const asked = db
 				.prepare(

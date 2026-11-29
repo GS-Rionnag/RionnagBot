@@ -284,13 +284,15 @@ describe('buttons', () => {
 		expect(h.scrims.confirmScrim).not.toHaveBeenCalled();
 	});
 
-	test('Close ends the relay and locks the post without telling the person', async () => {
+	test('Close ends the relay, locks the post and tells the person the AI is back', async () => {
 		const { conversation, thread } = await opened();
 		const sends = h.outbox('dm_send').length;
 		await press('close', conversation.id, conversation.threadId);
 		expect(h.store.byId(conversation.id)!.status).toBe('closed');
 		expect(thread.closed).toBe(true);
-		expect(h.outbox('dm_send')).toHaveLength(sends);
+		expect(h.outbox('dm_send').slice(sends).map((r) => r.payload.content)).toEqual([
+			'This scrim conversation has ended. Messages are handled by AI again.'
+		]);
 		expect((await press('close', conversation.id, conversation.threadId)).content).toBe(
 			'This conversation has ended.'
 		);
@@ -300,8 +302,12 @@ describe('buttons', () => {
 describe('closing in Discord', () => {
 	test('an archived or locked post ends the relay; reopening does not resume it', async () => {
 		const { conversation } = await opened();
+		const told = h.outbox('dm_send').length;
 		await h.forum.onThreadClosed(conversation.threadId!);
 		expect(h.store.byId(conversation.id)!.status).toBe('closed');
+		expect(h.outbox('dm_send').slice(told).map((r) => r.payload.content)).toEqual([
+			'This scrim conversation has ended. Messages are handled by AI again.'
+		]);
 		const sends = h.outbox('dm_send').length;
 		await managerSays(conversation.threadId!, 'still there?');
 		expect(h.outbox('dm_send')).toHaveLength(sends);

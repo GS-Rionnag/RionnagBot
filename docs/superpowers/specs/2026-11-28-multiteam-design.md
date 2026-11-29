@@ -369,7 +369,7 @@ Outreach DMs (section 8) are the riskiest thing the assistant does, so:
   post message gets a ✅ reaction once delivered. **(owner)** Messages starting with `;` are internal
   notes and are not sent. **(designer's call)** Mentions are stripped before sending.
 - **Closing:** archiving and locking the post (Discord's "close") or the Close button ends the relay.
-  **(owner)** The person is not told. **(owner)** Reopening a closed post does not resume it; the
+  **(owner)** The person is told "This scrim conversation has ended. Messages are handled by AI again." **(owner, 2026-11-29: manual closes only; expiry stays silent)** Reopening a closed post does not resume it; the
   person's next DM starts routing again. **(designer's call)**
 - **Expiry:** 24 hours with no message from either side closes the post. **(owner)**
 - **Failed delivery** (person has DMs closed, account blocked): an ❌ reaction and a one-line note in
@@ -382,7 +382,7 @@ the owner. Node bridges the two, exactly as the forum relay does with a forum po
 
 - The main bot DMs the owner: "New message from <name> (<id>): <text>" with a **Link conversation**
   button.
-- Link starts the same relay inside the owner's DMs with the bot, with an **End** button. Ticks work the
+- Link starts the same relay inside the owner's DMs with the bot, with an **End** button. Pressing End tells the person "Owner conversation ended. Messages are handled by AI again." **(owner, 2026-11-29)** Ticks work the
   same way. The assistant then sends the person "Owner conversation linked. Messages are not AI for
   now." **(owner, 2026-11-29)**
 - **One at a time.** Others who message meanwhile are queued silently. When the owner ends one, the
