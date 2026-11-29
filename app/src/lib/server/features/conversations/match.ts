@@ -101,8 +101,9 @@ function clockMinutes(text: string): number[] {
 			if (hour > 23) continue;
 			const minute = Number(m[5]);
 			minutes.push(hour * 60 + minute);
-			// "8:30" without am or pm can be either.
+			// "8:30" without am or pm can be either; "12:30" can be just after noon or midnight.
 			if (hour >= 1 && hour < 12) minutes.push((hour + 12) * 60 + minute);
+			if (hour === 12) minutes.push(minute);
 		}
 	}
 	return minutes;

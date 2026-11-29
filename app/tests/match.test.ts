@@ -86,6 +86,15 @@ describe('times', () => {
 		expect(matchDeterministic('8:30pm', items)).toEqual({ kind: 'item', item: 4 });
 	});
 
+	test('a bare 12:30 can mean just after midnight', () => {
+		const midnight = [item(1, SAT_8PM_ET + 4.5 * HOUR)]; // 12:30am ET Sunday
+		expect(matchDeterministic('uh i want the 12:30 one', midnight)).toEqual({
+			kind: 'item',
+			item: 1
+		});
+		expect(matchDeterministic('12:30am', midnight)).toEqual({ kind: 'item', item: 1 });
+	});
+
 	test('the item’s own timestamp', () => {
 		expect(matchDeterministic(`<t:${SAT_8PM_ET}:F>`, items)).toEqual({ kind: 'item', item: 2 });
 		expect(matchDeterministic(`interested in <t:${SAT_8PM_ET}:R>`, items)).toEqual({
