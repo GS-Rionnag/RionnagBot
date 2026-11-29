@@ -93,7 +93,7 @@ finding is fixed, with a test.
   the pattern most likely to get the account banned. Nobody is told.
   *Fix:* pause the whole outbox until the sidecar restarts, on a captcha from any account action, and
   have the bot DM the owner once.
-- [ ] **M10. Finder extraction has no daily spend cap** (coordinator item). `sidecar/extraction.py:42-72`.
+- [x] **M10. Finder extraction has no daily spend cap** (coordinator item). `sidecar/extraction.py:42-72`.
   *Scenario:* anyone who can post in a source channel can cause one OpenAI call (up to 16,000 output
   tokens) every second or so for as long as they keep posting.
   *Fix:* `SCRIM_LLM_DAILY_CALLS` (default 200) over a rolling day, kept in the database so a restart

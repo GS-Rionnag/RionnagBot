@@ -10,6 +10,7 @@ EXTRACTOR_VERSION = "1"
 # Match the website's half-hour grid and two-hour sessions for start-only offers.
 SLOT_SECONDS = 1800
 SESSION_SECONDS = 7200
+DAY_SECONDS = 86_400
 
 
 @dataclass(frozen=True)
@@ -25,7 +26,7 @@ class Source:
     revision: int = 1
 
 
-def open_store(path: Path, *, minimum_version=1) -> "Store | None":
+def open_store(path: Path, *, minimum_version=5) -> "Store | None":
     try:
         db = sqlite3.connect(path.resolve().as_uri() + "?mode=rw", uri=True, isolation_level=None)
     except sqlite3.OperationalError as error:
@@ -138,6 +139,16 @@ class Store:
                AND revision = ? AND extraction = 'pending'""",
             (EXTRACTOR_VERSION, source.message_id, source.revision),
         )
+
+    def claim_extraction_call(self, now, limit):
+        """Count one more model call, or return False: `limit` were made in the day before."""
+        with self.write():
+            self.db.execute("DELETE FROM extraction_calls WHERE at <= ?", (now - DAY_SECONDS,))
+            made = self.db.execute("SELECT COUNT(*) FROM extraction_calls").fetchone()[0]
+            if made >= limit:
+                return False
+            self.db.execute("INSERT INTO extraction_calls VALUES (?)", (now,))
+        return True
 
     def complete(self, source, offers, state, *, now=None):
         with self.write():

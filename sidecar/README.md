@@ -138,8 +138,10 @@ The parser runs independently of the OpenAI fallback, which sends batches of up 
 posts, with links, mentions, IDs and token-like text redacted, to `OPENAI_MODEL` (`gpt-6-luna`
 by default) with `OPENAI_API_KEY`, asking for strict structured output. Each offer returned must
 match rank and time evidence in its post. A provider that does not answer is retried after a
-minute; a post revision whose answers are unusable is given up after three. There is no daily
-call limit. `SCRIM_LLM_ENABLED=false`, or an empty key, means only the parser runs.
+minute; a post revision whose answers are unusable is given up after three. At most
+`SCRIM_LLM_DAILY_CALLS` calls (200 by default), answered or not, are made in any 24 hours, counted
+in the database; unread posts wait for room. `SCRIM_LLM_ENABLED=false`, or an empty key, means
+only the parser runs.
 
 ## Rivals search
 

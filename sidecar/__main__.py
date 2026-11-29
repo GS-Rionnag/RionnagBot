@@ -92,7 +92,10 @@ async def run(args, settings):
                 return
 
             collector = Collector(store, settings.sources)
-            extractor = Extractor(store, configured_fallback(settings) if settings.sources else None)
+            extractor = Extractor(
+                store, configured_fallback(settings) if settings.sources else None,
+                daily_calls=settings.llm_daily_calls,
+            )
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http:
                 link = Link(settings.link_secret, settings.node_link_port, http)
                 gate = SendGate()

@@ -24,6 +24,7 @@ class Settings:
     llm_enabled: bool
     openai_api_key: str | None = field(repr=False)
     openai_model: str
+    llm_daily_calls: int
     browser_fallback: bool
     link_secret: str | None = field(repr=False)
     node_link_port: int
@@ -94,6 +95,9 @@ def load_settings(path, *, environ=None):
         llm_enabled=enabled("SCRIM_LLM_ENABLED", True),
         openai_api_key=get("OPENAI_API_KEY") or None,
         openai_model=get("OPENAI_MODEL", "gpt-6-luna"),
+        llm_daily_calls=number(
+            "SCRIM_LLM_DAILY_CALLS", get("SCRIM_LLM_DAILY_CALLS", "200"), 100_000
+        ),
         browser_fallback=enabled("RIVALS_BROWSER_FALLBACK", True),
         link_secret=(environ.get("LINK_SECRET") or "").strip() or None,
         node_link_port=number(
