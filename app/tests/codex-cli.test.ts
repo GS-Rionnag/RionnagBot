@@ -54,6 +54,14 @@ describe('codexCommand', () => {
 		expect(codexCommand('codex', windows(), 'win32')).toEqual([process.execPath, entry]);
 	});
 
+	test('runs a project-local node_modules/.bin shim through node', () => {
+		const bin = join(folder, 'node_modules', '.bin');
+		file('node_modules', '.bin', 'codex.cmd');
+		const entry = file('node_modules', '@openai', 'codex', 'bin', 'codex.js');
+		const env = { Path: bin, PATHEXT: '.EXE;.CMD' };
+		expect(codexCommand('codex', env, 'win32')).toEqual([process.execPath, entry]);
+	});
+
 	test('a shim without its entry point is not run', () => {
 		file('codex.CMD');
 		expect(() => codexCommand('codex', windows(), 'win32')).toThrow(/entry point/);

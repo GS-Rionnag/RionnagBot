@@ -153,8 +153,13 @@ export function codexCommand(
 	const ending = extname(path).toLowerCase();
 	// npm installs a cmd shim on Windows. Its JS entry point is run directly instead.
 	if (platform === 'win32' && (ending === '.cmd' || ending === '.bat')) {
-		const entry = join(dirname(path), 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
-		if (!isFile(entry)) throw new CodexError('The Codex npm entry point was not found');
+		// A global install keeps the package beside the shim; a project's node_modules/.bin
+		// shim sits one folder below it.
+		const entry = [
+			join(dirname(path), 'node_modules', '@openai', 'codex', 'bin', 'codex.js'),
+			join(dirname(path), '..', '@openai', 'codex', 'bin', 'codex.js')
+		].find(isFile);
+		if (!entry) throw new CodexError('The Codex npm entry point was not found');
 		return [process.execPath, entry];
 	}
 	return ending === '.js' ? [process.execPath, path] : [path];
