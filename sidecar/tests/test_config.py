@@ -35,6 +35,7 @@ class ConfigTest(unittest.TestCase):
         self.assertTrue(settings.llm_enabled)
         self.assertIsNone(settings.openai_api_key)
         self.assertEqual(settings.openai_model, "gpt-6-luna")
+        self.assertEqual(settings.llm_daily_calls, 200)
         self.assertEqual(settings.sources, frozenset())
 
     def test_reads_the_assistant_settings_and_hides_secrets(self):
@@ -42,6 +43,7 @@ class ConfigTest(unittest.TestCase):
             SESSION + "ASSISTANT_SEND_ENABLED=true\nADVERT_CHANNEL_ID=223456789012345678\n"
             "DM_SOURCE_GUILD_ID=323456789012345678\nDM_MUTUAL_CACHE_SECONDS=30\n"
             "OPENAI_API_KEY=fixture-key\nOPENAI_MODEL=fixture-model\nSCRIM_LLM_ENABLED=false\n"
+            "SCRIM_LLM_DAILY_CALLS=25\n"
         )
         self.assertEqual(settings.user_token, TOKEN)
         self.assertTrue(settings.send_enabled)
@@ -51,6 +53,7 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.openai_api_key, "fixture-key")
         self.assertEqual(settings.openai_model, "fixture-model")
         self.assertFalse(settings.llm_enabled)
+        self.assertEqual(settings.llm_daily_calls, 25)
         self.assertNotIn("fixture-key", repr(settings))
         self.assertNotIn(TOKEN, repr(settings))
 
@@ -67,6 +70,7 @@ class ConfigTest(unittest.TestCase):
             ("SCRIM_SOURCE_CHANNEL_IDS=private-text", "SCRIM_SOURCE_CHANNEL_IDS"),
             ("DM_MUTUAL_CACHE_SECONDS=private-text", "DM_MUTUAL_CACHE_SECONDS"),
             ("ASSISTANT_SEND_ENABLED=private-text", "ASSISTANT_SEND_ENABLED"),
+            ("SCRIM_LLM_DAILY_CALLS=private-text", "SCRIM_LLM_DAILY_CALLS"),
         ):
             with self.subTest(key=key):
                 with self.assertRaisesRegex(ValueError, key) as raised:

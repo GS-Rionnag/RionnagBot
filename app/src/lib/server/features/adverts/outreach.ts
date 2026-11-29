@@ -194,7 +194,8 @@ export function createOutreach(options: {
 		now: number
 	): OpponentOffer | undefined {
 		const wanted = rankSpan(team.rankMin, team.rankMax);
-		if (!wanted) return;
+		// With messages switched off there is nobody to wait for, so the time is advertised.
+		if (!wanted || perHour <= 0) return;
 		// A stated interval must cover the whole session. An advert with only a start time is for
 		// the session beginning then, as on the site.
 		const offers = db

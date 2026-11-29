@@ -77,6 +77,7 @@ class DirectMessageTest(StoreTest):
     def setUp(self):
         super().setUp()
         self.slept = []
+        self.captchas = []
 
         async def sleep(seconds):
             self.slept.append(seconds)
@@ -84,6 +85,7 @@ class DirectMessageTest(StoreTest):
         self.dms = DirectMessages(
             self.store, self.link, source_guild=POST_GUILD, cache_seconds=600,
             clock=lambda: self.now, sleep=sleep,
+            on_captcha=lambda: self.captchas.append(True),
         )
 
     def inbox(self):
@@ -200,6 +202,7 @@ class DirectMessageTest(StoreTest):
         )
         await self.receive(author=sender)
         self.assertEqual((self.inbox(), sender.profile.await_count, self.slept), ([], 1, []))
+        self.assertEqual(self.captchas, [True])
 
     async def test_a_repeated_event_is_stored_and_announced_once(self):
         sender = person()

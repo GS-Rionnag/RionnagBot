@@ -15,11 +15,14 @@ UNUSABLE_LIMIT = 3
 
 
 class Extractor:
-    def __init__(self, store, fallback, *, batch_size=12, retry_seconds=60):
+    def __init__(self, store, fallback, *, batch_size=12, retry_seconds=60, daily_calls=200):
         self.store = store
         self.fallback = fallback
         self.batch_size = batch_size
         self.retry_seconds = retry_seconds
+        # Anyone posting in a source channel can cause calls, so a day's worth is limited.
+        self.daily_calls = daily_calls
+        self.spent = False
         self.retry_at = 0
         self.fallback_ready = asyncio.Event()
         self.unusable = Counter()
@@ -45,6 +48,12 @@ class Extractor:
         batch = self.store.fallback_batch(self.batch_size, now - self.retry_seconds)
         if not batch:
             return 0
+        if not self.store.claim_extraction_call(now, self.daily_calls):
+            if not self.spent:
+                log.warning("The day's scrim extraction calls are used up; unread posts wait")
+            self.spent = True
+            return 0
+        self.spent = False
         started = monotonic()
         try:
             raw = await asyncio.to_thread(self.fallback, batch, now)

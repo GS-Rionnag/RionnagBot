@@ -87,6 +87,119 @@ async function link(personId: string) {
 	return conversations.owner.press('link', personId, OWNER);
 }
 
+/** A button press as Discord delivers it, noting when it was answered and with what. */
+function press(customId: string, userId: string, channelId: string, guildId: string | null) {
+	const [, name, ...args] = customId.split(':');
+	const steps: string[] = [];
+	const interaction = {
+		user: { id: userId },
+		guildId,
+		channelId,
+		deferReply: vi.fn(async () => void steps.push('deferred')),
+		editReply: vi.fn(async (m: { content: string }) => void steps.push(`edit ${m.content}`)),
+		reply: vi.fn(async (m: { content: string }) => void steps.push(`reply ${m.content}`))
+	};
+	// Every Discord call the button makes is noted beside the answers.
+	for (const call of ['send', 'edit', 'closeThread', 'createForumPost'] as const) {
+		const real = fake.discord[call] as (...a: unknown[]) => Promise<unknown>;
+		(fake.discord as unknown as Record<string, unknown>)[call] = async (...a: unknown[]) => {
+			steps.push(call);
+			return real(...a);
+		};
+	}
+	const button = conversations.feature.components.find((c) => c.name === name)!;
+	return { steps, done: button.execute(interaction as never, args) };
+}
+
+describe('a captcha on the assistant account', () => {
+	const fail = (error: string) =>
+		db
+			.prepare(
+				`INSERT INTO sidecar_outbox(kind, payload, status, error, created_at, updated_at)
+				VALUES ('dm_send', '{}', 'failed', ?, ?, ?)`
+			)
+			.run(error, clock, clock);
+
+	test('is told to the owner once', async () => {
+		fail('dm_closed');
+		await conversations.settle();
+		expect(toOwner()).toEqual([]);
+		fail('captcha_required');
+		await conversations.settle();
+		await conversations.settle();
+		expect(toOwner().map((s) => s.message.content)).toEqual([
+			'Discord asked the assistant account for a captcha, so it has stopped sending. ' +
+				'Solve it in that account, then restart the sidecar.'
+		]);
+	});
+});
+
+describe('buttons that take a while', () => {
+	// Discord gives three seconds for the first answer.
+	test('Close is acknowledged before the post is worked on', async () => {
+		const startsAt = NOW + 5 * 3600;
+		const item = board.listItem(
+			{
+				guildId: GUILD,
+				startsAt,
+				endsAt: startsAt + SESSION_SECONDS,
+				rankMin: 'Diamond I',
+				rankMax: 'Diamond I'
+			},
+			clock
+		)!;
+		await dm(ALICE, `#${item.number}`);
+		const conversation = conversations.store.openFor(ALICE)!;
+		const { steps, done } = press(
+			`conversations:close:${conversation.id}`,
+			'100000000000000099',
+			conversation.threadId!,
+			GUILD
+		);
+		await done;
+		expect(steps[0]).toBe('deferred');
+		expect(steps).toContain('closeThread');
+		expect(steps.at(-1)).toBe('edit Conversation closed.');
+	});
+
+	test('Link and End are acknowledged before anything is sent', async () => {
+		await dm(ALICE, 'hello');
+		const linking = press(`conversations:link:${ALICE}`, OWNER, OWNER_DM, null);
+		await linking.done;
+		expect(linking.steps[0]).toBe('deferred');
+		expect(linking.steps.at(-1)).toMatch(/^edit Linked with Alice/);
+		const { id } = conversations.store.openFor(ALICE)!;
+		const ending = press(`conversations:end:${id}`, OWNER, OWNER_DM, null);
+		await ending.done;
+		expect(ending.steps[0]).toBe('deferred');
+		expect(ending.steps.at(-1)).toBe('edit Ended.');
+	});
+
+	test('a failed message is retried by the sweep', async () => {
+		const startsAt = NOW + 5 * 3600;
+		const item = board.listItem(
+			{
+				guildId: GUILD,
+				startsAt,
+				endsAt: startsAt + SESSION_SECONDS,
+				rankMin: 'Diamond I',
+				rankMax: 'Diamond I'
+			},
+			clock
+		)!;
+		await dm(ALICE, `#${item.number}`);
+		const thread = fake.state.threads.get(conversations.store.openFor(ALICE)!.threadId!)!;
+		const working = fake.discord.executeWebhook;
+		fake.discord.executeWebhook = async () => {
+			throw new Error('timed out');
+		};
+		await dm(ALICE, 'still there?');
+		fake.discord.executeWebhook = working;
+		await conversations.sweep(clock);
+		expect(thread.posts.at(-1)!.content).toBe('still there?');
+	});
+});
+
 describe('notices', () => {
 	test('the owner gets "New message from <name> (<id>): <text>" with a Link button', async () => {
 		await dm(ALICE, 'can I join your team?');

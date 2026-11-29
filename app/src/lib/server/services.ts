@@ -126,6 +126,7 @@ async function start(options: StartOptions) {
 			classifier: configuredClassifier(config.dms, conversationLog),
 			ownerId: config.ownerDiscordId,
 			expirySeconds: config.conversationExpirySeconds,
+			unansweredMessages: config.outreach.unansweredMessages,
 			assistant: { name: config.dms.assistantName, avatarUrl: config.dms.assistantAvatarUrl },
 			wakeSidecar: wakes.wakeSidecar,
 			log: conversationLog

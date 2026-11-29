@@ -115,6 +115,44 @@ class ExtractionTest(unittest.IsolatedAsyncioTestCase):
             await extractor.resolve(NOW + number * 61)
         return len(calls)
 
+    async def test_calls_are_capped_over_a_rolling_day_also_across_restarts(self):
+        calls = []
+
+        def model(sources, _now):
+            calls.append(len(sources))
+            return {"messages": [{"index": i, "scrims": []} for i in range(len(sources))]}
+
+        for mid in range(1, 5):
+            self.store.put(post(mid, AMBIGUOUS))
+        extractor = Extractor(self.store, model, batch_size=1, daily_calls=2)
+        while extractor.classify(NOW):
+            pass
+        with self.assertLogs("sidecar.extraction", level="WARNING") as logged:
+            for _ in range(4):
+                await extractor.resolve(NOW)
+        self.assertEqual((len(calls), len(logged.output)), (2, 1))
+        # A new process counts the calls the old one made.
+        again = Extractor(self.store, model, batch_size=1, daily_calls=2)
+        await again.resolve(NOW + 86_399)
+        self.assertEqual((len(calls), self.states().count("pending")), (2, 2))
+        for _ in range(3):
+            await again.resolve(NOW + 86_400)
+        self.assertEqual((len(calls), self.states().count("pending")), (4, 0))
+
+    async def test_a_call_that_fails_still_counts(self):
+        calls = []
+
+        def model(_sources, _now):
+            calls.append(1)
+            raise RuntimeError("no answer")
+
+        self.store.put(post(1, AMBIGUOUS))
+        extractor = Extractor(self.store, model, daily_calls=3)
+        extractor.classify(NOW)
+        for number in range(8):
+            await extractor.resolve(NOW + number * 61)
+        self.assertEqual(len(calls), 3)
+
     async def test_unusable_answers_are_paid_for_only_three_times(self):
         self.assertEqual(await self.attempts(ValueError("bad answer"), 6), 3)
         self.assertEqual(self.states(), ["none"])

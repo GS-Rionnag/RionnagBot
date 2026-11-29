@@ -191,7 +191,11 @@ describe('DM settings', () => {
 
 describe('outreach settings', () => {
 	test('default to the agreed limits', () => {
-		expect(load().outreach).toEqual({ perHour: 6, personSeconds: 86_400 });
+		expect(load().outreach).toEqual({
+			perHour: 6,
+			personSeconds: 86_400,
+			unansweredMessages: 2
+		});
 		expect(load().conversationExpirySeconds).toBe(86_400);
 	});
 
@@ -200,9 +204,14 @@ describe('outreach settings', () => {
 			...base,
 			OUTREACH_PER_HOUR: '2',
 			OUTREACH_PERSON_SECONDS: '172800',
+			OUTREACH_UNANSWERED_MESSAGES: '0',
 			CONVERSATION_EXPIRY_SECONDS: '7200'
 		});
-		expect(config.outreach).toEqual({ perHour: 2, personSeconds: 172_800 });
+		expect(config.outreach).toEqual({
+			perHour: 2,
+			personSeconds: 172_800,
+			unansweredMessages: 0
+		});
 		expect(config.conversationExpirySeconds).toBe(7200);
 	});
 

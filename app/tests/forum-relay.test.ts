@@ -12,7 +12,8 @@ import {
 	PERSON,
 	type ConversationHarness
 } from './conversation-harness.ts';
-import { GUILD, NOW } from './scrim-fixtures.ts';
+import { discordError } from './relay-fake.ts';
+import { GUILD, NOW, OTHER_GUILD } from './scrim-fixtures.ts';
 
 let h: ConversationHarness;
 let forumId: string;
@@ -323,6 +324,70 @@ describe('failures', () => {
 	});
 });
 
+describe('a webhook call that fails', () => {
+	const breakWebhook = () => {
+		const working = h.fake.discord.executeWebhook;
+		h.fake.discord.executeWebhook = async () => {
+			throw discordError(0);
+		};
+		return () => void (h.fake.discord.executeWebhook = working);
+	};
+
+	test('is tried again on the sweep, then ticked, and posted only once', async () => {
+		const { thread } = await opened();
+		const mend = breakWebhook();
+		const dmId = h.dm('are you there');
+		await h.intake.processInbox();
+		mend();
+		await h.forum.retryUnposted();
+		await h.forum.retryUnposted();
+		expect(thread.posts.filter((p) => p.content === 'are you there')).toHaveLength(1);
+		expect(h.outbox('react').at(-1)!.payload).toMatchObject({ message_id: dmId, emoji: '✅' });
+	});
+
+	test('keeps messages in order', async () => {
+		const { thread } = await opened();
+		const mend = breakWebhook();
+		h.dm('first');
+		h.dm('second');
+		await h.intake.processInbox();
+		await h.forum.retryUnposted();
+		mend();
+		await h.forum.retryUnposted();
+		expect(thread.posts.slice(-2).map((p) => p.content)).toEqual(['first', 'second']);
+	});
+
+	test('is given up after repeated failures, and the post says so once', async () => {
+		const { conversation } = await opened();
+		breakWebhook();
+		h.dm('are you there');
+		await h.intake.processInbox();
+		for (let sweep = 0; sweep < 15; sweep++) await h.forum.retryUnposted();
+		const notes = h.fake.state.sent.filter((s) => s.channelId === conversation.threadId);
+		expect(notes.map((n) => n.message.content)).toEqual([
+			'Couldn’t post one of their messages here. It is in the assistant’s DMs.'
+		]);
+		expect(h.store.messages(conversation.id).at(-1)!.status).toBe('failed');
+	});
+
+	test('a retry while the message is being posted does not post it twice', async () => {
+		const { thread } = await opened();
+		const working = h.fake.discord.executeWebhook;
+		let release!: () => void;
+		const held = new Promise<void>((done) => (release = done));
+		h.fake.discord.executeWebhook = async (...args) => {
+			await held;
+			return working(...args);
+		};
+		h.dm('slow one');
+		const handling = h.intake.processInbox();
+		const retrying = h.forum.retryUnposted();
+		release();
+		await Promise.all([handling, retrying]);
+		expect(thread.posts.filter((p) => p.content === 'slow one')).toHaveLength(1);
+	});
+});
+
 describe('outreach', () => {
 	const seed = (outboxId: number) => ({
 		outreachId: 1,
@@ -378,6 +443,50 @@ describe('outreach', () => {
 		expect(h.store.openFor(PERSON)).toBeUndefined();
 		expect(h.scrims.endOutreach).not.toHaveBeenCalled();
 		expect(h.teamLog().at(-1)).toContain('its post could not be made');
+	});
+
+	test('takes in nothing said before it, and takes the person off the owner', async () => {
+		h.store.addMessage({
+			personId: PERSON,
+			conversationId: null,
+			direction: 'in',
+			content: 'a word for the owner only',
+			createdAt: NOW - 600
+		});
+		await h.forum.onOutreach(seed(queued()));
+		const thread = h.fake.state.threads.get(h.store.openFor(PERSON)!.threadId!)!;
+		expect(thread.posts.map((p) => p.content)).toEqual(['Hi! We’re looking for a scrim']);
+		expect(h.owner.forget).toHaveBeenCalledWith(PERSON);
+	});
+
+	test('whose post cannot be made leaves no message for another team to see', async () => {
+		h.fake.state.forums.clear();
+		await h.forum.onOutreach(seed(queued()));
+		addForumTeam(h.db, h.fake, OTHER_GUILD);
+		const item = h.list(OTHER_GUILD, 8);
+		h.dm(`#${item.number}`);
+		await h.intake.processInbox();
+		const conversation = h.store.openFor(PERSON)!;
+		expect(conversation.guildId).toBe(OTHER_GUILD);
+		const posts = h.fake.state.threads.get(conversation.threadId!)!.posts.map((p) => p.content);
+		expect(posts).not.toContain('Hi! We’re looking for a scrim');
+	});
+
+	test('sends only two follow-ups until they answer', async () => {
+		await h.forum.onOutreach(seed(queued()));
+		const threadId = h.store.openFor(PERSON)!.threadId!;
+		for (const [index, text] of ['one', 'two', 'three'].entries()) {
+			await managerSays(threadId, text, { id: `follow-${index}` });
+		}
+		const said = () => h.outbox('dm_send').map((row) => row.payload.content);
+		expect(said().slice(1)).toEqual(['one', 'two']);
+		expect(h.fake.state.reactions).toContain(`${threadId}/follow-2 ❌`);
+		expect(h.fake.state.sent.at(-1)!.message.content).toMatch(/^Not sent: they haven’t answered/);
+		// Once they write back, the Managers can say what they like.
+		h.dm('yes, tell me more');
+		await h.intake.processInbox();
+		await managerSays(threadId, 'four', { id: 'follow-3' });
+		expect(said().at(-1)).toBe('four');
 	});
 
 	test('closing an outreach conversation gives the outreach up', async () => {

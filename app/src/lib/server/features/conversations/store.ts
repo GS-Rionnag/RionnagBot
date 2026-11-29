@@ -261,6 +261,22 @@ export function createConversationStore(db: Db) {
 				.all(personId) as number[];
 		},
 
+		/**
+		 * Whether the number still stands for the item that was queued: it has been listed since
+		 * before then. A number freed meanwhile is later given to another time, maybe another team's.
+		 */
+		stillListed(personId: string, itemNumber: number): boolean {
+			return Boolean(
+				db
+					.prepare(
+						`SELECT 1 FROM conversation_queue q JOIN advert_items i ON i.number = q.item_number
+						WHERE q.person_id = ? AND q.item_number = ? AND i.status = 'listed'
+							AND i.listed_at <= q.created_at`
+					)
+					.get(personId, itemNumber)
+			);
+		},
+
 		unqueue(personId: string, itemNumber: number): void {
 			db.prepare('DELETE FROM conversation_queue WHERE person_id = ? AND item_number = ?').run(
 				personId,

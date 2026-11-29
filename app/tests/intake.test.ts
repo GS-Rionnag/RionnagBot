@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SESSION_SECONDS } from '../src/lib/scrims.ts';
 import { openDatabase, type Db } from '../src/lib/server/db/index.ts';
-import { createBoard, type Board, type BoardItem } from '../src/lib/server/features/adverts/board.ts';
+import {
+	createBoard,
+	renderAdvert,
+	type Board,
+	type BoardItem
+} from '../src/lib/server/features/adverts/board.ts';
 import type { Classifier } from '../src/lib/server/features/conversations/ai.ts';
 import { createCore, type Sides } from '../src/lib/server/features/conversations/core.ts';
 import { createIntake } from '../src/lib/server/features/conversations/intake.ts';
@@ -11,6 +16,7 @@ import {
 	createConversationStore,
 	type ConversationStore
 } from '../src/lib/server/features/conversations/store.ts';
+import { whichOne } from '../src/lib/server/features/conversations/templates.ts';
 import { silentLogger } from './helpers.ts';
 import { addTeam, GUILD, NOW, OTHER_GUILD } from './scrim-fixtures.ts';
 
@@ -152,6 +158,51 @@ describe('a person with an open conversation', () => {
 		);
 	});
 
+	test('small talk with a number in it queues no other team', async () => {
+		const first = list(GUILD, 5);
+		list(OTHER_GUILD, 30);
+		const { core, intake } = build();
+		await core.openItem({ id: PERSON, name: 'Opponent', avatarUrl: null }, first, clock);
+		dm('see you 2');
+		dm('we have 2');
+		await intake.processInbox();
+		expect(store.queued(PERSON)).toEqual([]);
+		expect(sent()).toHaveLength(1);
+	});
+
+	test('the time of its own scrim queues no other team at that time', async () => {
+		const own = list(GUILD, 7);
+		const { core, intake } = build();
+		await core.openItem({ id: PERSON, name: 'Opponent', avatarUrl: null }, own, clock);
+		// Confirmed meanwhile, and another team now lists the same time.
+		board.removeItem(GUILD, own.startsAt, clock);
+		list(OTHER_GUILD, 7);
+		dm('8pm works for us');
+		await intake.processInbox();
+		expect(store.queued(PERSON)).toEqual([]);
+		// Another team's time is still noted.
+		const later = list(OTHER_GUILD, 8);
+		dm('is 9pm free too');
+		await intake.processInbox();
+		expect(store.queued(PERSON)).toEqual([later.number]);
+	});
+
+	test('a queued number that has since gone to another time opens nothing', async () => {
+		const first = list(GUILD, 5);
+		const second = list(OTHER_GUILD, 40);
+		const { core, intake } = build();
+		const open = await core.openItem({ id: PERSON, name: 'Opponent', avatarUrl: null }, first, clock);
+		dm(`#${second.number}`);
+		await intake.processInbox();
+		board.removeItem(OTHER_GUILD, second.startsAt, clock);
+		clock += 25 * HOUR;
+		const reused = list(OTHER_GUILD, 60);
+		expect(reused.number).toBe(second.number);
+		await core.close(open!, 'button', clock);
+		expect(store.openFor(PERSON)).toBeUndefined();
+		expect(store.queued(PERSON)).toEqual([]);
+	});
+
 	test('a queued item no longer listed is dropped on close', async () => {
 		const first = list(GUILD, 5);
 		const second = list(OTHER_GUILD, 30);
@@ -229,6 +280,42 @@ describe('a new DM', () => {
 		expect(sides.calls.at(-1)).toBe('owner scrim pls');
 	});
 
+	test('with many times listed, asks and classifies only what the advert can show', async () => {
+		for (let team = 0; team < 20; team++) {
+			const guild = String(200000000000000100n + BigInt(team));
+			addTeam(db, guild);
+			for (const slot of [0, 1, 2]) list(guild, 2 + team + slot * 20);
+		}
+		classify.mockResolvedValue({ kind: 'unclear', item: null });
+		const { intake } = build();
+		dm('any scrim going?');
+		await intake.processInbox();
+		const offered = (classify.mock.calls[0] as unknown as [string[], BoardItem[]])[1];
+		const advert = renderAdvert(board.listed(clock))!;
+		expect(board.listed(clock)).toHaveLength(60);
+		expect(offered.length).toBeLessThan(60);
+		const [reply] = sent();
+		expect(reply.length).toBeLessThanOrEqual(2000);
+		for (const { number } of offered) {
+			expect(advert).toContain(`\n${number}. <t:`);
+			expect(reply).toContain(`\n${number}. <t:`);
+		}
+		expect(reply.match(/\n\d+\. <t:/g)).toHaveLength(offered.length);
+	});
+
+	test('a "Which one?" list too long for a message keeps the soonest', () => {
+		const many = Array.from({ length: 80 }, (_, index) => ({
+			number: index + 1,
+			startsAt: NOW + (index + 1) * HOUR,
+			rankMin: 'Grandmaster III',
+			rankMax: 'Grandmaster I'
+		}));
+		const text = whichOne(many);
+		expect(text.length).toBeLessThanOrEqual(2000);
+		expect(text).toContain('\n1. <t:');
+		expect(text).not.toContain('\n80. <t:');
+	});
+
 	test('not about a scrim goes to the owner', async () => {
 		list(GUILD, 5);
 		const { intake } = build();
@@ -271,6 +358,32 @@ describe('a new DM', () => {
 		expect(sides.owner.tell).toHaveBeenCalledTimes(1);
 		expect(sides.owner.fallback).toHaveBeenCalledTimes(10);
 		expect(db.prepare('SELECT COUNT(*) FROM conversation_messages').pluck().get()).toBe(10);
+	});
+
+	test('a backlog sent over an hour mutes nobody', async () => {
+		list(GUILD, 5);
+		const { intake } = build({ ai: false });
+		for (let i = 0; i < 12; i++) {
+			clock = NOW - HOUR + i * 300;
+			dm(`message ${'a'.repeat(i + 1)}`);
+		}
+		clock = NOW;
+		await intake.processInbox();
+		expect(sides.owner.tell).not.toHaveBeenCalled();
+		expect(sides.owner.fallback).toHaveBeenCalledTimes(12);
+	});
+
+	test('a flood sent while the app was away still mutes', async () => {
+		list(GUILD, 5);
+		const { intake } = build({ ai: false });
+		for (let i = 0; i < 14; i++) {
+			clock = NOW - 600 + i;
+			dm(`spam ${'z'.repeat(i + 1)}`);
+		}
+		clock = NOW;
+		await intake.processInbox();
+		expect(sides.owner.tell).toHaveBeenCalledTimes(1);
+		expect(sides.owner.fallback).toHaveBeenCalledTimes(10);
 	});
 
 	test('a prompt injection only ever yields templates or the owner', async () => {

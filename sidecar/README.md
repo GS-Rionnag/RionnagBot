@@ -112,7 +112,7 @@ history check holds back the rows behind it. IDs in payloads and results are str
 | --- | --- |
 | `dm_closed` | the person does not accept the DM (Discord 403) |
 | `forbidden`, `not_found`, `http_<status>` | Discord refused the action |
-| `captcha_required` | Discord asked the account for a captcha |
+| `captcha_required` | Discord asked the account for a captcha; sending is now paused |
 | `not_delivered` | history showed the message never arrived |
 | `unconfirmed` | history could not be read, so it may or may not have arrived |
 | `unavailable` | retries ran out before anything was sent (about 9 minutes) |
@@ -121,6 +121,12 @@ history check holds back the rows behind it. IDs in payloads and results are str
 | `invalid_payload` | the payload was malformed |
 
 Deleting a message that is already gone counts as `done`.
+
+A captcha, on a send, a message request or a sender check, pauses the whole queue until the sidecar
+restarts: nothing more is sent, reacted, edited or looked up. One row fails with `captcha_required`
+so the app can tell the owner (after a captcha on a sender check, that is the oldest waiting row);
+the rest stay queued, where the app expires old messages after an hour. Solve the captcha in the
+account, then restart through the supervisor.
 
 ## Scrim collection
 
@@ -132,8 +138,10 @@ The parser runs independently of the OpenAI fallback, which sends batches of up 
 posts, with links, mentions, IDs and token-like text redacted, to `OPENAI_MODEL` (`gpt-6-luna`
 by default) with `OPENAI_API_KEY`, asking for strict structured output. Each offer returned must
 match rank and time evidence in its post. A provider that does not answer is retried after a
-minute; a post revision whose answers are unusable is given up after three. There is no daily
-call limit. `SCRIM_LLM_ENABLED=false`, or an empty key, means only the parser runs.
+minute; a post revision whose answers are unusable is given up after three. At most
+`SCRIM_LLM_DAILY_CALLS` calls (200 by default), answered or not, are made in any 24 hours, counted
+in the database; unread posts wait for room. `SCRIM_LLM_ENABLED=false`, or an empty key, means
+only the parser runs.
 
 ## Rivals search
 

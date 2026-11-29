@@ -1,0 +1,39 @@
+/** The REST port of the relays, against a stand-in for the REST client. */
+import { describe, expect, test, vi } from 'vitest';
+import { restRelayDiscord } from '../src/lib/server/features/conversations/discord.ts';
+
+async function postedAs(name: string): Promise<string> {
+	const post = vi.fn(async () => ({ id: '1' }));
+	const rest = { post, get: vi.fn(), put: vi.fn(), patch: vi.fn() };
+	await restRelayDiscord(rest).executeWebhook({ id: 'hook', token: 'token' }, 'thread', {
+		content: 'hi',
+		username: name,
+		avatarUrl: null
+	});
+	const [, options] = post.mock.calls[0] as unknown as [string, { body: { username: string } }];
+	return options.body.username;
+}
+
+describe('webhook names', () => {
+	test.each(['Clyde', 'discord_dan', 'The DISCORD', 'discordiscord'])(
+		'%s is rewritten so Discord accepts it, and stays readable',
+		async (name) => {
+			const sent = await postedAs(name);
+			expect(sent).not.toMatch(/discord|clyde/i);
+			expect(sent.replaceAll('·', '')).toBe(name);
+		}
+	);
+
+	test.each(['everyone', 'Here'])('%s alone is not used as it is', async (name) => {
+		const sent = await postedAs(name);
+		expect(sent.toLowerCase()).not.toBe(name.toLowerCase());
+		expect(sent).toContain(name);
+	});
+
+	test('an ordinary name is unchanged, a blank one gets a name and a long one is cut', async () => {
+		expect(await postedAs('Rival Captain')).toBe('Rival Captain');
+		expect(await postedAs('  ')).toBe('Unknown');
+		expect(await postedAs('a'.repeat(100))).toHaveLength(80);
+		expect(await postedAs('discord'.repeat(20))).toHaveLength(80);
+	});
+});

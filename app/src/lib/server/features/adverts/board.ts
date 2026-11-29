@@ -46,22 +46,24 @@ export function assignNumber(db: Db, now: number, holdSeconds = NUMBER_HOLD_SECO
 	return number;
 }
 
-/**
- * The advert for these items, soonest first, or null when there is nothing to advertise. Times
- * that do not fit in one message are left out, the latest first.
- */
+const advertLine = ({ number, startsAt, rankMin, rankMax }: BoardItem) =>
+	`\n${number}. <t:${startsAt}:F> <t:${startsAt}:R> (${rankMin} - ${rankMax})`;
+
+/** The items one advert message has room for, soonest first: the latest are left out. */
+export function fitting(items: readonly BoardItem[], maxChars = MESSAGE_LIMIT): BoardItem[] {
+	let length = HEADER.length + FOOTER.length;
+	const sorted = [...items].sort((a, b) => a.startsAt - b.startsAt || a.number - b.number);
+	const full = sorted.findIndex((item) => (length += advertLine(item).length) > maxChars);
+	return full < 0 ? sorted : sorted.slice(0, full);
+}
+
+/** The advert for these items, or null when there is nothing to advertise. */
 export function renderAdvert(
 	items: readonly BoardItem[],
 	maxChars = MESSAGE_LIMIT
 ): string | null {
-	let text = HEADER;
-	const sorted = [...items].sort((a, b) => a.startsAt - b.startsAt || a.number - b.number);
-	for (const { number, startsAt, rankMin, rankMax } of sorted) {
-		const line = `\n${number}. <t:${startsAt}:F> <t:${startsAt}:R> (${rankMin} - ${rankMax})`;
-		if (text.length + line.length + FOOTER.length > maxChars) break;
-		text += line;
-	}
-	return text === HEADER ? null : text + FOOTER;
+	const shown = fitting(items, maxChars);
+	return shown.length ? HEADER + shown.map(advertLine).join('') + FOOTER : null;
 }
 
 const ITEM_COLUMNS = `i.number, i.guild_id AS guildId, i.starts_at AS startsAt,

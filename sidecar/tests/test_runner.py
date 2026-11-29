@@ -14,6 +14,7 @@ from aiohttp.test_utils import unused_port
 
 from sidecar.__main__ import run
 from sidecar.config import load_settings
+from sidecar.outbox import Outbox
 from sidecar.store import open_store
 from sidecar.tests.support import migrate
 
@@ -49,7 +50,7 @@ class RunnerTest(unittest.IsolatedAsyncioTestCase):
             connected.set_result((gateway, token))
             await asyncio.Future()
 
-        with patch("sidecar.__main__.connect", connect):
+        with patch("sidecar.__main__.connect", connect),                 patch("sidecar.__main__.Outbox", wraps=Outbox) as outbox:
             task = asyncio.create_task(run(SimpleNamespace(database=database, port=port), settings))
             try:
                 async with asyncio.timeout(10):
@@ -66,6 +67,9 @@ class RunnerTest(unittest.IsolatedAsyncioTestCase):
                         author=SimpleNamespace(id=2), guild=SimpleNamespace(id=5),
                     ))
                     self.assertFalse(task.done())
+                    # A captcha on a sender check closes the same gate the queue sends through.
+                    gate = outbox.call_args.kwargs["gate"]
+                    self.assertEqual(gateway.listeners[2].on_captcha, gate.pause)
             finally:
                 task.cancel()
                 with suppress(asyncio.CancelledError):

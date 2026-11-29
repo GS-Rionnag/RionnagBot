@@ -52,6 +52,8 @@ export function createConversations(options: {
 	classifier: Classifier | null;
 	ownerId: string | null;
 	expirySeconds: number;
+	/** Messages Managers may add while an asked opponent has not answered. */
+	unansweredMessages?: number;
 	assistant: { name: string; avatarUrl: string | null };
 	wakeSidecar: () => unknown;
 	log: Logger;
@@ -83,6 +85,7 @@ export function createConversations(options: {
 		assistant: options.assistant,
 		timeZone: dms.timeZone,
 		expirySeconds,
+		unansweredMessages: options.unansweredMessages,
 		wakeSidecar,
 		log,
 		now
@@ -116,10 +119,31 @@ export function createConversations(options: {
 	});
 	const expiry = createExpiry({ store, core, owner, limits, expirySeconds });
 
+	/** The minute's round: quiet conversations end and unposted messages are tried again. */
+	async function sweep(at: number): Promise<void> {
+		await expiry.run(at);
+		await forum.retryUnposted();
+	}
+
+	const lastCaptcha = () =>
+		db
+			.prepare(`SELECT COALESCE(MAX(id), 0) FROM sidecar_outbox WHERE error = 'captcha_required'`)
+			.pluck()
+			.get() as number;
+	let captchaTold = lastCaptcha();
+
 	/** Applies send outcomes; queued DMs and reactions that waited too long fail first. */
 	async function settle(): Promise<void> {
 		expireQueued(db, now());
 		await delivery.settle();
+		const captcha = lastCaptcha();
+		if (captcha <= captchaTold) return;
+		captchaTold = captcha;
+		// The sidecar sends nothing more until someone restarts it.
+		await owner.tell(
+			'Discord asked the assistant account for a captcha, so it has stopped sending. ' +
+				'Solve it in that account, then restart the sidecar.'
+		);
 	}
 
 	async function answer(
@@ -136,15 +160,22 @@ export function createConversations(options: {
 
 	const forumButton = (action: string) => ({
 		name: action,
-		execute: (interaction: MessageComponentInteraction | ModalSubmitInteraction, args: string[]) =>
-			answer(
-				interaction,
+		execute: async (
+			interaction: MessageComponentInteraction | ModalSubmitInteraction,
+			args: string[]
+		) => {
+			const press = () =>
 				forum.press(action, args[0] ?? '', {
 					userId: interaction.user.id,
 					guildId: interaction.guildId,
 					channelId: interaction.channelId
-				})
-			)
+				});
+			// Closing takes several Discord calls, longer than the three seconds an answer may.
+			if (action !== 'close') return answer(interaction, press());
+			await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+			const { content } = await press();
+			await interaction.editReply({ content, allowedMentions: { parse: [] } });
+		}
 	});
 
 	const ownerButton = (action: string) => ({
@@ -153,8 +184,10 @@ export function createConversations(options: {
 			interaction: MessageComponentInteraction | ModalSubmitInteraction,
 			args: string[]
 		) => {
+			// Acknowledged first: linking and ending message Discord several times.
+			await interaction.deferReply();
 			const text = await owner.press(action, args[0] ?? '', interaction.user.id);
-			await interaction.reply({ content: text, allowedMentions: { parse: [] } });
+			await interaction.editReply({ content: text, allowedMentions: { parse: [] } });
 		}
 	});
 
@@ -226,6 +259,7 @@ export function createConversations(options: {
 		expiry,
 		feature,
 		settle,
+		sweep,
 		onOutreach: (seed: OutreachSeed) => forum.onOutreach(seed),
 		onOutreachEnded: (end: OutreachEnd) => forum.onOutreachEnded(end),
 		teamInactive: (guildId: string) => forum.teamInactive(guildId),
@@ -236,12 +270,12 @@ export function createConversations(options: {
 				link.onWake('dm', () => intake.processInbox()),
 				link.onWake('outbox', () => settle())
 			];
-			const sweep = setInterval(() => {
-				expiry.run(now()).catch((error) => log.error('Conversation expiry failed', error));
+			const timer = setInterval(() => {
+				sweep(now()).catch((error) => log.error('The conversation sweep failed', error));
 			}, SWEEP_MS);
-			sweep.unref();
+			timer.unref();
 			return async () => {
-				clearInterval(sweep);
+				clearInterval(timer);
 				removers.forEach((remove) => remove());
 			};
 		}

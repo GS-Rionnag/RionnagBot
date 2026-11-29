@@ -60,6 +60,16 @@ export const discordCode = (error: unknown): number | null =>
 /** Whether retrying cannot help: the thing is gone or the bot may not use it. */
 export const isGone = (error: unknown): boolean => GONE.has(discordCode(error) ?? -1);
 
+/**
+ * A name Discord accepts for a webhook message. It refuses names containing "discord" or
+ * "clyde", so a dot breaks those up, and the bare words "everyone" and "here".
+ */
+export function webhookName(name: string): string {
+	const broken = name.trim().replace(/dis(?=cord)|cl(?=yde)/gi, '$&·');
+	if (!broken) return 'Unknown';
+	return /^(everyone|here)$/i.test(broken) ? `${broken}.` : broken.slice(0, 80);
+}
+
 const CDN = new Set(['cdn.discordapp.com', 'media.discordapp.net']);
 const STYLE = { primary: 1, secondary: 2, success: 3, danger: 4 } as const;
 const NO_MENTIONS = { parse: [] };
@@ -121,7 +131,7 @@ export function restRelayDiscord(rest: Rest, fetcher: typeof fetch = fetch): Rel
 			const sent = (await rest.post(Routes.webhook(webhook.id, webhook.token), {
 				body: {
 					content,
-					username: username.slice(0, 80),
+					username: webhookName(username),
 					avatar_url: avatarUrl ?? undefined,
 					allowed_mentions: NO_MENTIONS
 				},

@@ -2,6 +2,7 @@ import { baseline } from './001-baseline.ts';
 import { advertAction } from './002-advert-action.ts';
 import { automation } from './003-automation.ts';
 import { conversationRelays } from './004-conversations.ts';
+import { extractionBudget } from './005-extraction-budget.ts';
 import type { Db } from './index.ts';
 
 /** Append only. The position in this list is the schema version. */
@@ -9,7 +10,8 @@ export const MIGRATIONS: readonly string[] = [
 	baseline,
 	advertAction,
 	automation,
-	conversationRelays
+	conversationRelays,
+	extractionBudget
 ];
 
 export function migrate(db: Db, migrations: readonly string[] = MIGRATIONS): number {
