@@ -11,6 +11,31 @@ export class CodexError extends Error {
 	override name = 'CodexError';
 }
 
+export interface CodexRequest {
+	instructions: string;
+	input: string;
+	/** The JSON schema the answer must follow. */
+	schema: Record<string, unknown>;
+}
+
+/** Either way of reaching Codex. */
+export interface CodexBackend {
+	/** The text of the model's final answer. Rejects when there is none by the time given. */
+	ask(request: CodexRequest, signal: AbortSignal): Promise<string>;
+	/** Ends whatever this started. Nothing more can be asked afterwards. */
+	close(): Promise<void>;
+}
+
+/** The promise, given up when the signal fires. */
+export function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const abort = () => reject(new CodexError('Codex ran out of time'));
+		if (signal.aborted) abort();
+		else signal.addEventListener('abort', abort, { once: true });
+		promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+	});
+}
+
 type Environment = Record<string, string | undefined>;
 
 /** All that is passed on: where programs and the Codex sign-in are. No bot token, no secret. */
