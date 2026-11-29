@@ -12,7 +12,7 @@ export const DEFAULT_DM_LIMITS: DmLimitSettings = {
 	aiPerPersonHour: 5,
 	aiPerPersonDay: 20,
 	aiPerDay: 300,
-	unclearPerHour: 2,
+	unclearPerHour: 1,
 	muteMessages: 10,
 	muteWindowSeconds: 60,
 	muteSeconds: 3600

@@ -288,16 +288,17 @@ describe('a new DM', () => {
 		expect(store.openFor(PERSON)).toMatchObject({ itemNumber: second.number });
 	});
 
-	test('unclear asks with the whole list, twice an hour, then goes to the owner', async () => {
+	test('unclear asks with the whole list once, then the AI again, then the owner', async () => {
 		const only = list(GUILD, 5);
 		classify.mockResolvedValue({ kind: 'unclear', item: null });
 		const { intake } = build();
-		for (const text of ['scrim?', 'yo scrim', 'scrim pls']) dm(text);
+		for (const text of ['scrim?', 'yo scrim']) dm(text);
 		await intake.processInbox();
 		const which = `Which one? Reply with the number:\n${only.number}. <t:${only.startsAt}:F> (Diamond I - Grandmaster III)`;
-		expect(sent()).toEqual([which, which]);
+		expect(sent()).toEqual([which]);
+		expect(classify).toHaveBeenCalledTimes(2);
 		expect(sides.owner.fallback).toHaveBeenCalledTimes(1);
-		expect(sides.calls.at(-1)).toBe('owner scrim pls');
+		expect(sides.calls.at(-1)).toBe('owner yo scrim');
 	});
 
 	test('with many times listed, asks and classifies only what the advert can show', async () => {

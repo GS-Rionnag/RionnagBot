@@ -264,7 +264,7 @@ DM if you're interested
 3. **AI match** only when step 2 fails (section below).
 4. **Matched:** reply with a fixed template ("Got it, #2: <t:…:F>. A team manager will reply here
    shortly."), open the forum post in that team's server, replay the conversation so far.
-5. **Unclear:** fixed template "Which one? Reply with the number:" plus the current list. At most twice
+5. **Unclear:** fixed template "Which one? Reply with the number:" plus the current list. At most once
    per person per hour; after that, route to the owner fallback. **(designer's call)**
 6. **Not about a scrim, or the list is empty:** owner fallback (section 12). **(owner)**
 

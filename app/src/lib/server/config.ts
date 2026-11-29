@@ -337,7 +337,7 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 				aiPerPersonHour: count('DM_AI_PER_PERSON_HOUR', 5, 0),
 				aiPerPersonDay: count('DM_AI_PER_PERSON_DAY', 20, 0),
 				aiPerDay: count('DM_AI_PER_DAY', 300, 0),
-				unclearPerHour: count('DM_UNCLEAR_PER_HOUR', 2, 0),
+				unclearPerHour: count('DM_UNCLEAR_PER_HOUR', 1, 0),
 				muteMessages: count('DM_MUTE_MESSAGES', 10),
 				muteWindowSeconds: count('DM_MUTE_WINDOW_SECONDS', 60),
 				muteSeconds: count('DM_MUTE_SECONDS', 3600)

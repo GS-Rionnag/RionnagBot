@@ -237,11 +237,10 @@ describe('limits', () => {
 		expect(limits.allow(PERSON, 'ai', NOW + 1)).toBe(false);
 	});
 
-	test('two "Which one?" replies per person an hour', () => {
+	test('one "Which one?" reply per person an hour', () => {
 		const limits = createDmLimits(db);
 		expect(limits.allow(PERSON, 'unclear', NOW)).toBe(true);
-		expect(limits.allow(PERSON, 'unclear', NOW + 1)).toBe(true);
-		expect(limits.allow(PERSON, 'unclear', NOW + 2)).toBe(false);
+		expect(limits.allow(PERSON, 'unclear', NOW + 1)).toBe(false);
 		expect(limits.allow(PERSON, 'ai', NOW + 2)).toBe(true);
 	});
 
