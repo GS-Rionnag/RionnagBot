@@ -201,7 +201,7 @@ export function createOwnerRelay(options: {
 		async onOwnerMessage(message: OwnerMessage): Promise<void> {
 			if (!ownerId || message.authorId !== ownerId) return;
 			const conversation = store.openList('owner')[0];
-			if (!conversation || message.content.trimStart().startsWith('//')) return;
+			if (!conversation || message.content.trimStart().startsWith(';')) return;
 			const content = stripMentions(message.content).slice(0, LIMIT);
 			const attachments = message.attachments.map(({ url, name }) => ({ url, filename: name }));
 			if (!content && !attachments.length) return;

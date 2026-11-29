@@ -502,7 +502,7 @@ Test `tests/automation.test.ts`
   buttons Confirm scrim / Cancel scrim / Close conversation call `confirmScrim`/`cancelScrim`/close;
   replay in order via the forum webhook with the person's name/avatar and the assistant's;
   person DM → webhook post then ✅ on the DM; manager message → `dm_send` then ✅ on the post message;
-  `//note` not sent; mentions stripped; person attachments re-uploaded through the webhook up to the
+  `;note` not sent; mentions stripped; person attachments re-uploaded through the webhook up to the
   upload limit, larger ones posted as links; manager attachments passed to `dm_send`; `dm_send` failed `dm_closed` → ❌ + note; thread archived or
   locked → conversation closed; reopened thread does not resume; webhook or forum deleted → recreate
   webhook once, else log in `#team-log`, close, no throw; outreach seed opens a post on outreach.
@@ -514,7 +514,7 @@ Test `tests/automation.test.ts`
 
 - [ ] Tests: notice "New message from <name> (<id>): <text>" with Link button to `ownerDiscordId`;
   only one notified/linked at a time; End → next waiting person's notice with all their messages;
-  linked relay both directions with ✅; owner messages starting `//` not sent.
+  linked relay both directions with ✅; owner messages starting `;` not sent.
 - [ ] Implement. Commit.
 
 ### Task 5.6: Expiry

@@ -195,10 +195,10 @@ describe('post to person', () => {
 		expect(h.fake.state.reactions.filter((r) => r.includes('manager-msg'))).toHaveLength(1);
 	});
 
-	test('// notes, bots and webhooks are not sent', async () => {
+	test('; notes, bots and webhooks are not sent', async () => {
 		const { conversation } = await opened();
 		const before = h.outbox('dm_send').length;
-		await managerSays(conversation.threadId!, '// they look smurfy');
+		await managerSays(conversation.threadId!, '; they look smurfy');
 		await managerSays(conversation.threadId!, 'from a bot', {
 			fromHuman: false
 		});

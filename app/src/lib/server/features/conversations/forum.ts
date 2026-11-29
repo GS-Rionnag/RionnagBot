@@ -468,7 +468,7 @@ export function createForumRelay(options: {
 			if (!message.fromHuman) return;
 			const conversation = store.byThread(message.channelId);
 			if (!conversation || conversation.guildId !== message.guildId) return;
-			if (message.content.trimStart().startsWith('//')) return;
+			if (message.content.trimStart().startsWith(';')) return;
 			const content = stripMentions(message.content).slice(0, 2000);
 			const attachments = message.attachments.map(({ url, name }) => ({
 				url,

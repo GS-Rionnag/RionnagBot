@@ -366,7 +366,7 @@ Outreach DMs (section 8) are the riskiest thing the assistant does, so:
 - **Person → post:** each new DM is posted through the webhook. Attachments are re-uploaded up to the
   upload limit, otherwise linked. The DM gets a ✅ reaction from the assistant once posted. **(owner)**
 - **Post → person:** each message a human writes in the post is sent as a DM from the assistant. The
-  post message gets a ✅ reaction once delivered. **(owner)** Messages starting with `//` are internal
+  post message gets a ✅ reaction once delivered. **(owner)** Messages starting with `;` are internal
   notes and are not sent. **(designer's call)** Mentions are stripped before sending.
 - **Closing:** archiving and locking the post (Discord's "close") or the Close button ends the relay.
   **(owner)** The person is not told. **(owner)** Reopening a closed post does not resume it; the

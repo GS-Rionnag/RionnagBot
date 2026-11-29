@@ -272,7 +272,7 @@ describe('a linked conversation', () => {
 		expect(toOwner().map((s) => s.message.content)).not.toContain(LINKED);
 	});
 
-	test('relays both ways with ticks; // notes stay', async () => {
+	test('relays both ways with ticks; ; notes stay', async () => {
 		const first = await dm(ALICE, 'hello');
 		expect(await link(ALICE)).toContain('Linked with Alice');
 		const conversation = conversations.store.openFor(ALICE)!;
@@ -293,7 +293,7 @@ describe('a linked conversation', () => {
 		const owner = (id: string, content: string) =>
 			conversations.owner.onOwnerMessage({ id, channelId: OWNER_DM, authorId: OWNER, content, attachments: [] });
 		await owner('o1', 'hi, what do you need?');
-		await owner('o2', '// looks like a recruit');
+		await owner('o2', '; looks like a recruit');
 		const sends = outbox('dm_send').slice(-1);
 		expect(sent()).toEqual([ASKED_OWNER, LINKED, 'hi, what do you need?']);
 		expect(sends[0].payload.user_id).toBe(ALICE);
