@@ -43,6 +43,9 @@ half-finished. The coordinator records lane launches, merges and owner decisions
   OWNER_DISCORD_ID in app/esports.env, Direct Messages intent, npm install for openai. Launched lane 6
   (Sonnet 5.5 high, mt/review).
 
+- 2026-11-28: lane 6 merged into rework; 867 app and 121 sidecar tests green on the merge. Owner
+  decisions requested before lane 7 (see multiteam-review.md "Owner decisions").
+
 ## Lane 0: Python and docs cleanup
 - [x] 0.1  - [x] 0.2
 - Lane 0 (mt/cleanup): complete. 0.1 and 0.2 done (retired Python bot, scrim_collector, root tests, pyproject/requirements, Third Eye docs and Python scripts removed; tests.yml now app + sidecar only); sidecar 35 tests and `npm run verify` (518 tests) green at aa2ec01. Next: lane 1 owns app/src. Nothing half-finished.
