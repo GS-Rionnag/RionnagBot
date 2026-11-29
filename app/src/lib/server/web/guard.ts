@@ -11,6 +11,13 @@ export function requireMember(locals: App.Locals): Member {
 	return locals.user;
 }
 
+/** The site's owner. Anyone else signed in gets "not found". */
+export function requireOwner(locals: App.Locals, ownerId: string | null): Member {
+	const user = requireMember(locals);
+	if (user.discordId !== ownerId) error(404, 'There is no page here.');
+	return user;
+}
+
 /**
  * The signed-in person's place on a team. Anyone else gets "not found", so team pages do not
  * show which servers are teams; a member who is not a Manager is refused where one is needed.

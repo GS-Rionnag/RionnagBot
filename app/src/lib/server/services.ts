@@ -8,9 +8,12 @@ import { loadFeatures } from './bot/features.ts';
 import { loadConfig, resolvePaths, type Config } from './config.ts';
 import { openDatabase, type Db } from './db/index.ts';
 import { buildFeatures } from './features/index.ts';
+import { createScrims, type Scrims } from './features/scrims/index.ts';
+import { restDiscord, type DmDiscord } from './features/scrims/notify/discord.ts';
 import { restTeamDiscord, type TeamDiscord } from './features/teams/discord.ts';
 import { createTeams, type Teams } from './features/teams/index.ts';
 import { acquireLock, GATEWAY_LOCK, legacyServiceActive, siteLockName, type Lock } from './instance.ts';
+import { createLink, DEFAULT_NODE_LINK_PORT, type Link } from './link/index.ts';
 import { createLogger, type Logger } from './log.ts';
 import { createPickSigner, type PickSigner } from './rivals/picks.ts';
 import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
@@ -19,6 +22,9 @@ export interface Services {
 	config: Config;
 	db: Db;
 	teams: Teams;
+	scrims: Scrims;
+	/** Wake calls to and from the sidecar. */
+	link: Link;
 	rivals: RivalsSearch;
 	picks: PickSigner;
 	log: Logger;
@@ -44,6 +50,8 @@ export interface StartOptions {
 	acquireGatewayLock?: () => Promise<Lock | null>;
 	/** What teams do in Discord. Defaults to the REST API with the bot token. */
 	teamDiscord?: TeamDiscord;
+	/** Where scrim DMs go. Defaults to the REST API with the bot token. */
+	dmDiscord?: DmDiscord;
 	log?: Logger;
 }
 
@@ -68,7 +76,8 @@ async function start(options: StartOptions) {
 	let opened: Db | undefined;
 	let lock: Lock | null = null;
 	let bot: Pick<BotHandle, 'stop'> | undefined;
-	let stopRounds: (() => Promise<void>) | undefined;
+	const stopRounds: (() => Promise<void>)[] = [];
+	let link: Link | undefined;
 	try {
 		const db = opened = openDatabase(config.databasePath);
 		const rest = new REST({ version: '10', timeout: 8_000, retries: 1 }).setToken(
@@ -77,6 +86,29 @@ async function start(options: StartOptions) {
 		const teamDiscord = options.teamDiscord ?? restTeamDiscord(rest, config.clientId);
 		const teamLog = options.log ?? createLogger('teams');
 		const teams = createTeams({ db, discord: teamDiscord, log: teamLog });
+		// The supervisor puts these in the environment of both processes.
+		const wakes = link = createLink({
+			db,
+			secret: env.LINK_SECRET?.trim() || undefined,
+			sidecarPort: Number(env.SIDECAR_PORT) || config.sidecarPort,
+			log: options.log ?? createLogger('link')
+		});
+		const scrims = createScrims({
+			db,
+			store: teams.store,
+			log: options.log ?? createLogger('scrims'),
+			publicOrigin: config.publicOrigin,
+			opponentDms: config.opponentDms,
+			advert: config.advert,
+			outreach: { ...config.outreach, replySeconds: config.conversationExpirySeconds },
+			wakeSidecar: wakes.wakeSidecar
+		});
+		wakes.onWake('outbox', () => scrims.changed());
+		wakes.onWake('advert', () => scrims.changed());
+		// Registered here so that changes made on the site reach them with the bot off too.
+		teams.hooks.onMemberRemoved.add((guildId, userId) => scrims.memberRemoved(guildId, userId));
+		teams.hooks.onTeamInactive.add((guildId) => scrims.teamInactive(guildId));
+		teams.hooks.onTeamRangeChanged.add((guildId) => scrims.rangeChanged(guildId));
 
 		if (config.botEnabled && !dev) {
 			if (legacyServiceActive(config.rootDir)) {
@@ -91,7 +123,14 @@ async function start(options: StartOptions) {
 				buildFeatures({ db, log: botLog, teams, publicOrigin: config.publicOrigin })
 			);
 			bot = await startBot({ config, features, log: botLog });
-			stopRounds = teams.start();
+			stopRounds.push(teams.start());
+			stopRounds.push(
+				scrims.start({
+					discord: options.dmDiscord ?? restDiscord(rest, config.clientId),
+					recipients: config.dmRecipients
+				})
+			);
+			await wakes.start(Number(env.NODE_LINK_PORT?.trim() || DEFAULT_NODE_LINK_PORT));
 		} else {
 			log.info(dev ? 'Dev server: bot stays offline' : 'BOT_ENABLED is false: bot stays offline');
 		}
@@ -100,13 +139,16 @@ async function start(options: StartOptions) {
 			config,
 			db,
 			teams,
+			scrims,
+			link: wakes,
 			rivals: createRivalsSearch({ port: config.sidecarPort, log }),
 			picks: createPickSigner(),
 			log,
 			async shutdown() {
 				services = undefined;
 				starting = undefined;
-				await stopRounds?.();
+				await wakes.stop();
+				await Promise.all(stopRounds.map((stop) => stop()));
 				await bot?.stop();
 				db.close();
 				await lock?.release();
@@ -114,6 +156,7 @@ async function start(options: StartOptions) {
 			}
 		};
 	} catch (error) {
+		await link?.stop();
 		await bot?.stop();
 		opened?.close();
 		await lock?.release();

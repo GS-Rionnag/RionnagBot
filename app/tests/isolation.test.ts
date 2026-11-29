@@ -35,7 +35,19 @@ const config: Config = {
 	sidecarPort: 8101,
 	commandSync: 'upsert',
 	ownerDiscordId: null,
-	dmRecipients: []
+	dmRecipients: [],
+	opponentDms: true,
+	outreach: { perHour: 6, personSeconds: 86_400 },
+	conversationExpirySeconds: 86_400,
+	advert: {
+		channelId: null,
+		bumpAfterMessages: 5,
+		minGapSeconds: 900,
+		slowmodeSeconds: 0,
+		itemsPerTeam: 3,
+		numberHoldSeconds: 86_400,
+		maxChars: 2000
+	}
 };
 
 function fixtures() {

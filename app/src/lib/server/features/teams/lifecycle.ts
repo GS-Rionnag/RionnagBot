@@ -19,6 +19,7 @@ const TEAM_TABLES = [
 	'host_votes',
 	'scrim_sessions',
 	'scrim_advert_seen',
+	'scrim_ready_times',
 	'advert_items',
 	'outreach',
 	'conversations'

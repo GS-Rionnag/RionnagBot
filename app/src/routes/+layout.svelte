@@ -33,6 +33,7 @@
 				{/key}
 			{/if}
 			<div class="account">
+				{#if data.owner}<a href={resolve('/owner')} class="owner">Owner</a>{/if}
 				<a href={resolve('/dashboard')} class="me" title="My dashboard">
 					{#if data.user.avatarUrl}
 						<img src={data.user.avatarUrl} alt="" width="32" height="32" />
@@ -125,6 +126,9 @@
 		overflow: hidden;
 		white-space: nowrap;
 		text-overflow: ellipsis;
+	}
+	.owner {
+		color: white;
 	}
 	img {
 		border-radius: 50%;

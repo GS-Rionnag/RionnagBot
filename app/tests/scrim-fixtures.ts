@@ -73,13 +73,18 @@ export const currentKey = (db: Db, start = START, guildId = GUILD) =>
 export function addOffer(db: Db, messageId: string, start = START, end: number | null = start + SESSION_SECONDS, options: {
 	url?: string;
 	position?: number;
+	author?: string;
+	ranks?: [minimum: string, maximum: string];
 } = {}) {
 	const url = options.url ?? `https://discord.com/channels/10/11/${messageId}`;
+	const [minimum, maximum] = options.ranks ?? ['Diamond', 'Grandmaster'];
 	db.prepare(`INSERT OR IGNORE INTO feed_messages
 		(message_id, channel_id, guild_id, author_id, created_at, content, url, updated_at)
-		VALUES (?, '11', '10', '12', ?, 'LFS', ?, ?)`).run(messageId, NOW, url, NOW);
+		VALUES (?, '11', '10', ?, ?, 'LFS', ?, ?)`)
+		.run(messageId, options.author ?? '12', NOW, url, NOW);
 	db.prepare(`INSERT INTO feed_offers
 		(message_id, position, rank_minimum, rank_maximum, starts_at, ends_at)
-		VALUES (?, ?, 'Diamond', 'Grandmaster', ?, ?)`).run(messageId, options.position ?? 0, start, end);
+		VALUES (?, ?, ?, ?, ?, ?)`)
+		.run(messageId, options.position ?? 0, minimum, maximum, start, end);
 	return url;
 }

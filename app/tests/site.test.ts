@@ -193,7 +193,13 @@ describe('the team switcher', () => {
 
 describe('a team’s pages', () => {
 	const open = (load: unknown, locals: object, guild = GUILD) =>
-		outcome(() => call(load, { locals, params: { guild } }));
+		outcome(() =>
+			call(load, {
+				locals,
+				params: { guild },
+				url: new URL(`http://localhost:8100/team/${guild}/scrims`)
+			})
+		);
 
 	test.each([
 		['layout', teamLayout],

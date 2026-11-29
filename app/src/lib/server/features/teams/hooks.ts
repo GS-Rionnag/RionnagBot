@@ -7,11 +7,11 @@ import type { Logger } from '../../log.ts';
 export interface HookList<A extends unknown[]> {
 	/** Returns a function that removes the hook again. */
 	add(hook: (...args: A) => unknown): () => void;
-	/** Used by the teams feature only. */
+	/** Used by the feature that owns the list. */
 	run(...args: A): Promise<void>;
 }
 
-function hookList<A extends unknown[]>(name: string, log: Logger): HookList<A> {
+export function hookList<A extends unknown[]>(name: string, log: Logger): HookList<A> {
 	const hooks = new Set<(...args: A) => unknown>();
 	return {
 		add(hook) {
