@@ -12,8 +12,8 @@ schema. The Python sidecar is the assistant account's hands (collector, advert p
 receive/send, Rivals search). The two talk through durable SQLite tables plus authenticated loopback
 "wake" calls, so nothing is lost on restart.
 
-**Tech Stack:** Node 24, TypeScript 6, SvelteKit 3, discord.js 14, better-sqlite3, vitest, OpenAI Node
-SDK; Python 3.13, discord.py-self, OpenAI Python SDK, unittest.
+**Tech Stack:** Node 24, TypeScript 6, SvelteKit 3, discord.js 14, better-sqlite3, vitest,
+`@openai/codex-sdk`; Python 3.13, discord.py-self, unittest. AI calls go through the Codex CLI.
 
 **Spec:** [docs/superpowers/specs/2026-11-28-multiteam-design.md](../specs/2026-11-28-multiteam-design.md).
 Read it in full before your lane. It wins over this plan where they disagree; record the disagreement
@@ -27,8 +27,12 @@ in the progress file.
   tokens or env file contents; private state only in ignored paths.
 - Commands: prefix shell commands with `rtk` (see CLAUDE.md). App checks: `rtk npm run verify` in
   `app/`. Sidecar tests: `rtk proxy sidecar/.venv/Scripts/python.exe -m unittest discover -s sidecar/tests -q`.
-- No live Discord calls, no live OpenAI calls, and no starting/stopping the installed supervisor,
+- No live Discord calls, no live model calls, and no starting/stopping the installed supervisor,
   except in lane 7 with the coordinator's go-ahead. Tests use fakes and temporary databases.
+- AI calls go through the Codex CLI on the owner's ChatGPT subscription: `codex app-server` or
+  `@openai/codex-sdk` in the app, `codex exec` in the sidecar. No OpenAI API key and no OpenAI API
+  SDK anywhere (owner, 2026-11-28). The settings and library steps of Tasks 3.1, 3.4 and 5.2 below
+  record the replaced API version.
 - Owner authorization (2026-11-28): the current live service may be brought down during the build,
   only through `npm run service -- stop` in `app/`.
 - Discord IDs are TEXT. Times are Unix seconds. Every team-owned row carries `guild_id`.
@@ -533,8 +537,9 @@ Test `tests/automation.test.ts`
 
 - [ ] **(owner)** Stop the live service: `npm run service -- stop` in `app/`; confirm both children
   stopped.
-- [ ] **(owner: secrets)** The coordinator collects the assistant account token and the OpenAI API key
-  through a secure prompt into `sidecar/sidecar.env` and `app/esports.env`. Never echo them.
+- [ ] **(owner: secrets)** The coordinator collects the assistant account token through a secure
+  prompt into `sidecar/sidecar.env`. Never echo it. The owner runs `codex login` (ChatGPT) as the
+  Windows user that runs the supervisor, if not already signed in.
 - [ ] Rionnag cleanup dry run: list exact channel and role IDs/names created by the previous rebuild
   (from `config/rionnag-layout.json` and the private mapping file), excluding the Rionnag role.
   Plus the old database file. **(owner approves the exact list)**, then run it.
