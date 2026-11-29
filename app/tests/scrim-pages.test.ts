@@ -250,6 +250,73 @@ describe('a confirmed scrim', () => {
 	});
 });
 
+describe('Managers on the page', () => {
+	const start = START + 4 * SLOT_SECONDS;
+	/** Pat's team full for a later time, with Bo as its Manager. */
+	function full() {
+		profile(ME);
+		const others = [13, 14, 15, 16, 17].map((index) =>
+			addPlayer(db, index, {
+				bestRole: index === 13 ? 'vanguard' : index < 16 ? 'duelist' : 'strategist'
+			})
+		);
+		for (const id of [ME, ...others]) setVote(db, GUILD, id, start, true, NOW);
+		return others;
+	}
+	const ready = async () => (await data(asBoss)).ready!;
+
+	test('see the full times and what is happening with each, which players do not', async () => {
+		full();
+		expect(await data()).toMatchObject({ ready: null });
+		expect(await ready()).toMatchObject([
+			{ start, advertNumber: null, asked: false, paused: false }
+		]);
+		await site.services.scrims.advance();
+		expect(await ready()).toMatchObject([{ advertNumber: 1, asked: false }]);
+		addOffer(db, '1', start, start + 7200);
+		await site.services.scrims.advance();
+		expect(await ready()).toMatchObject([{ advertNumber: null, asked: true }]);
+		const body = rendered(await data(asBoss));
+		expect(body).toContain('Confirm scrim');
+		expect(body).toContain('asked an opponent');
+		site.services.scrims.blockTeam(GUILD);
+		expect(await ready()).toMatchObject([{ paused: true, asked: false }]);
+	});
+
+	test('confirm a full time, checking that the lineup is still the same', async () => {
+		const [other] = full();
+		const [{ lineupKey }] = await ready();
+		const confirm = { intent: 'confirm', start: String(start), lineup: lineupKey };
+		expect(await post(confirm)).toEqual({ error: 403 });
+		expect(await post({ ...confirm, lineup: 'stale' }, asBoss)).toMatchObject({
+			value: { status: 409 }
+		});
+		expect(await post(confirm, asBoss)).toEqual({
+			redirect: `/team/${GUILD}/scrims#team-scrims`
+		});
+		expect(await post(confirm, asBoss)).toMatchObject({ value: { status: 409 } });
+		expect(await data(asBoss)).toMatchObject({ ready: [], sessions: [{ startsAt: start }] });
+		expect(lines()).toContain(`<@${BOSS}> confirmed the scrim at <t:${start}:F>.`);
+		expect(other).toBeDefined();
+		expect(rendered(await data(asBoss))).toContain('Cancel scrim');
+	});
+
+	test('cancel a confirmed scrim only after ticking the box', async () => {
+		full();
+		site.services.scrims.confirmScrim(GUILD, start, BOSS);
+		const cancel = { intent: 'cancel', start: String(start), confirm: 'yes' };
+		expect(await post(cancel)).toEqual({ error: 403 });
+		expect(await post({ intent: 'cancel', start: String(start) }, asBoss)).toMatchObject({
+			value: { status: 400 }
+		});
+		expect(await post(cancel, asBoss)).toEqual({
+			redirect: `/team/${GUILD}/scrims#team-scrims`
+		});
+		expect(await post(cancel, asBoss)).toMatchObject({ value: { status: 409 } });
+		expect(await data()).toMatchObject({ bookings: [{ status: 'cancelled' }] });
+	});
+});
+
 describe('changes to a team', () => {
 	const list = (guildId = GUILD) =>
 		site.services.scrims.board.listItem(

@@ -100,6 +100,7 @@ async function start(options: StartOptions) {
 			publicOrigin: config.publicOrigin,
 			opponentDms: config.opponentDms,
 			advert: config.advert,
+			outreach: { ...config.outreach, replySeconds: config.conversationExpirySeconds },
 			wakeSidecar: wakes.wakeSidecar
 		});
 		wakes.onWake('outbox', () => scrims.changed());
@@ -107,7 +108,7 @@ async function start(options: StartOptions) {
 		// Registered here so that changes made on the site reach them with the bot off too.
 		teams.hooks.onMemberRemoved.add((guildId, userId) => scrims.memberRemoved(guildId, userId));
 		teams.hooks.onTeamInactive.add((guildId) => scrims.teamInactive(guildId));
-		teams.hooks.onTeamRangeChanged.add(() => scrims.rangeChanged());
+		teams.hooks.onTeamRangeChanged.add((guildId) => scrims.rangeChanged(guildId));
 
 		if (config.botEnabled && !dev) {
 			if (legacyServiceActive(config.rootDir)) {

@@ -77,6 +77,15 @@ export interface Config {
 	/** Whether members who could play are told when an opponent advert appears. */
 	opponentDms: boolean;
 	advert: AdvertConfig;
+	/** Limits on the assistant account's messages to opponents. */
+	outreach: {
+		/** Across all teams. */
+		perHour: number;
+		/** The least time between two messages to one person. */
+		personSeconds: number;
+	};
+	/** How long a conversation, or a message to an opponent, may go without activity. */
+	conversationExpirySeconds: number;
 }
 
 function readEnv(path: string, problem: string): Record<string, string | undefined> {
@@ -236,6 +245,11 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 			itemsPerTeam: count('ADVERT_ITEMS_PER_TEAM', 3),
 			numberHoldSeconds: count('ADVERT_NUMBER_HOLD_SECONDS', 86_400, 0),
 			maxChars: count('ADVERT_MAX_CHARS', 2000, 200, 2000)
-		}
+		},
+		outreach: {
+			perHour: count('OUTREACH_PER_HOUR', 6, 0),
+			personSeconds: count('OUTREACH_PERSON_SECONDS', 86_400)
+		},
+		conversationExpirySeconds: count('CONVERSATION_EXPIRY_SECONDS', 86_400)
 	};
 }

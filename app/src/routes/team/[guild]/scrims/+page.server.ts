@@ -1,8 +1,8 @@
-/** A team's scrim times: players say when they are in, and Managers see who is playing. */
+/** A team's scrim times: players say when they are in, and Managers confirm and cancel. */
 import { fail, redirect } from '@sveltejs/kit';
 import { memberBookings, setVote, teamBookings } from '#lib/server/features/scrims/booking.ts';
 import { availableStarts, eligibleMember } from '#lib/server/features/scrims/eligibility.ts';
-import { scrimBoard } from '#lib/server/features/scrims/views.ts';
+import { readyTimes, scrimBoard } from '#lib/server/features/scrims/views.ts';
 import { getProfile } from '#lib/server/profiles/store.ts';
 import { getServices } from '#lib/server/services.ts';
 import { requireTeam } from '#lib/server/web/guard.ts';
@@ -13,7 +13,7 @@ const integer = (input: unknown) =>
 	typeof input === 'string' && /^\d+$/.test(input) ? Number(input) : NaN;
 
 export const load: PageServerLoad = ({ locals, params, url }) => {
-	const { teams, db } = getServices();
+	const { teams, db, scrims } = getServices();
 	const { user, team, tier } = requireTeam(teams.store, locals, params.guild);
 	const { guildId } = team;
 	const { discordId } = user;
@@ -28,6 +28,16 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 		hasSchedule: Boolean(profile?.availability.length),
 		canJoin: Boolean(eligibleMember(db, guildId, discordId)),
 		bookings: memberBookings(db, guildId, discordId, now),
+		ready:
+			tier === 'manager'
+				? readyTimes(db, guildId, now).map(({ start, lineupKey, players }) => ({
+						start,
+						lineupKey,
+						players,
+						paused: team.status === 'blocked',
+						...scrims.search(guildId, start)
+					}))
+				: null,
 		sessions:
 			tier === 'manager'
 				? teamBookings(db, guildId, now)
@@ -57,6 +67,35 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 	};
 };
 
+/** Confirming and cancelling are for the team's Managers. */
+function decide(guildId: string, by: string, intent: 'confirm' | 'cancel', form: FormData) {
+	const { scrims } = getServices();
+	const start = integer(form.get('start'));
+	const refuse = (status: number, message: string) => fail(status, { start: null, message });
+	if (intent === 'cancel') {
+		if (form.get('confirm') !== 'yes') {
+			return refuse(400, 'Tick the box to confirm that you want to cancel the scrim.');
+		}
+		if (scrims.cancelScrim(guildId, start, by) !== 'ok') {
+			return refuse(409, 'That scrim is no longer confirmed.');
+		}
+	} else {
+		const result = scrims.confirmScrim(
+			guildId,
+			start,
+			by,
+			null,
+			String(form.get('lineup') ?? '')
+		);
+		if (result === 'booked') return refuse(409, 'That time is already confirmed.');
+		if (result === 'lineup_changed') {
+			return refuse(409, 'The lineup changed. Check it and confirm again.');
+		}
+		if (result !== 'ok') return refuse(409, 'That time no longer has a full team.');
+	}
+	redirect(303, `/team/${guildId}/scrims#team-scrims`);
+}
+
 export const actions: Actions = {
 	default: async ({ locals, params, request, url }) => {
 		const { teams, db, scrims } = getServices();
@@ -64,6 +103,10 @@ export const actions: Actions = {
 		const { guildId } = team;
 		const form = await request.formData();
 		const intent = form.get('intent');
+		if (intent === 'confirm' || intent === 'cancel') {
+			requireTeam(teams.store, locals, guildId, 'manager');
+			return decide(guildId, user.discordId, intent, form);
+		}
 		const start = integer(form.get('start'));
 		if (intent !== 'join' && intent !== 'leave' && intent !== 'withdraw') {
 			return fail(400, { start: null, message: 'Choose a scrim action and try again.' });

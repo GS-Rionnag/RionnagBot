@@ -110,7 +110,7 @@ describe('the advert', () => {
 	});
 
 	test('is queued by the round, which then wakes the sidecar', async () => {
-		scrims.board.listItem(item(), NOW);
+		readyTeam(db, START + 7200);
 		const stop = scrims.start({ discord: fakeDiscord(), recipients: [] });
 		await scrims.idle();
 		expect(queued()).toMatchObject([{ kind: 'advert_post' }]);
@@ -134,7 +134,7 @@ describe('the advert', () => {
 		scrims.board.listItem(item(), NOW);
 		scrims.board.listItem(item(OTHER_GUILD), NOW);
 		db.prepare("UPDATE teams SET rank_min = 'Gold III' WHERE guild_id = ?").run(GUILD);
-		scrims.rangeChanged();
+		scrims.rangeChanged(GUILD);
 		expect(scrims.board.listed(NOW)[0]).toMatchObject({ rankMin: 'Gold III' });
 		db.prepare('UPDATE teams SET inactive_since = ? WHERE guild_id = ?').run(NOW, GUILD);
 		scrims.teamInactive(GUILD);

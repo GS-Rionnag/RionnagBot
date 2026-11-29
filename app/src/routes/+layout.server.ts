@@ -22,6 +22,7 @@ export const load: LayoutServerLoad = ({ locals, params, cookies }) => {
 				: null
 		},
 		teams,
-		currentTeam: teams.find((team) => team.guildId === (params as { guild?: string }).guild) ?? null
+		currentTeam: teams.find((team) => team.guildId === (params as { guild?: string }).guild) ?? null,
+		...(user.discordId === config.ownerDiscordId && { owner: true })
 	};
 };

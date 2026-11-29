@@ -114,7 +114,7 @@ describe('openDatabase', () => {
 		expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
 		expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
 		expect(db.pragma('busy_timeout', { simple: true })).toBe(5000);
-		expect(MIGRATIONS).toHaveLength(2);
+		expect(MIGRATIONS).toHaveLength(3);
 		expect(db.pragma('user_version', { simple: true })).toBe(MIGRATIONS.length);
 		const tables = db
 			.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
@@ -151,7 +151,8 @@ describe('openDatabase', () => {
 				'conversation_queue',
 				'owner_queue',
 				'dm_limits',
-				'dm_mutes'
+				'dm_mutes',
+				'scrim_ready_times'
 			].sort()
 		);
 		expect(db.pragma('foreign_key_check')).toEqual([]);

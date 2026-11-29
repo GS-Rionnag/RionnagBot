@@ -220,6 +220,13 @@ export function createTeamStore(db: Db, now: () => number = unixNow) {
 			return code;
 		},
 
+		/** Every team, by name, including ones the bot has left. */
+		all(): Team[] {
+			return db
+				.prepare(`SELECT ${TEAM_COLUMNS} FROM teams ORDER BY name COLLATE NOCASE, guild_id`)
+				.all() as Team[];
+		},
+
 		/** The team a person may join with this code. Null while the bot is out of the server. */
 		byInvite(code: string): Team | null {
 			return (

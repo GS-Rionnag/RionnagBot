@@ -30,8 +30,8 @@
 {#if data.bookings.length}
 	<MyScrims bookings={data.bookings} timeZone={data.timeZone} />
 {/if}
-{#if data.sessions}
-	<TeamSessions sessions={data.sessions} timeZone={data.timeZone} />
+{#if data.sessions && data.ready}
+	<TeamSessions ready={data.ready} sessions={data.sessions} timeZone={data.timeZone} />
 {/if}
 {#if !data.canJoin}
 	<p class="notice">

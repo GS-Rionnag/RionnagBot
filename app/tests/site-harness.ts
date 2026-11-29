@@ -29,14 +29,15 @@ export const signedOut = { user: null };
  * Fresh services whose Discord has two servers, each set up as a team by Bo. Pat is signed up
  * to the site and in the first server, but on no team.
  */
-export async function startSite() {
+export async function startSite({ env = [] }: { env?: string[] } = {}) {
 	const root = mkdtempSync(join(tmpdir(), 'esports-site-'));
 	mkdirSync(join(root, 'app'));
 	const envFile = join(root, 'app', 'esports.env');
 	writeFileSync(
 		envFile,
 		`DISCORD_TOKEN=fake-token\nDISCORD_CLIENT_ID=111111111111111111\n` +
-			`DISCORD_CLIENT_SECRET=fake-secret\nPUBLIC_ORIGIN=${ORIGIN}\n`
+			`DISCORD_CLIENT_SECRET=fake-secret\nPUBLIC_ORIGIN=${ORIGIN}\n` +
+			env.map((line) => `${line}\n`).join('')
 	);
 	const discord = fakeTeamDiscord();
 	await startServices({

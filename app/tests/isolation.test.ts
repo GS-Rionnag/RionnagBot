@@ -37,6 +37,8 @@ const config: Config = {
 	ownerDiscordId: null,
 	dmRecipients: [],
 	opponentDms: true,
+	outreach: { perHour: 6, personSeconds: 86_400 },
+	conversationExpirySeconds: 86_400,
 	advert: {
 		channelId: null,
 		bumpAfterMessages: 5,

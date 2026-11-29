@@ -155,6 +155,34 @@ describe('scrim settings', () => {
 	});
 });
 
+describe('outreach settings', () => {
+	test('default to the agreed limits', () => {
+		expect(load().outreach).toEqual({ perHour: 6, personSeconds: 86_400 });
+		expect(load().conversationExpirySeconds).toBe(86_400);
+	});
+
+	test('read changed limits', () => {
+		const config = load({
+			...base,
+			OUTREACH_PER_HOUR: '2',
+			OUTREACH_PERSON_SECONDS: '172800',
+			CONVERSATION_EXPIRY_SECONDS: '7200'
+		});
+		expect(config.outreach).toEqual({ perHour: 2, personSeconds: 172_800 });
+		expect(config.conversationExpirySeconds).toBe(7200);
+	});
+
+	test.each([
+		['OUTREACH_PER_HOUR', 'unlimited'],
+		['OUTREACH_PERSON_SECONDS', '-987654'],
+		['CONVERSATION_EXPIRY_SECONDS', '000000000']
+	])('reject a malformed %s (%s) by key name only', (key, value) => {
+		const error = failure(() => load({ ...base, [key]: value }));
+		expect(error.message).toContain(key);
+		expect(error.message).not.toContain(value);
+	});
+});
+
 describe('advert settings', () => {
 	test('default to the agreed limits, with no channel', () => {
 		expect(load().advert).toEqual({
