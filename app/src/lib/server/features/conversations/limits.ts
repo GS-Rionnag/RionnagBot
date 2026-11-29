@@ -64,15 +64,15 @@ export function createDmLimits(db: Db, settings: Partial<DmLimitSettings> = {}) 
 		},
 
 		/**
-		 * Counts an incoming message. `newly_muted` once, when this message makes too many in the
-		 * window; `muted` while the mute lasts.
+		 * Counts an incoming message, sent at `sentAt`. `newly_muted` once, when this message makes
+		 * too many in the window; `muted` while the mute lasts.
 		 */
-		noteMessage(personId: string, now: number): MessageCheck {
+		noteMessage(personId: string, now: number, sentAt = now): MessageCheck {
 			return db
 				.transaction((): MessageCheck => {
 					if (muted(personId, now)) return 'muted';
-					record(personId, 'msg', now);
-					if (used(personId, 'msg', now - limits.muteWindowSeconds) <= limits.muteMessages) {
+					record(personId, 'msg', sentAt);
+					if (used(personId, 'msg', sentAt - limits.muteWindowSeconds) <= limits.muteMessages) {
 						return 'ok';
 					}
 					db.prepare(

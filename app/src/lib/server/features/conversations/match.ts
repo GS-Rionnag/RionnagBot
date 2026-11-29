@@ -51,10 +51,15 @@ const WEEKDAYS: [RegExp, string][] = [
 const TIMESTAMP = /<t:(\d{1,12})(?::[a-z])?>/g;
 const CLOCK = /\b(\d{1,2})(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)(?![a-z])|\b(\d{1,2}):([0-5]\d)\b/g;
 const EXPLICIT_NUMBER = /(?:#|\bno\.?\s*|\bnumber\s*|\bnum\s*|\boption\s*#?|\bitem\s*#?)(\d{1,3})\b/g;
-const BARE_NUMBER = /(?<![\w#.:])(\d{1,3})(?![\w.:])/g;
+const BARE_NUMBER = /(?<![\w#.:/])(\d{1,3})(?![\w.:/])/g;
+/** A message that is one number and nothing else. */
+const LONE_NUMBER = /^\s*(\d{1,3})\s*[.!?]*\s*$/;
 const RANK_BEFORE =
 	/(?:bronze|silver|gold|plat|platinum|dia|diamond|gm|grandmaster|celestial|eternity|top)\s*$/;
 const NOT_AN_ITEM_AFTER = /^\s*(?:v\b|vs\b|v\d|stack|man\b|players?\b|people\b|of\b|k\b|rr\b|sr\b)/;
+/** "at 9", "give me 2" and "5 mins" are about time. */
+const TIME_BEFORE = /(?:@|\b(?:at|around|gimme|give (?:me|us)))\s*$/;
+const TIME_AFTER = /^\s*(?:more\s+)?(?:mins?|minutes?|hrs?|hours?|secs?|seconds?|games?|maps?)\b/;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -103,14 +108,20 @@ function clockMinutes(text: string): number[] {
 	return minutes;
 }
 
-function itemNumbers(text: string, wordCount: number): number[] {
+function itemNumbers(text: string, wordCount: number, loneOnly: boolean): number[] {
 	const explicit = [...text.matchAll(EXPLICIT_NUMBER)].map((m) => Number(m[1]));
-	if (explicit.length || wordCount > BARE_NUMBER_WORDS) return explicit;
+	if (explicit.length) return explicit;
+	if (loneOnly) {
+		const lone = LONE_NUMBER.exec(text);
+		return lone ? [Number(lone[1])] : [];
+	}
+	if (wordCount > BARE_NUMBER_WORDS) return [];
 	const bare: number[] = [];
 	for (const m of text.matchAll(BARE_NUMBER)) {
 		const before = text.slice(0, m.index);
 		const after = text.slice(m.index + m[0].length);
 		if (RANK_BEFORE.test(before) || NOT_AN_ITEM_AFTER.test(after)) continue;
+		if (TIME_BEFORE.test(before) || TIME_AFTER.test(after)) continue;
 		bare.push(Number(m[1]));
 	}
 	return bare;
@@ -118,12 +129,14 @@ function itemNumbers(text: string, wordCount: number): number[] {
 
 /**
  * The listed item a DM names, the listed items it could mean (`choose`), or null. Times are read
- * in `timeZone`, or in a zone the message names ("8pm cet").
+ * in `timeZone`, or in a zone the message names ("8pm cet"). With `loneNumbersOnly`, for talk
+ * inside a conversation, a number without "#" or "number" counts only on its own.
  */
 export function matchDeterministic(
 	text: string,
 	items: readonly BoardItem[],
-	timeZone = DEFAULT_DM_TIME_ZONE
+	timeZone = DEFAULT_DM_TIME_ZONE,
+	{ loneNumbersOnly = false } = {}
 ): DeterministicMatch | null {
 	if (items.length === 0) return null;
 	const listed = new Set(items.map((item) => item.number));
@@ -134,7 +147,8 @@ export function matchDeterministic(
 	const minutes = clockMinutes(lower.replace(TIMESTAMP, ' '));
 	const rest = lower.replace(TIMESTAMP, ' ').replace(CLOCK, ' ');
 
-	const byNumber = result(itemNumbers(rest, wordCount).filter((n) => listed.has(n)));
+	const numbers = itemNumbers(rest, wordCount, loneNumbersOnly);
+	const byNumber = result(numbers.filter((n) => listed.has(n)));
 	if (byNumber) return byNumber;
 
 	if (stamps.length) {

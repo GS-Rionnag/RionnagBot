@@ -54,20 +54,20 @@ finding is fixed, with a test.
   refuses it and the person hears nothing. Every AI call also carries every listed time, so its cost
   grows with the number of teams, beyond what the advert shows.
   *Fix:* offer and classify only the times that fit on the advert; cap the template at 2,000.
-- [ ] **M3. Small talk in an open conversation queues another team.**
+- [x] **M3. Small talk in an open conversation queues another team.**
   `features/conversations/intake.ts:54-60`, `match.ts:51-57,106-117`.
   *Scenario:* in a conversation about team A's 8pm time, "see you at 8pm" or "give me 2 min" matches
   team B's item. The person gets "Noted #3, we'll get to it after this one", and when A's post closes
   their DMs open a post in B's server. In a new DM, "in 10 min" or "free at 9" also picks item 10 or 9.
   *Fix:* inside a conversation queue only an item named as `#n`, "number n" or a number on its own,
   or a time that is not the conversation's own; a bare number next to time words is not an item.
-- [ ] **M4. A backlog mutes ordinary people.** `features/conversations/intake.ts:93-100`,
+- [x] **M4. A backlog mutes ordinary people.** `features/conversations/intake.ts:93-100`,
   `limits.ts:70-84`.
   *Scenario:* the flood window is measured when a DM is processed. After an app restart, or while slow
   AI calls hold up the inbox, 11 DMs sent over an hour are processed within a minute; the person is
   muted for an hour and their messages are dropped.
   *Fix:* measure the window with the time each DM was sent.
-- [ ] **M5. A queued item can open for the wrong team.** `features/conversations/core.ts:159-165`.
+- [x] **M5. A queued item can open for the wrong team.** `features/conversations/core.ts:159-165`.
   *Scenario:* the queue holds only the number. A conversation can stay busy for days; item #3 is
   removed and a day later #3 is another team's time. When the first conversation closes, the person's
   DMs go to that other team.

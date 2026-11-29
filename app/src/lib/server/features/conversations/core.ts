@@ -161,8 +161,9 @@ export function createCore(options: {
 	/** Opens the first queued item that is still listed; drops the ones that are not. */
 	async function openQueued(person: Person, now: number): Promise<void> {
 		for (const number of store.queued(person.id)) {
+			const same = store.stillListed(person.id, number);
 			store.unqueue(person.id, number);
-			const item = listed(now).find((i) => i.number === number);
+			const item = same ? listed(now).find((i) => i.number === number) : undefined;
 			if (item && (await openItem(person, item, now))) return;
 		}
 	}

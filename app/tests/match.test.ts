@@ -46,6 +46,38 @@ describe('numbers', () => {
 	});
 });
 
+describe('talk that only has a number in it', () => {
+	test.each([
+		'give me 2',
+		'gimme 2 sec',
+		'2 mins',
+		'in 2 minutes',
+		'2 hrs late',
+		'free at 2',
+		'around 2?',
+		'@ 2',
+		'2 more games',
+		'2/12'
+	])('%j is no item', (text) => {
+		expect(matchDeterministic(text, items)).toBeNull();
+	});
+
+	const strict = { loneNumbersOnly: true };
+	test.each(['2', ' 2! ', '#2', 'number 2 pls'])('in a conversation %j still names item 2', (text) => {
+		expect(matchDeterministic(text, items, 'America/New_York', strict)).toEqual({
+			kind: 'item',
+			item: 2
+		});
+	});
+
+	test.each(['see you 2', 'we have 2', 'ok 1 sec', 'score was 2 1'])(
+		'in a conversation %j names nothing',
+		(text) => {
+			expect(matchDeterministic(text, items, 'America/New_York', strict)).toBeNull();
+		}
+	);
+});
+
 describe('times', () => {
 	test('a time that matches one item in Eastern time', () => {
 		expect(matchDeterministic('8pm', items)).toEqual({ kind: 'item', item: 2 });

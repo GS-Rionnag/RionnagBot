@@ -158,6 +158,51 @@ describe('a person with an open conversation', () => {
 		);
 	});
 
+	test('small talk with a number in it queues no other team', async () => {
+		const first = list(GUILD, 5);
+		list(OTHER_GUILD, 30);
+		const { core, intake } = build();
+		await core.openItem({ id: PERSON, name: 'Opponent', avatarUrl: null }, first, clock);
+		dm('see you 2');
+		dm('we have 2');
+		await intake.processInbox();
+		expect(store.queued(PERSON)).toEqual([]);
+		expect(sent()).toHaveLength(1);
+	});
+
+	test('the time of its own scrim queues no other team at that time', async () => {
+		const own = list(GUILD, 7);
+		const { core, intake } = build();
+		await core.openItem({ id: PERSON, name: 'Opponent', avatarUrl: null }, own, clock);
+		// Confirmed meanwhile, and another team now lists the same time.
+		board.removeItem(GUILD, own.startsAt, clock);
+		list(OTHER_GUILD, 7);
+		dm('8pm works for us');
+		await intake.processInbox();
+		expect(store.queued(PERSON)).toEqual([]);
+		// Another team's time is still noted.
+		const later = list(OTHER_GUILD, 8);
+		dm('is 9pm free too');
+		await intake.processInbox();
+		expect(store.queued(PERSON)).toEqual([later.number]);
+	});
+
+	test('a queued number that has since gone to another time opens nothing', async () => {
+		const first = list(GUILD, 5);
+		const second = list(OTHER_GUILD, 40);
+		const { core, intake } = build();
+		const open = await core.openItem({ id: PERSON, name: 'Opponent', avatarUrl: null }, first, clock);
+		dm(`#${second.number}`);
+		await intake.processInbox();
+		board.removeItem(OTHER_GUILD, second.startsAt, clock);
+		clock += 25 * HOUR;
+		const reused = list(OTHER_GUILD, 60);
+		expect(reused.number).toBe(second.number);
+		await core.close(open!, 'button', clock);
+		expect(store.openFor(PERSON)).toBeUndefined();
+		expect(store.queued(PERSON)).toEqual([]);
+	});
+
 	test('a queued item no longer listed is dropped on close', async () => {
 		const first = list(GUILD, 5);
 		const second = list(OTHER_GUILD, 30);
@@ -313,6 +358,32 @@ describe('a new DM', () => {
 		expect(sides.owner.tell).toHaveBeenCalledTimes(1);
 		expect(sides.owner.fallback).toHaveBeenCalledTimes(10);
 		expect(db.prepare('SELECT COUNT(*) FROM conversation_messages').pluck().get()).toBe(10);
+	});
+
+	test('a backlog sent over an hour mutes nobody', async () => {
+		list(GUILD, 5);
+		const { intake } = build({ ai: false });
+		for (let i = 0; i < 12; i++) {
+			clock = NOW - HOUR + i * 300;
+			dm(`message ${'a'.repeat(i + 1)}`);
+		}
+		clock = NOW;
+		await intake.processInbox();
+		expect(sides.owner.tell).not.toHaveBeenCalled();
+		expect(sides.owner.fallback).toHaveBeenCalledTimes(12);
+	});
+
+	test('a flood sent while the app was away still mutes', async () => {
+		list(GUILD, 5);
+		const { intake } = build({ ai: false });
+		for (let i = 0; i < 14; i++) {
+			clock = NOW - 600 + i;
+			dm(`spam ${'z'.repeat(i + 1)}`);
+		}
+		clock = NOW;
+		await intake.processInbox();
+		expect(sides.owner.tell).toHaveBeenCalledTimes(1);
+		expect(sides.owner.fallback).toHaveBeenCalledTimes(10);
 	});
 
 	test('a prompt injection only ever yields templates or the owner', async () => {

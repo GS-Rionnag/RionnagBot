@@ -51,13 +51,25 @@ export function createIntake(options: {
 		store.allow(conversation.personId, at + expirySeconds);
 		if (conversation.kind === 'owner') return owner().relay(conversation, message);
 		await sides.forum!.relay(conversation, message);
-		const match = message.content ? matchDeterministic(message.content, listed(at), timeZone) : null;
-		if (match?.kind !== 'item' || match.item === conversation.itemNumber) return;
-		const item = listed(at).find((i) => i.number === match.item)!;
-		if (item.guildId === conversation.guildId && item.startsAt === conversation.startsAt) return;
-		if (store.queueItem(conversation.personId, match.item, at)) {
-			await core.say(conversation.personId, conversation, noted(match.item), at);
+		const other = message.content ? namedElsewhere(conversation, message.content, at) : null;
+		if (other !== null && store.queueItem(conversation.personId, other, at)) {
+			await core.say(conversation.personId, conversation, noted(other), at);
 		}
+	}
+
+	/** The number of another listed item the message clearly names, or null. */
+	function namedElsewhere(conversation: Conversation, text: string, at: number): number | null {
+		const { guildId, startsAt, itemNumber } = conversation;
+		const others = listed(at).filter((i) => i.guildId !== guildId || i.startsAt !== startsAt);
+		if (!others.length) return null;
+		// Its own time stands beside the others as number 0, so talk about this scrim queues
+		// nothing, also once it has left the advert or another team lists the same time.
+		const own = startsAt === null ? [] : [{ ...others[0], number: 0, startsAt }];
+		const match = matchDeterministic(text, [...others, ...own], timeZone, {
+			loneNumbersOnly: true
+		});
+		if (match?.kind !== 'item' || match.item === 0 || match.item === itemNumber) return null;
+		return match.item;
 	}
 
 	async function route(person: Person, message: StoredMessage, at: number): Promise<void> {
@@ -99,7 +111,8 @@ export function createIntake(options: {
 			name: row.authorName,
 			avatarUrl: row.authorAvatarUrl
 		};
-		const check = limits.noteMessage(person.id, at);
+		// By when they were sent: a backlog handled at once is not a flood.
+		const check = limits.noteMessage(person.id, at, row.createdAt);
 		if (check === 'muted') return;
 		if (check === 'newly_muted') {
 			await owner().tell(
