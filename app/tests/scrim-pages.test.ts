@@ -1,0 +1,273 @@
+/** The team scrims page and its actions, as SvelteKit calls them. */
+import { render } from 'svelte/server';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { SCRIM_GAME, SLOT_SECONDS } from '../src/lib/scrims.ts';
+import { confirmBooking, setVote } from '../src/lib/server/features/scrims/booking.ts';
+import { saveProfile } from '../src/lib/server/profiles/store.ts';
+import { actions as profileActions } from '../src/routes/profile/[game]/+page.server.ts';
+import { actions as settingsActions } from '../src/routes/team/[guild]/settings/+page.server.ts';
+import { actions, load } from '../src/routes/team/[guild]/scrims/+page.server.ts';
+import ScrimsPage from '../src/routes/team/[guild]/scrims/+page.svelte';
+import { addOffer, addPlayer, currentKey, NOW, playerId, START } from './scrim-fixtures.ts';
+import {
+	boss, BOSS, call, GUILD, ME, ORIGIN, OTHER_GUILD, outcome, signedIn, signedOut, startSite,
+	type Site
+} from './site-harness.ts';
+
+let site: Site;
+let db: Site['services']['db'];
+
+beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(new Date(NOW * 1000));
+	site = await startSite();
+	db = site.services.db;
+	await site.services.teams.sync.join(GUILD, ME);
+});
+afterEach(async () => {
+	await site.stop();
+	vi.useRealTimers();
+});
+
+const asBoss = { user: boss };
+const stranger = { user: { ...boss, discordId: '100000000000000077' } };
+
+const open = (locals: App.Locals = signedIn, guild = GUILD, query = '') =>
+	outcome(() =>
+		call(load, {
+			locals,
+			params: { guild },
+			url: new URL(`${ORIGIN}/team/${guild}/scrims${query}`)
+		})
+	);
+const data = async (locals: App.Locals = signedIn, guild = GUILD, query = '') =>
+	(await open(locals, guild, query)).value as Awaited<ReturnType<typeof load>> & object;
+
+function post(
+	body: Record<string, string>,
+	locals: App.Locals = signedIn,
+	guild = GUILD,
+	query = ''
+) {
+	const url = new URL(`${ORIGIN}/team/${guild}/scrims${query}`);
+	const request = new Request(url, { method: 'POST', body: new URLSearchParams(body) });
+	return outcome(() => call(actions.default, { locals, url, request, params: { guild } }));
+}
+
+/** The page's data as SvelteKit hands it over: with the team from the layout. */
+const rendered = (page: object) =>
+	render(ScrimsPage, {
+		props: {
+			data: { ...page, team: { guildId: GUILD, name: 'Stars' } } as never,
+			form: null,
+			params: { guild: GUILD }
+		}
+	}).body;
+
+const join = { intent: 'join', start: String(START) };
+const votes = (guild = GUILD) =>
+	db.prepare('SELECT discord_id FROM host_votes WHERE guild_id = ?').pluck().all(guild);
+const lines = (guild = GUILD) =>
+	db.prepare('SELECT text FROM team_log WHERE guild_id = ? ORDER BY id').pluck().all(guild) as string[];
+
+/** Gives a person who is already a site member a profile with a game account. */
+function profile(discordId: string) {
+	saveProfile(
+		db,
+		{
+			discordId,
+			game: SCRIM_GAME,
+			input: {
+				account: { uid: `uid-${discordId}`, name: 'Account' },
+				timeZone: 'UTC',
+				bestRole: 'vanguard',
+				secondRole: null,
+				availability: [{ day: 5, start: 18 * 60, end: 22 * 60 }],
+				answers: {}
+			}
+		},
+		NOW
+	);
+}
+
+/** Pat and five others fill the first time on the first team, and a Manager confirms it. */
+function confirmedWithMe() {
+	profile(ME);
+	const others = [13, 14, 15, 16, 17].map((index) =>
+		addPlayer(db, index, {
+			bestRole: index === 13 ? 'vanguard' : index < 16 ? 'duelist' : 'strategist'
+		})
+	);
+	for (const id of [ME, ...others]) setVote(db, GUILD, id, START, true, NOW);
+	expect(confirmBooking(db, GUILD, BOSS, START, currentKey(db), NOW)).toBe('ok');
+	return others;
+}
+
+describe('opening the page', () => {
+	test('is only for the team’s own members', async () => {
+		expect(await open(signedOut)).toEqual({ redirect: '/' });
+		expect(await open(stranger)).toEqual({ error: 404 });
+		expect(await open(signedIn, OTHER_GUILD)).toEqual({ error: 404 });
+		expect(await post(join, stranger)).toEqual({ error: 404 });
+		expect(votes()).toEqual([]);
+	});
+
+	test('defaults to the times that fit and attaches opponent adverts', async () => {
+		profile(ME);
+		addOffer(db, '1');
+		expect(await data()).toMatchObject({
+			canJoin: true,
+			showAll: false,
+			hasSchedule: true,
+			sessions: null,
+			bookings: [],
+			selectedDay: '2026-11-28',
+			times: [
+				{ start: START, fits: true, opponents: [{ messageId: '1' }] },
+				{ start: START + SLOT_SECONDS, fits: true, opponents: [] },
+				{ start: START + 2 * SLOT_SECONDS, fits: true, opponents: [] },
+				{ start: START + 3 * SLOT_SECONDS, fits: true, opponents: [] }
+			]
+		});
+		expect(await data(signedIn, GUILD, '?view=all')).toMatchObject({ showAll: true });
+		expect(await data(signedIn, GUILD, `?at=${START + 7 * 86400}`)).toMatchObject({
+			selectedDay: '2026-12-05'
+		});
+	});
+
+	test('asks someone without a game account to fill in their profile', async () => {
+		expect(await data(signedIn, GUILD, '?view=all')).toMatchObject({
+			canJoin: false,
+			hasSchedule: false
+		});
+		expect(await post(join)).toMatchObject({ value: { status: 403 } });
+		expect(votes()).toEqual([]);
+	});
+
+	test('renders the page with its times', async () => {
+		profile(ME);
+		const body = rendered(await data());
+		expect(body).toContain("I'm in");
+		expect(body).toContain(`id="slot-${START}"`);
+	});
+});
+
+describe('joining a time', () => {
+	test.each(['tryout', 'member', 'manager'] as const)('is open to a %s', async (tier) => {
+		profile(ME);
+		await site.services.teams.sync.setTier(GUILD, ME, tier, BOSS);
+		expect(await post(join)).toEqual({
+			redirect: `/team/${GUILD}/scrims?at=${START}#slot-${START}`
+		});
+		expect(votes()).toEqual([ME]);
+		expect(await data()).toMatchObject({
+			times: expect.arrayContaining([
+				expect.objectContaining({ start: START, joined: true, myRole: 'vanguard' })
+			])
+		});
+		expect(await post({ ...join, intent: 'leave' }, signedIn, GUILD, '?view=all')).toEqual({
+			redirect: `/team/${GUILD}/scrims?view=all&at=${START}#slot-${START}`
+		});
+		expect(votes()).toEqual([]);
+	});
+
+	test('keeps a member’s two teams apart', async () => {
+		profile(ME);
+		site.discord.join(OTHER_GUILD, ME, 'Pat');
+		await site.services.teams.sync.join(OTHER_GUILD, ME);
+		await post(join);
+		expect(votes(OTHER_GUILD)).toEqual([]);
+		const slot = expect.objectContaining({ start: START, joined: false, filled: 0 });
+		expect(await data(signedIn, OTHER_GUILD)).toMatchObject({
+			times: expect.arrayContaining([slot])
+		});
+		expect(await data(signedIn, GUILD)).toMatchObject({
+			times: expect.arrayContaining([expect.objectContaining({ start: START, filled: 1 })])
+		});
+	});
+
+	test('refuses a time outside the schedule or an unknown action', async () => {
+		profile(ME);
+		expect(await post({ intent: 'join', start: String(NOW) })).toMatchObject({
+			value: { status: 400 }
+		});
+		expect(await post({ intent: 'shout', start: String(START) })).toMatchObject({
+			value: { status: 400 }
+		});
+		expect(votes()).toEqual([]);
+	});
+});
+
+describe('a confirmed scrim', () => {
+	test('shows its roster to Managers only', async () => {
+		confirmedWithMe();
+		expect(await data()).toMatchObject({
+			sessions: null,
+			bookings: [{ id: 1, role: 'vanguard', playerStatus: 'playing' }]
+		});
+		const roster = await data(asBoss);
+		expect(roster).toMatchObject({
+			sessions: [{ id: 1, startsAt: START, short: false }]
+		});
+		expect(JSON.stringify(roster)).toContain('Pat');
+		expect(await post(join)).toMatchObject({ value: { status: 409 } });
+	});
+
+	test('lets a player withdraw and tells the Managers', async () => {
+		confirmedWithMe();
+		const withdraw = { intent: 'withdraw', session: '1' };
+		expect(await post(withdraw, asBoss)).toMatchObject({ value: { status: 409 } });
+		expect(await post(withdraw)).toEqual({ redirect: `/team/${GUILD}/scrims#my-scrims` });
+		expect(lines().filter((line) => line.includes('can no longer play'))).toHaveLength(1);
+		expect(await data()).toMatchObject({ bookings: [{ playerStatus: 'withdrawn' }] });
+		const roster = await data(asBoss);
+		expect(roster).toMatchObject({ sessions: [{ short: true }] });
+		expect(rendered(roster)).toContain('short a player');
+	});
+
+	test('loses a player who is removed from the team on the settings page', async () => {
+		const [other] = confirmedWithMe();
+		await outcome(() =>
+			call(settingsActions.remove, {
+				locals: asBoss,
+				params: { guild: GUILD },
+				request: new Request(`${ORIGIN}/team/${GUILD}/settings`, {
+					method: 'POST',
+					body: new URLSearchParams({ member: other })
+				})
+			})
+		);
+		expect(
+			db.prepare('SELECT status FROM session_players WHERE discord_id = ?').pluck().get(other)
+		).toBe('withdrawn');
+		expect(lines().some((line) => line.includes(`<@${other}> can no longer play`))).toBe(true);
+	});
+
+	test('loses a player who leaves the Discord server', async () => {
+		confirmedWithMe();
+		await site.services.teams.sync.memberLeft(GUILD, playerId(13));
+		expect(lines().some((line) => line.includes('can no longer play'))).toBe(true);
+	});
+});
+
+test('saving a profile makes the scrim round look again', async () => {
+	const changed = vi.spyOn(site.services.scrims, 'changed');
+	const form = new FormData();
+	for (const [key, value] of [
+		['account', site.services.picks.sign(ME, { uid: '555', name: 'Player' })],
+		['time_zone', 'UTC'],
+		['best_role', 'vanguard'],
+		['second_role', ''],
+		['slot', '13']
+	]) {
+		form.append(key, value);
+	}
+	await outcome(() =>
+		call(profileActions.default, {
+			locals: signedIn,
+			params: { game: SCRIM_GAME },
+			request: new Request(`${ORIGIN}/profile/${SCRIM_GAME}`, { method: 'POST', body: form })
+		})
+	);
+	expect(changed).toHaveBeenCalled();
+});

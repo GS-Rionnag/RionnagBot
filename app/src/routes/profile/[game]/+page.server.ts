@@ -41,7 +41,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
 export const actions: Actions = {
 	default: async ({ locals, params, request }) => {
 		const { user, game } = context(locals, params.game);
-		const { db, picks } = getServices();
+		const { db, picks, scrims } = getServices();
 		const refuse = (status: number, errors: SignupErrors) => fail(status, { errors });
 
 		const form = await request.formData();
@@ -56,7 +56,11 @@ export const actions: Actions = {
 			{ discordId: user.discordId, game: game.key, input: parsed.input },
 			Math.floor(Date.now() / 1000)
 		);
-		if (result.ok) redirect(303, '/dashboard?saved=profile');
+		if (result.ok) {
+			// A new role or game account can fill or empty a scrim time.
+			scrims.changed();
+			redirect(303, '/dashboard?saved=profile');
+		}
 		if (result.reason === 'account_taken') {
 			return refuse(409, {
 				account: 'Another player already uses that account. Pick your own.'

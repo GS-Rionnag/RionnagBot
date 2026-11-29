@@ -60,6 +60,8 @@ export interface Config {
 	/** The owner's Discord account. Owner features stay off without it. */
 	ownerDiscordId: string | null;
 	dmRecipients: DmRecipients;
+	/** Whether members who could play are told when an opponent advert appears. */
+	opponentDms: boolean;
 }
 
 function readEnv(path: string, problem: string): Record<string, string | undefined> {
@@ -200,6 +202,7 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		sidecarPort,
 		commandSync: oneOf('COMMAND_SYNC', ['upsert', 'replace', 'off'], 'upsert'),
 		ownerDiscordId,
-		dmRecipients: dmRecipients()
+		dmRecipients: dmRecipients(),
+		opponentDms: oneOf('OPPONENT_DMS', ['true', 'false'], 'true') === 'true'
 	};
 }

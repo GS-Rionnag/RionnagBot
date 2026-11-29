@@ -28,9 +28,11 @@ beforeEach(() => {
 });
 afterEach(() => db.close());
 
-async function pass(options: { now?: number; recipients?: DmRecipients } = {}) {
-	const { now = NOW, recipients = 'all' } = options;
-	planNotifications(db, { now });
+async function pass(
+	options: { now?: number; recipients?: DmRecipients; opponentAlerts?: boolean } = {}
+) {
+	const { now = NOW, recipients = 'all', opponentAlerts = true } = options;
+	planNotifications(db, { now, opponentAlerts });
 	const warn = createWarnOnce(silentLogger);
 	await deliverNotifications({ db, discord, recipients, publicOrigin: SITE, now, warn });
 	await emptyTrash(db, discord, warn);
@@ -76,6 +78,28 @@ describe('opponent found', () => {
 		await pass();
 		expect(discord.dms(here)).toEqual([]);
 		expect(dm(there)).toContain(`${SITE}/team/${OTHER_GUILD}/scrims`);
+	});
+
+	test('says nothing for a team the bot has left, even a blocked one', async () => {
+		const id = addPlayer(db, 1);
+		addOffer(db, '1');
+		db.prepare("UPDATE teams SET status = 'blocked', inactive_since = ? WHERE guild_id = ?")
+			.run(NOW, GUILD);
+		await pass();
+		expect(discord.dms(id)).toEqual([]);
+	});
+
+	test('can be switched off without touching the DMs about booked scrims', async () => {
+		const ids = readyTeam(db);
+		const free = addPlayer(db, 7);
+		addOffer(db, '1', START + 4 * SLOT_SECONDS);
+		await pass({ opponentAlerts: false });
+		expect(sends()).toBe(0);
+		confirm();
+		await pass({ opponentAlerts: false });
+		expect(sends()).toBe(6);
+		expect(discord.dms(free)).toEqual([]);
+		expect(dm(ids[0])).toContain('Scrim confirmed');
 	});
 
 	test('tells a member of two teams about one window only once', async () => {

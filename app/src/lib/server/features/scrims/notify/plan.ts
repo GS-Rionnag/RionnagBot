@@ -60,7 +60,9 @@ function announceOpponents(db: Db, now: number): void {
 		ON CONFLICT DO NOTHING`
 	);
 	const teams = db
-		.prepare("SELECT guild_id FROM teams WHERE status <> 'inactive' ORDER BY created_at, guild_id")
+		.prepare(
+			'SELECT guild_id FROM teams WHERE inactive_since IS NULL ORDER BY created_at, guild_id'
+		)
 		.pluck()
 		.all() as string[];
 	// Earliest first, so the first of several overlapping times is the one announced.
@@ -95,9 +97,12 @@ function includePlayers(db: Db, now: number): void {
 	}
 }
 
-export function planNotifications(db: Db, { now }: { now: number }): void {
+export function planNotifications(
+	db: Db,
+	{ now, opponentAlerts = true }: { now: number; opponentAlerts?: boolean }
+): void {
 	db.transaction(() => {
-		announceOpponents(db, now);
+		if (opponentAlerts) announceOpponents(db, now);
 		includePlayers(db, now);
 	}).immediate();
 }

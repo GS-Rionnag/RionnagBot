@@ -146,6 +146,15 @@ describe('loadConfig', () => {
 	});
 });
 
+describe('scrim settings', () => {
+	test('offer "opponent found" DMs unless they are switched off', () => {
+		expect(load().opponentDms).toBe(true);
+		expect(load({ ...base, OPPONENT_DMS: 'false' }).opponentDms).toBe(false);
+		const error = failure(() => load({ ...base, OPPONENT_DMS: 'sometimes' }));
+		expect(error.message).toContain('OPPONENT_DMS');
+	});
+});
+
 describe('Discord delivery settings', () => {
 	test('send no DM until the owner allows it', () => {
 		expect(load().dmRecipients).toEqual([]);

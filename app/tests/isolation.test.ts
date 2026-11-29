@@ -35,7 +35,8 @@ const config: Config = {
 	sidecarPort: 8101,
 	commandSync: 'upsert',
 	ownerDiscordId: null,
-	dmRecipients: []
+	dmRecipients: [],
+	opponentDms: true
 };
 
 function fixtures() {
