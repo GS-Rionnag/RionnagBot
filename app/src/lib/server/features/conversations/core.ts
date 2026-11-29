@@ -146,6 +146,8 @@ export function createCore(options: {
 			return null;
 		}
 		const opened = store.byId(conversation.id)!;
+		// Its post stopped working while the conversation so far was replayed.
+		if (opened.status !== 'open') return null;
 		await side('owner').forget(person.id);
 		if (options.announce !== false && item.number !== null) {
 			await say(person.id, opened, gotIt({ ...item, number: item.number }), now);

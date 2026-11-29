@@ -208,7 +208,7 @@ Lane 3 notes for lane 7:
   range and team-inactive hooks wired. Next: 4.5 (automation). Nothing half-finished.
 
 ## Lane 5: Conversations
-- [x] 5.1  - [x] 5.2  - [x] 5.3  - [ ] 5.4  - [ ] 5.5  - [ ] 5.6
+- [x] 5.1  - [x] 5.2  - [x] 5.3  - [x] 5.4  - [ ] 5.5  - [ ] 5.6
 
 - 5.1 done: `features/conversations/match.ts` (item numbers and `#n`, clock times in ET or a zone the
   DM names, weekdays, `<t:…>` stamps; ranks, stacks and long sentences are not numbers). Next: 5.2.
@@ -221,6 +221,10 @@ Lane 3 notes for lane 7:
   (relay columns). Intake marks each `dm_inbox` row handled before routing (at most once).
   Next: 5.4 (forum side; intake tests use fake sides). Half-finished: nothing is wired into
   services yet (5.4–5.6).
+- 5.4 done: `conversations/{forum,discord,delivery}.ts` (REST port, posts, webhook relay with one
+  webhook re-creation, ✅/❌ from outbox results, buttons, outreach posts, close and failure
+  handling); tests in `forum-relay.test.ts` with `relay-fake.ts`. Next: 5.5, then wiring the
+  feature (events, buttons, wakes) into services. Half-finished: not wired into the bot yet.
 
 ## Lane 6: Review
 - [ ] findings  - [ ] fixes
