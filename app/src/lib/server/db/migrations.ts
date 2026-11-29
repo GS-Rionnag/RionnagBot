@@ -3,6 +3,7 @@ import { advertAction } from './002-advert-action.ts';
 import { automation } from './003-automation.ts';
 import { conversationRelays } from './004-conversations.ts';
 import { extractionBudget } from './005-extraction-budget.ts';
+import { intakeSessions } from './006-intake-sessions.ts';
 import type { Db } from './index.ts';
 
 /** Append only. The position in this list is the schema version. */
@@ -11,7 +12,8 @@ export const MIGRATIONS: readonly string[] = [
 	advertAction,
 	automation,
 	conversationRelays,
-	extractionBudget
+	extractionBudget,
+	intakeSessions
 ];
 
 export function migrate(db: Db, migrations: readonly string[] = MIGRATIONS): number {
