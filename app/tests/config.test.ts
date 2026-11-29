@@ -192,11 +192,12 @@ describe('advert settings', () => {
 
 	test.each([
 		['ADVERT_CHANNEL_ID', 'the-channel'],
-		['ADVERT_BUMP_MESSAGES', '0'],
-		['ADVERT_MIN_GAP_SECONDS', 'soon'],
-		['ADVERT_SLOWMODE_SECONDS', '-1'],
-		['ADVERT_ITEMS_PER_TEAM', '1.5'],
-		['ADVERT_MAX_CHARS', '2001']
+		// Values unlikely to turn up in the temporary file's path, which the message names.
+		['ADVERT_BUMP_MESSAGES', '000000000'],
+		['ADVERT_MIN_GAP_SECONDS', 'soon-enough'],
+		['ADVERT_SLOWMODE_SECONDS', '-987654'],
+		['ADVERT_ITEMS_PER_TEAM', '1.987654'],
+		['ADVERT_MAX_CHARS', '987654']
 	])('reject a malformed %s (%s) by key name only', (key, value) => {
 		const error = failure(() => load({ ...base, [key]: value }));
 		expect(error.message).toContain(key);
