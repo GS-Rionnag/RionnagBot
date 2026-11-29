@@ -18,13 +18,15 @@ import {
 	type RelayDiscord,
 	type RelayFile
 } from './discord.ts';
-import type { Attachment, Conversation, ConversationStore } from './store.ts';
+import type { Attachment, Conversation, ConversationStore, StoredMessage } from './store.ts';
 
 /** What Discord lets a webhook upload, per file and per message. */
 export const UPLOAD_LIMIT_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 10;
 const CHUNK = 1900;
 const WEBHOOK_NAME = 'Scrim requests';
+/** Sweeps that may try to post a message before it is given up: about ten minutes. */
+const RELAY_ATTEMPTS = 10;
 const EPOCH_MS = 1_420_070_400_000n;
 
 export interface ThreadMessage {
@@ -106,11 +108,18 @@ export function createForumRelay(options: {
 	assistant: { name: string; avatarUrl: string | null };
 	timeZone: string;
 	expirySeconds: number;
+	/** Messages Managers may add while an asked opponent has not answered. */
+	unansweredMessages?: number;
 	wakeSidecar: () => unknown;
 	log: Logger;
 	now: () => number;
 }) {
 	const { db, store, core, discord, scrims, teamLog, assistant, timeZone, log, now } = options;
+	const { unansweredMessages = 2 } = options;
+	/** Messages and conversations being posted right now, which a retry must leave alone. */
+	const posting = new Set<number>();
+	const replaying = new Set<number>();
+	const failures = new Map<number, number>();
 
 	const team = (guildId: string) =>
 		db
@@ -184,7 +193,18 @@ export function createForumRelay(options: {
 	}
 
 	const relay: ForumSide['relay'] = async (conversation, message) => {
-		if (message.relayMessageId || conversation.status !== 'open' || !conversation.threadId) return;
+		if (conversation.status !== 'open' || !conversation.threadId) return;
+		// Read afresh: the replay and a retry may each hold an older copy.
+		if (posting.has(message.id) || store.message(message.id)?.relayMessageId) return;
+		posting.add(message.id);
+		try {
+			await post(conversation, message);
+		} finally {
+			posting.delete(message.id);
+		}
+	};
+
+	async function post(conversation: Conversation, message: StoredMessage): Promise<void> {
 		const fromPerson = message.direction === 'in';
 		const who = fromPerson
 			? {
@@ -229,7 +249,49 @@ export function createForumRelay(options: {
 			store.setMessage(message.id, { status: 'delivered' });
 			void options.wakeSidecar();
 		}
-	};
+	}
+
+	/** A note from the bot in a post, which may itself be out of reach. */
+	async function note(threadId: string, content: string): Promise<void> {
+		try {
+			await discord.send(threadId, { content });
+		} catch (error) {
+			log.warn(`Could not write in a scrim request post (Discord code ${discordCode(error)})`);
+		}
+	}
+
+	/**
+	 * Tries again what the webhook could not take, oldest first so the order holds, and gives a
+	 * message up after enough failures, saying so in the post.
+	 */
+	async function retryUnposted(): Promise<void> {
+		for (const { id } of store.openList('forum')) {
+			if (replaying.has(id)) continue;
+			for (const message of store.messages(id)) {
+				if (message.relayMessageId || message.status !== 'pending') continue;
+				const conversation = store.byId(id)!;
+				if (conversation.status !== 'open' || !conversation.threadId) break;
+				if (posting.has(message.id)) break;
+				await relay(conversation, message);
+				if (store.message(message.id)?.relayMessageId) {
+					failures.delete(message.id);
+					continue;
+				}
+				const failed = (failures.get(message.id) ?? 0) + 1;
+				if (failed < RELAY_ATTEMPTS) {
+					failures.set(message.id, failed);
+					break;
+				}
+				failures.delete(message.id);
+				store.setMessage(message.id, { status: 'failed' });
+				const whose = message.direction === 'in' ? 'their' : 'the assistant’s';
+				await note(
+					conversation.threadId,
+					`Couldn’t post one of ${whose} messages here. It is in the assistant’s DMs.`
+				);
+			}
+		}
+	}
 
 	async function start(conversation: Conversation, item: ConversationItem & { offerUrl?: string }) {
 		const guildId = conversation.guildId!;
@@ -314,10 +376,15 @@ export function createForumRelay(options: {
 		store.setThread(conversation.id, threadId, threadId);
 		teamLog(guildId, `A scrim request conversation opened for <t:${item.startsAt}:F>.`);
 		const opened = store.byId(conversation.id)!;
-		for (const message of store.messages(conversation.id)) {
-			const current = store.byId(conversation.id)!;
-			if (current.status !== 'open') return true;
-			await relay(opened, message);
+		replaying.add(conversation.id);
+		try {
+			for (const message of store.messages(conversation.id)) {
+				const current = store.byId(conversation.id)!;
+				if (current.status !== 'open') break;
+				await relay(opened, message);
+			}
+		} finally {
+			replaying.delete(conversation.id);
 		}
 		return true;
 	}
@@ -368,6 +435,18 @@ export function createForumRelay(options: {
 				.get(guildId, userId)
 		);
 
+	/**
+	 * Whether a team has said all it may to an opponent it asked who has not answered, so one
+	 * request cannot become a stream of unwanted DMs.
+	 */
+	function saidEnough(conversation: Conversation): boolean {
+		// Only a conversation that outreach opened has no listed item.
+		if (conversation.itemNumber !== null) return false;
+		const said = store.messages(conversation.id);
+		// With no answer, everything said is ours: the request itself and the follow-ups.
+		return !said.some((m) => m.direction === 'in') && said.length > unansweredMessages;
+	}
+
 	/** The conversation a button belongs to, if it was pressed in that conversation's post. */
 	function pressed(id: string, press: ButtonPress): Conversation | null {
 		const conversation = store.byId(Number(id));
@@ -382,6 +461,7 @@ export function createForumRelay(options: {
 		start,
 		relay,
 		closed,
+		retryUnposted,
 
 		/** A message in a forum post: Managers' words go to the person. */
 		async onThreadMessage(message: ThreadMessage): Promise<void> {
@@ -395,6 +475,19 @@ export function createForumRelay(options: {
 				filename: name
 			}));
 			if (!content && !attachments.length) return;
+			if (saidEnough(conversation)) {
+				try {
+					await discord.react(message.channelId, message.id, '❌');
+				} catch (error) {
+					log.warn(`Could not mark a message (Discord code ${discordCode(error)})`);
+				}
+				await note(
+					message.channelId,
+					'Not sent: they haven’t answered yet. Until they do, the assistant sends at most ' +
+						`${unansweredMessages} more messages after the first.`
+				);
+				return;
+			}
 			const at = now();
 			db.transaction(() => {
 				const outboxId = enqueue(

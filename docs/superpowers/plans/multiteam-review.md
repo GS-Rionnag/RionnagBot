@@ -72,18 +72,18 @@ finding is fixed, with a test.
   removed and a day later #3 is another team's time. When the first conversation closes, the person's
   DMs go to that other team.
   *Fix:* open a queued number only if the item listed under it was listed before it was queued.
-- [ ] **M6. A team can message a stranger without limit.** `features/conversations/forum.ts:387-426`.
+- [x] **M6. A team can message a stranger without limit.** `features/conversations/forum.ts:387-426`.
   *Scenario:* any server may become a team. After one outreach, every line its Managers write in the
   post is a further DM to a person who has never answered, which gets around "one outreach per person
   per day" and invites a ban of the assistant account.
   *Fix:* until the person has written back, send at most a few follow-ups
   (`OUTREACH_UNANSWERED_MESSAGES`, default 2); refuse more with ❌ and a note.
-- [ ] **M7. Close, Link and End show "This interaction failed".**
+- [x] **M7. Close, Link and End show "This interaction failed".**
   `features/conversations/index.ts:125-159`.
   *Scenario:* these buttons answer only after several Discord calls (lock the post, open the queued
   post and replay it, DM the owner), often longer than the 3 seconds Discord allows.
   *Fix:* defer the reply first, then edit it.
-- [ ] **M8. One failed webhook call loses a message.** `features/conversations/forum.ts:210-218`.
+- [x] **M8. One failed webhook call loses a message.** `features/conversations/forum.ts:210-218`.
   *Scenario:* Discord answers 500 or times out. The DM stays `pending` for ever: not in the post, no ✅,
   nothing tells the team or the person.
   *Fix:* retry unposted messages on the sweep a few times, then say so in the post.

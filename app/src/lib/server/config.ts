@@ -83,6 +83,8 @@ export interface Config {
 		perHour: number;
 		/** The least time between two messages to one person. */
 		personSeconds: number;
+		/** Messages Managers may add while an asked opponent has not answered. */
+		unansweredMessages: number;
 	};
 	/** How long a conversation, or a message to an opponent, may go without activity. */
 	conversationExpirySeconds: number;
@@ -294,7 +296,8 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		},
 		outreach: {
 			perHour: count('OUTREACH_PER_HOUR', 6, 0),
-			personSeconds: count('OUTREACH_PERSON_SECONDS', 86_400)
+			personSeconds: count('OUTREACH_PERSON_SECONDS', 86_400),
+			unansweredMessages: count('OUTREACH_UNANSWERED_MESSAGES', 2, 0)
 		},
 		conversationExpirySeconds: count('CONVERSATION_EXPIRY_SECONDS', 86_400),
 		dms: {
