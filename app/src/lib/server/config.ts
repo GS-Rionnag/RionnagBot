@@ -94,12 +94,24 @@ export interface Config {
 	dms: DmConfig;
 }
 
+/** Reasoning efforts the Codex CLI takes. `ultra` starts sub-agents, so it is not offered. */
+export const CODEX_EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export const CODEX_BACKENDS = ['app-server', 'sdk'] as const;
+
+/** How the Codex CLI, signed in with the owner's ChatGPT subscription, is run. */
+export interface CodexSettings {
+	/** One long-lived `codex app-server`, or `@openai/codex-sdk` with a run for each call. */
+	backend: (typeof CODEX_BACKENDS)[number];
+	executable: string;
+	model: string;
+	effort: (typeof CODEX_EFFORTS)[number];
+	timeoutSeconds: number;
+}
+
 export interface DmConfig {
-	/** Whether unmatched DMs may be classified by AI. Off, or without a key, they go to the owner. */
+	/** Whether unmatched DMs may be classified by AI. Off, they go to the owner. */
 	aiEnabled: boolean;
-	/** Null when unset. Never logged. */
-	openaiApiKey: Secret | null;
-	openaiModel: string;
+	codex: CodexSettings;
 	/** How the assistant is shown when its DMs are mirrored into a forum post. */
 	assistantName: string;
 	assistantAvatarUrl: string | null;
@@ -311,8 +323,13 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		conversationExpirySeconds: count('CONVERSATION_EXPIRY_SECONDS', 86_400),
 		dms: {
 			aiEnabled: oneOf('DM_AI_ENABLED', ['true', 'false'], 'true') === 'true',
-			openaiApiKey: get('OPENAI_API_KEY') ? new Secret(get('OPENAI_API_KEY')) : null,
-			openaiModel: get('OPENAI_MODEL') || 'gpt-6-luna',
+			codex: {
+				backend: oneOf('CODEX_BACKEND', CODEX_BACKENDS, 'app-server'),
+				executable: get('CODEX_EXECUTABLE') || 'codex',
+				model: get('CODEX_MODEL') || 'gpt-6.2-sol',
+				effort: oneOf('CODEX_DM_EFFORT', CODEX_EFFORTS, 'low'),
+				timeoutSeconds: count('CODEX_TIMEOUT_SECONDS', 60, 1, 600)
+			},
 			assistantName: get('ASSISTANT_NAME') || 'Scrim assistant',
 			assistantAvatarUrl: avatarUrl('ASSISTANT_AVATAR_URL'),
 			timeZone: timeZone('DM_TIME_ZONE', 'America/New_York'),

@@ -156,12 +156,17 @@ describe('scrim settings', () => {
 });
 
 describe('DM settings', () => {
-	test('default to the agreed limits, with AI on but no key', () => {
+	test('default to the agreed limits, with AI on through the Codex app-server', () => {
 		const { dms } = load();
 		expect(dms).toMatchObject({
 			aiEnabled: true,
-			openaiApiKey: null,
-			openaiModel: 'gpt-6-luna',
+			codex: {
+				backend: 'app-server',
+				executable: 'codex',
+				model: 'gpt-6.2-sol',
+				effort: 'low',
+				timeoutSeconds: 60
+			},
 			timeZone: 'America/New_York',
 			limits: {
 				aiPerPersonHour: 5,
@@ -175,11 +180,35 @@ describe('DM settings', () => {
 		});
 	});
 
-	test('keep the OpenAI key out of logs', () => {
-		const { dms } = load({ ...base, OPENAI_API_KEY: 'sk-test-value', DM_AI_ENABLED: 'false' });
+	test('read the Codex settings', () => {
+		const { dms } = load({
+			...base,
+			DM_AI_ENABLED: 'false',
+			CODEX_BACKEND: 'SDK',
+			CODEX_EXECUTABLE: 'C:/tools/codex.exe',
+			CODEX_MODEL: 'test-model',
+			CODEX_DM_EFFORT: 'Medium',
+			CODEX_TIMEOUT_SECONDS: '90'
+		});
 		expect(dms.aiEnabled).toBe(false);
-		expect(dms.openaiApiKey?.reveal()).toBe('sk-test-value');
-		expect(JSON.stringify(dms)).not.toContain('sk-test-value');
+		expect(dms.codex).toEqual({
+			backend: 'sdk',
+			executable: 'C:/tools/codex.exe',
+			model: 'test-model',
+			effort: 'medium',
+			timeoutSeconds: 90
+		});
+	});
+
+	test.each([
+		['CODEX_BACKEND', 'api'],
+		['CODEX_DM_EFFORT', 'ultra'],
+		['CODEX_TIMEOUT_SECONDS', '987654'],
+		['CODEX_TIMEOUT_SECONDS', '000']
+	])('reject a malformed %s (%s) by key name only', (key, value) => {
+		const error = failure(() => load({ ...base, [key]: value }));
+		expect(error.message).toContain(key);
+		expect(error.message).not.toContain(`: ${value}`);
 	});
 
 	test('reject a time zone that does not exist', () => {

@@ -42,8 +42,13 @@ const config: Config = {
 	conversationExpirySeconds: 86_400,
 	dms: {
 		aiEnabled: false,
-		openaiApiKey: null,
-		openaiModel: 'gpt-6-luna',
+		codex: {
+			backend: 'app-server',
+			executable: 'codex',
+			model: 'gpt-6.2-sol',
+			effort: 'low',
+			timeoutSeconds: 60
+		},
 		assistantName: 'Scrim assistant',
 		assistantAvatarUrl: null,
 		timeZone: 'America/New_York',
