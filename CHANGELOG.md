@@ -1,5 +1,11 @@
 # Change timeline
 
+## 2026-11-28 - team invite commands
+
+- `/owner-invites` privately lists website join links and stored Discord invites for all active
+  teams. Only the configured bot owner can use it.
+- `/team-invite` privately shows the current server's links to members with its Manager role.
+
 ## 2026-11-29 - conversational DM intake (`mt/converse`, not live)
 
 - Owner decision: the AI may now write replies to people who DM the assistant, with mentions,

@@ -1,7 +1,7 @@
 import { Client, Events, GatewayIntentBits, Routes } from 'discord.js';
 import type { Config } from '../config.ts';
 import type { Logger } from '../log.ts';
-import { restCommandApi, syncCommands, type CommandApi } from './commands.ts';
+import { restCommandApi, syncCommands, syncGuildCommands, type CommandApi } from './commands.ts';
 import type { LoadedFeatures } from './features.ts';
 import { bindFeatureEvents, routeInteraction } from './router.ts';
 
@@ -49,6 +49,9 @@ export async function startBot(options: {
 	client.once(Events.ClientReady, () => {
 		log.info('Gateway connected');
 		void syncCommands(api, features, config.commandSync, log, [...client.guilds.cache.keys()]);
+	});
+	client.on(Events.GuildCreate, (guild) => {
+		if (config.commandSync !== 'off') void syncGuildCommands(api, features, log, guild.id);
 	});
 	client.on(Events.Error, (error) => log.error('Discord client error', error));
 

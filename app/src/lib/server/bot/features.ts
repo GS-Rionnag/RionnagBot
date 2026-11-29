@@ -1,10 +1,10 @@
-/** The bot's features: command names are global, component names belong to one feature. */
-import type { ComponentHandler, Feature, FeatureKey, GlobalCommand } from './types.ts';
+/** The bot's features: command names are unique, component names belong to one feature. */
+import type { BotCommand, ComponentHandler, Feature, FeatureKey } from './types.ts';
 
 export interface LoadedFeatures {
 	features: Feature[];
 	/** By command name. */
-	commands: ReadonlyMap<string, GlobalCommand>;
+	commands: ReadonlyMap<string, BotCommand>;
 	/** By `<feature>:<name>`. */
 	components: ReadonlyMap<string, ComponentHandler>;
 }
@@ -16,7 +16,7 @@ function add<T>(map: Map<string, T>, key: string, value: T, what: string): void 
 
 export function loadFeatures(features: Feature[]): LoadedFeatures {
 	const keys = new Map<string, Feature>();
-	const commands = new Map<string, GlobalCommand>();
+	const commands = new Map<string, BotCommand>();
 	const components = new Map<string, ComponentHandler>();
 	for (const feature of features) {
 		add(keys, feature.key, feature, 'feature');

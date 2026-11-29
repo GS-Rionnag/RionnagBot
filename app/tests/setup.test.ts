@@ -454,6 +454,59 @@ describe('the /setup command', () => {
 	});
 });
 
+describe('invite commands', () => {
+	const OTHER = '200000000000000002';
+	const BLOCKED = '200000000000000003';
+	const publicOrigin = 'https://esports.example';
+
+	beforeEach(async () => {
+		await run();
+		for (const [guildId, name] of [[OTHER, 'Other team'], [BLOCKED, 'Blocked team']]) {
+			teams.store.upsert({
+				guildId,
+				name,
+				game: GAME,
+				rankMin: 'Diamond I',
+				rankMax: 'Grandmaster III',
+				createdBy: OWNER
+			});
+			teams.store.saveResources(guildId, { managerRoleId: `manager-${guildId}` });
+		}
+		teams.store.setBlocked(BLOCKED, true);
+	});
+
+	async function reply(name: string, userId: string, roles: string[] = [], guildId = GUILD) {
+		const command = teamsFeature(teams, { publicOrigin, ownerDiscordId: OWNER }).commands
+			.find(({ definition }) => definition.name === name)!;
+		const respond = vi.fn();
+		await command.execute({ guildId, user: { id: userId }, member: { roles }, reply: respond } as never);
+		expect(respond).toHaveBeenCalledOnce();
+		const answer = respond.mock.calls[0][0] as { content: string; flags: MessageFlags };
+		expect(answer.flags).toBe(MessageFlags.Ephemeral);
+		return answer.content;
+	}
+
+	test('only the bot owner sees all active team links', async () => {
+		const denied = await reply('owner-invites', RUNNER, [team().managerRoleId!]);
+		expect(denied).toBe('Only the bot owner can use this command.');
+		const links = await reply('owner-invites', OWNER);
+		expect(links).toContain(team().inviteCode);
+		expect(links).toContain(team().discordInviteUrl);
+		expect(links).toContain(teams.store.get(OTHER)!.inviteCode);
+		expect(links).not.toContain(teams.store.get(BLOCKED)!.inviteCode);
+	});
+
+	test('the manager role grants access only in its own server', async () => {
+		const managerRole = team().managerRoleId!;
+		const links = await reply('team-invite', RUNNER, [managerRole]);
+		expect(links).toContain(team().inviteCode);
+		expect(links).toContain(team().discordInviteUrl);
+		expect(links).not.toContain(teams.store.get(OTHER)!.inviteCode);
+		expect(await reply('team-invite', RUNNER, [managerRole], OTHER)).toContain('Only this server');
+		expect(await reply('team-invite', OWNER)).toContain('Only this server');
+	});
+});
+
 describe('the team log poster', () => {
 	const posted = () => server().posted.map(({ content }) => content);
 	const lines = () =>

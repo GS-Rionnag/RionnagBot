@@ -43,11 +43,11 @@ export async function routeInteraction(
 		const answer = (text: string) =>
 			run(interaction, `/${name}`, () => interaction.reply(privately(text)), log);
 		const command = loaded.commands.get(name);
-		// Commands are global. One registered to a server is a leftover of the old design.
-		if (!command || interaction.commandGuildId) {
+		const registeredGuild = command?.scope === 'guild' ? interaction.guildId : null;
+		if (!command || interaction.commandGuildId !== registeredGuild) {
 			return answer('This command is no longer available.');
 		}
-		if (!interaction.guildId && command.definition.dm_permission !== true) {
+		if (!interaction.guildId && (command.scope === 'guild' || command.definition.dm_permission !== true)) {
 			return answer('Use this command in a server.');
 		}
 		return run(interaction, `/${name}`, () => command.execute(interaction), log);

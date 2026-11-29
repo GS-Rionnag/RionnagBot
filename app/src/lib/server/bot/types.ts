@@ -10,8 +10,9 @@ import type {
 
 export type FeatureKey = 'uwuify' | 'teams' | 'scrims' | 'conversations' | 'owner';
 
-export interface GlobalCommand {
-	/** Registered globally. `dm_permission` is false unless the definition sets it. */
+export interface BotCommand {
+	/** Defaults to global registration. Guild commands are registered in each installed guild. */
+	scope?: 'guild';
 	definition: RESTPostAPIChatInputApplicationCommandsJSONBody;
 	execute(interaction: ChatInputCommandInteraction): unknown;
 }
@@ -30,7 +31,7 @@ export interface Feature {
 	key: FeatureKey;
 	intents: GatewayIntentBits[];
 	partials?: Partials[];
-	commands: GlobalCommand[];
+	commands: BotCommand[];
 	components: ComponentHandler[];
 	events: FeatureEvents;
 }

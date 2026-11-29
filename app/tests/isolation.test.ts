@@ -189,6 +189,17 @@ describe('interaction routing', () => {
 		expect(calls.uwuCommand).not.toHaveBeenCalled();
 	});
 
+	test('runs a guild command only with the same invoking and registering guild', async () => {
+		const { loaded, calls } = fixtures();
+		const scoped = withGuildCommand(loaded, calls.adminCommand);
+		await route(scoped, command(GUILD, 'team-invite', GUILD));
+		for (const rejected of [command(GUILD, 'team-invite', OTHER_GUILD), command(GUILD, 'team-invite')]) {
+			await route(scoped, rejected);
+			expect(rejected.reply).toHaveBeenCalledWith(privately(/no longer available/i));
+		}
+		expect(calls.adminCommand).toHaveBeenCalledTimes(1);
+	});
+
 	test('sends a component only to the feature it names, in servers and DMs', async () => {
 		const { loaded, calls } = fixtures();
 		expect(await route(loaded, component(GUILD, componentId('uwuify', 'x', '7')))).toBe('handled');
@@ -260,14 +271,27 @@ describe('gateway events', () => {
 	});
 });
 
+function withGuildCommand(loaded: ReturnType<typeof loadFeatures>, execute = vi.fn()) {
+	return {
+		...loaded,
+		commands: new Map(loaded.commands).set('team-invite', {
+			scope: 'guild',
+			definition: { name: 'team-invite', description: 'Show team invites' },
+			execute
+		})
+	};
+}
+
 function fakeApi(guildCommands: Record<string, string[]> = {}) {
 	const guilds = new Map(Object.entries(guildCommands));
 	return {
 		guilds,
 		upsert: vi.fn<CommandApi['upsert']>().mockResolvedValue(undefined),
+		upsertGuild: vi.fn<CommandApi['upsertGuild']>().mockResolvedValue(undefined),
 		replace: vi.fn<CommandApi['replace']>().mockResolvedValue(undefined),
-		clearGuild: vi.fn<CommandApi['clearGuild']>(async (guildId) => {
-			guilds.delete(guildId);
+		replaceGuild: vi.fn<CommandApi['replaceGuild']>(async (guildId, bodies) => {
+			if (bodies.length) guilds.set(guildId, bodies.map(({ name }) => name));
+			else guilds.delete(guildId);
 		})
 	};
 }
@@ -282,7 +306,22 @@ describe('command sync', () => {
 			['admin', true]
 		]);
 		expect(api.replace).not.toHaveBeenCalled();
-		expect(api.clearGuild).not.toHaveBeenCalled();
+		expect(api.replaceGuild).not.toHaveBeenCalled();
+	});
+
+	test.each(['upsert', 'replace'] as const)('installs guild commands in each guild in %s mode', async (mode) => {
+		const { loaded } = fixtures();
+		const api = fakeApi();
+		const scoped = withGuildCommand(loaded);
+		const body = scoped.commands.get('team-invite')!.definition;
+		await syncCommands(api, scoped, mode, silentLogger, [GUILD, OTHER_GUILD]);
+		if (mode === 'upsert') {
+			expect(api.upsertGuild.mock.calls).toEqual([[GUILD, body], [OTHER_GUILD, body]]);
+			expect(api.upsert.mock.calls.map(([definition]) => definition.name)).not.toContain('team-invite');
+		} else {
+			expect(api.replaceGuild.mock.calls).toEqual([[GUILD, [body]], [OTHER_GUILD, [body]]]);
+			expect(api.replace.mock.calls[0][0].map(({ name }) => name)).not.toContain('team-invite');
+		}
 	});
 
 	test('replace sets the global list exactly and removes old server commands', async () => {
@@ -300,22 +339,22 @@ describe('command sync', () => {
 		const api = fakeApi({ [GUILD]: ['site'] });
 		api.replace.mockRejectedValueOnce(new Error('unavailable'));
 		await syncCommands(api, loaded, 'replace', silentLogger, [GUILD]);
-		expect(api.clearGuild).not.toHaveBeenCalled();
+		expect(api.replaceGuild).not.toHaveBeenCalled();
 	});
 
 	test('one server that cannot be cleared does not stop the others', async () => {
 		const { loaded } = fixtures();
 		const api = fakeApi({ [OTHER_GUILD]: ['site'] });
-		api.clearGuild.mockRejectedValueOnce(new Error('Missing Access'));
+		api.replaceGuild.mockRejectedValueOnce(new Error('Missing Access'));
 		await syncCommands(api, loaded, 'replace', silentLogger, [GUILD, OTHER_GUILD]);
-		expect(api.clearGuild).toHaveBeenCalledTimes(2);
+		expect(api.replaceGuild).toHaveBeenCalledTimes(2);
 	});
 
 	test('off calls nothing', async () => {
 		const { loaded } = fixtures();
 		const api = fakeApi();
 		await syncCommands(api, loaded, 'off', silentLogger, [GUILD]);
-		for (const call of [api.upsert, api.replace, api.clearGuild]) expect(call).not.toHaveBeenCalled();
+		for (const call of [api.upsert, api.upsertGuild, api.replace, api.replaceGuild]) expect(call).not.toHaveBeenCalled();
 	});
 
 	test('one rejected command does not stop the next', async () => {
@@ -340,9 +379,11 @@ describe('command sync', () => {
 			options: [{ type: ApplicationCommandOptionType.User as const, name: 'u', description: 'u' }]
 		};
 		await api.upsert(body);
+		await api.upsertGuild(GUILD, body);
 		await api.replace([body]);
-		await api.clearGuild(GUILD);
+		await api.replaceGuild(GUILD, []);
 		expect(rest.post).toHaveBeenCalledWith(Routes.applicationCommands(config.clientId), { body });
+		expect(rest.post).toHaveBeenCalledWith(Routes.applicationGuildCommands(config.clientId, GUILD), { body });
 		expect(rest.put.mock.calls).toEqual([
 			[Routes.applicationCommands(config.clientId), { body: [body] }],
 			[Routes.applicationGuildCommands(config.clientId, GUILD), { body: [] }]
@@ -363,14 +404,15 @@ describe('bot client', () => {
 		await client.destroy();
 	});
 
-	test('wires routing, events and global command sync', async () => {
+	test('wires routing, events and command sync when the bot starts or joins a guild', async () => {
 		const { loaded, calls } = fixtures();
+		const scoped = withGuildCommand(loaded);
 		const api = fakeApi({ [GUILD]: ['site'] });
-		const client = createClient(loaded);
+		const client = createClient(scoped);
 		const login = vi.spyOn(client, 'login').mockResolvedValue('fake-token');
 		const identity = vi.spyOn(client.rest, 'get').mockResolvedValue({ id: config.clientId });
 		const bot = await startBot({
-			config: { ...config, commandSync: 'replace' }, features: loaded, log: silentLogger, client, api
+			config: { ...config, commandSync: 'replace' }, features: scoped, log: silentLogger, client, api
 		});
 		expect(identity).toHaveBeenCalledWith(Routes.oauth2CurrentApplication());
 		expect(identity.mock.invocationCallOrder[0]).toBeLessThan(login.mock.invocationCallOrder[0]);
@@ -381,7 +423,12 @@ describe('bot client', () => {
 		client.emit(Events.ClientReady, { application: { id: config.clientId } } as never);
 		await settle();
 		expect(api.replace).toHaveBeenCalledTimes(1);
-		expect(api.clearGuild.mock.calls).toEqual([[GUILD]]);
+		const body = scoped.commands.get('team-invite')!.definition;
+		expect(api.replaceGuild.mock.calls).toEqual([[GUILD, [body]]]);
+
+		client.emit(Events.GuildCreate, { id: OTHER_GUILD } as never);
+		await settle();
+		expect(api.upsertGuild.mock.calls).toEqual([[OTHER_GUILD, body]]);
 
 		client.emit(Events.InteractionCreate, asInteraction(command(GUILD, 'uwuify')));
 		client.emit(Events.MessageCreate, { guildId: GUILD } as never);

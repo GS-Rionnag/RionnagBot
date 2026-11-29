@@ -150,6 +150,7 @@ async function start(options: StartOptions) {
 					log: botLog,
 					teams,
 					publicOrigin: config.publicOrigin,
+					ownerDiscordId: config.ownerDiscordId,
 					conversations: conversations.feature
 				})
 			);

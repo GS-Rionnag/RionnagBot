@@ -4,7 +4,9 @@
  */
 import {
 	ApplicationCommandOptionType,
+	escapeMarkdown,
 	GatewayIntentBits,
+	type InteractionReplyOptions,
 	MessageFlags,
 	Partials
 } from 'discord.js';
@@ -19,7 +21,7 @@ import { createTeamHooks } from './hooks.ts';
 import { createLifecycle } from './lifecycle.ts';
 import { createLogPoster } from './poster.ts';
 import { createSetup, type SetupResult } from './setup.ts';
-import { createTeamStore } from './store.ts';
+import { createTeamStore, type Team } from './store.ts';
 import { createRoleSync } from './sync.ts';
 
 const POST_EVERY_MS = 5_000;
@@ -88,6 +90,12 @@ export type Teams = ReturnType<typeof createTeams>;
 
 export const inviteLink = (publicOrigin: string, code: string) => `${publicOrigin}/?invite=${code}`;
 
+function teamInvites(team: Team, publicOrigin: string): string {
+	const website = `Team join link: <${inviteLink(publicOrigin, team.inviteCode)}>`;
+	const discord = team.discordInviteUrl ? `<${team.discordInviteUrl}>` : 'Unavailable';
+	return `${website}\nDiscord invite: ${discord}`;
+}
+
 function setupReply(result: SetupResult, publicOrigin: string): string {
 	if (result.ok) {
 		const { rankMin, rankMax, inviteCode } = result.team;
@@ -110,7 +118,14 @@ const rankOption = (name: string, description: string) => ({
 	autocomplete: true
 });
 
-export function teamsFeature(teams: Teams, options: { publicOrigin: string }): Feature {
+export function teamsFeature(
+	teams: Teams,
+	options: { publicOrigin: string; ownerDiscordId?: string | null }
+): Feature {
+	const privateReply = {
+		flags: MessageFlags.Ephemeral,
+		allowedMentions: { parse: [] }
+	} satisfies InteractionReplyOptions;
 	return {
 		key: 'teams',
 		// Guild Members is privileged: it must be enabled in the Developer Portal.
@@ -151,6 +166,70 @@ export function teamsFeature(teams: Teams, options: { publicOrigin: string }): F
 						content: setupReply(result, options.publicOrigin),
 						allowedMentions: { parse: [] }
 					});
+				}
+			},
+			{
+				scope: 'guild',
+				definition: {
+					name: 'owner-invites',
+					description: 'List invite links for all active teams (bot owner only)'
+				},
+				async execute(interaction) {
+					if (interaction.user.id !== options.ownerDiscordId) {
+						await interaction.reply({
+							...privateReply,
+							content: 'Only the bot owner can use this command.'
+						});
+						return;
+					}
+					const links = teams.store
+						.all()
+						.filter((team) => team.status === 'active' && team.inactiveSince === null)
+						.map((team) => {
+							const name = escapeMarkdown(team.name.replace(/\s+/g, ' '));
+							return `${name} (${team.guildId})\n${teamInvites(team, options.publicOrigin)}`;
+						})
+						.join('\n\n');
+					if (links.length > 2_000) {
+						await interaction.reply({
+							...privateReply,
+							content: 'Invite links for all active teams',
+							files: [{ attachment: Buffer.from(links, 'utf8'), name: 'team-invites.txt' }]
+						});
+						return;
+					}
+					await interaction.reply({
+						...privateReply,
+						content: links || 'No active teams have been set up.'
+					});
+				}
+			},
+			{
+				scope: 'guild',
+				definition: {
+					name: 'team-invite',
+					description: 'Show this server’s team invite links (Manager only)'
+				},
+				async execute(interaction) {
+					const { guildId, member } = interaction;
+					if (!guildId) return;
+					const team = teams.store.get(guildId);
+					const roleId = team?.managerRoleId;
+					const roles = member?.roles;
+					const isManager = roleId && roles &&
+						(Array.isArray(roles) ? roles.includes(roleId) : roles.cache.has(roleId));
+					if (!isManager || !team) {
+						await interaction.reply({
+							...privateReply,
+							content: 'Only this server’s Managers can use this command.'
+						});
+						return;
+					}
+					const content =
+						team.status === 'active' && team.inactiveSince === null
+							? teamInvites(team, options.publicOrigin)
+							: 'This team’s invite links are unavailable.';
+					await interaction.reply({ ...privateReply, content });
 				}
 			}
 		],
