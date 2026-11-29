@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import discord
 
 from sidecar.account import AttachmentError, SentMessage, Unconfirmed
-from sidecar.outbox import Outbox
+from sidecar.outbox import Outbox, SendGate
 from sidecar.store import open_store
 from sidecar.tests.support import migrate
 
@@ -99,10 +99,10 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
         self.now = NOW
         self.outbox = self.make()
 
-    def make(self, *, send_enabled=True, advert_channel=int(ADVERTS)):
+    def make(self, *, send_enabled=True, advert_channel=int(ADVERTS), gate=None):
         return Outbox(
             self.store, self.account, self.link, send_enabled=send_enabled,
-            advert_channel=advert_channel, clock=lambda: self.now,
+            advert_channel=advert_channel, gate=gate, clock=lambda: self.now,
         )
 
     def add(self, kind, payload, status="queued", updated_at=NOW):
@@ -366,7 +366,6 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
             ("advert_post", "send", refused(discord.Forbidden, 403), ("failed", "forbidden")),
             ("advert_edit", "edit", refused(discord.NotFound, 404), ("failed", "not_found")),
             ("advert_delete", "delete", refused(discord.NotFound, 404), ("done", None)),
-            ("dm_send", "send", captcha(), ("failed", "captcha_required")),
             ("dm_send", "send", refused(discord.HTTPException, 400), ("failed", "http_400")),
         )
         for kind, name, error, expected in cases:
@@ -376,6 +375,45 @@ class OutboxTest(unittest.IsolatedAsyncioTestCase):
                 self.account.errors[name] = [error]
                 self.assertIsNone(await self.outbox.drain())
                 self.assertEqual(self.state(row), expected)
+
+    async def test_a_captcha_stops_all_sending(self):
+        first, second, advert = self.dm(), self.dm("later", "n2"), self.advert()
+        self.account.errors["send"] = [captcha()]
+        self.assertIsNone(await self.outbox.drain())
+        self.assertEqual(self.state(first), ("failed", "captcha_required"))
+        calls = len(self.account.calls)
+        self.assertIsNone(await self.outbox.drain())
+        self.assertEqual(len(self.account.calls), calls)
+        self.assertEqual([self.state(row) for row in (second, advert)], [("queued", None)] * 2)
+        self.assertEqual(self.link.topics, ["outbox"])
+
+    async def test_a_captcha_on_a_message_request_stops_all_sending(self):
+        first, second = self.dm(), self.dm("later", "n2")
+        self.account.errors["dm_channel"] = [captcha()]
+        await self.outbox.drain()
+        self.assertEqual(self.state(first), ("failed", "captcha_required"))
+        self.assertEqual(self.state(second), ("queued", None))
+        self.assertEqual(self.names(), ["dm_channel"])
+
+    async def test_a_captcha_while_checking_a_send_stops_all_sending(self):
+        first, second = self.dm(status="uncertain"), self.dm("later", "n2")
+        self.account.errors["history"] = [captcha()]
+        await self.outbox.drain()
+        # The checked send may have arrived, so the next waiting row tells the app instead.
+        self.assertEqual(self.state(first), ("failed", "unconfirmed"))
+        self.assertEqual(self.state(second), ("failed", "captcha_required"))
+        self.assertEqual(self.names(), ["dm_channel", "history"])
+
+    async def test_a_captcha_seen_elsewhere_is_told_to_the_app_on_one_row(self):
+        gate = SendGate()
+        self.outbox = self.make(gate=gate)
+        first, second = self.dm(), self.dm("later", "n2")
+        gate.pause()
+        await self.outbox.drain()
+        await self.outbox.drain()
+        self.assertEqual(self.state(first), ("failed", "captcha_required"))
+        self.assertEqual(self.state(second), ("queued", None))
+        self.assertEqual((self.account.calls, self.link.topics), ([], ["outbox"]))
 
     async def test_adverts_go_only_to_the_configured_channel(self):
         rows = [

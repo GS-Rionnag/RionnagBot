@@ -18,7 +18,7 @@ from .extraction import Extractor
 from .fallback import configured_fallback
 from .instance import SingleInstance
 from .link import Link
-from .outbox import Outbox
+from .outbox import Outbox, SendGate
 from .search import start_search
 from .store import open_store
 
@@ -95,18 +95,19 @@ async def run(args, settings):
             extractor = Extractor(store, configured_fallback(settings) if settings.sources else None)
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http:
                 link = Link(settings.link_secret, settings.node_link_port, http)
+                gate = SendGate()
                 gateway = Gateway(
                     collector,
                     AdvertActivity(store, link, settings.advert_channel),
                     DirectMessages(
                         store, link, source_guild=settings.dm_source_guild,
-                        cache_seconds=settings.dm_mutual_cache_seconds,
+                        cache_seconds=settings.dm_mutual_cache_seconds, on_captcha=gate.pause,
                     ),
                 )
                 async with gateway, asyncio.TaskGroup() as tasks:
                     outbox = Outbox(
                         store, Account(gateway, http), link, send_enabled=settings.send_enabled,
-                        advert_channel=settings.advert_channel,
+                        advert_channel=settings.advert_channel, gate=gate,
                     )
                     tasks.create_task(connect(gateway, settings.user_token))
                     tasks.create_task(outbox.run(gateway.wait_until_ready, outbox_wake))

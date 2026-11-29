@@ -125,10 +125,25 @@ export function createConversations(options: {
 		await forum.retryUnposted();
 	}
 
+	const lastCaptcha = () =>
+		db
+			.prepare(`SELECT COALESCE(MAX(id), 0) FROM sidecar_outbox WHERE error = 'captcha_required'`)
+			.pluck()
+			.get() as number;
+	let captchaTold = lastCaptcha();
+
 	/** Applies send outcomes; queued DMs and reactions that waited too long fail first. */
 	async function settle(): Promise<void> {
 		expireQueued(db, now());
 		await delivery.settle();
+		const captcha = lastCaptcha();
+		if (captcha <= captchaTold) return;
+		captchaTold = captcha;
+		// The sidecar sends nothing more until someone restarts it.
+		await owner.tell(
+			'Discord asked the assistant account for a captcha, so it has stopped sending. ' +
+				'Solve it in that account, then restart the sidecar.'
+		);
 	}
 
 	async function answer(

@@ -94,13 +94,33 @@ def rate_limited(error):
     )
 
 
+class SendGate:
+    """Closed until the sidecar restarts once Discord asks the account for a captcha.
+
+    Going on acting after that is what gets an account banned.
+    """
+
+    def __init__(self):
+        self.paused = False
+        # Whether a failed row has told the app.
+        self.reported = False
+
+    def pause(self):
+        if not self.paused:
+            self.paused = True
+            log.error("Discord asked the account for a captcha. Nothing more is sent until "
+                      "the sidecar restarts.")
+
+
 class Outbox:
-    def __init__(self, store, account, link, *, send_enabled, advert_channel, clock=time):
+    def __init__(self, store, account, link, *, send_enabled, advert_channel, gate=None,
+                 clock=time):
         self.store = store
         self.account = account
         self.link = link
         self.send_enabled = send_enabled
         self.advert_channel = advert_channel
+        self.gate = gate or SendGate()
         self.clock = clock
         self.attempts = Counter()
         self.not_before = {}
@@ -136,7 +156,7 @@ class Outbox:
         statuses = "'queued', 'uncertain'" if self.send_enabled else "'uncertain'"
         query = f"SELECT * FROM sidecar_outbox WHERE status IN ({statuses}) ORDER BY id LIMIT 1"
         # A waiting row holds back the rows behind it, so actions happen in the order queued.
-        while row := self.store.db.execute(query).fetchone():
+        while not self.gate.paused and (row := self.store.db.execute(query).fetchone()):
             wait = self.not_before.get(row["id"], 0) - self.clock()
             if wait > 0:
                 return wait
@@ -144,7 +164,26 @@ class Outbox:
                 await self.attempt(row)
             else:
                 await self.reconcile(row)
+        if self.gate.paused:
+            await self.report_pause()
         return None
+
+    async def report_pause(self):
+        """Fail the oldest waiting row if no row has told the app why sending stopped."""
+        if self.gate.reported or not self.send_enabled:
+            return
+        row = self.store.db.execute(
+            "SELECT * FROM sidecar_outbox WHERE status = 'queued' ORDER BY id LIMIT 1"
+        ).fetchone()
+        if row:
+            self.gate.reported = True
+            await self.finish(row, "failed", error="captcha_required")
+
+    def captcha(self, error):
+        if isinstance(error, discord.CaptchaRequired):
+            self.gate.pause()
+            # The row in hand carries the news.
+            self.gate.reported = True
 
     async def attempt(self, row):
         kind, claimed = row["kind"], False
@@ -155,6 +194,7 @@ class Outbox:
             claimed = True
             result = await action()
         except Exception as error:
+            self.captcha(error)
             code = refusal(kind, error)
             if code == "done":
                 await self.finish(row, "done", result={})
@@ -191,6 +231,9 @@ class Outbox:
                 channel, claimed_at - HISTORY_BEFORE, claimed_at + HISTORY_AFTER
             )
         except Exception as error:
+            # A captcha here fails the row as unconfirmed; the next waiting row reports it.
+            if isinstance(error, discord.CaptchaRequired):
+                self.gate.pause()
             log.warning("Could not check a send (%s)", type(error).__name__)
             if refusal(kind, error) or not self.wait(row):
                 await self.finish(row, "failed", error="unconfirmed")

@@ -87,7 +87,7 @@ finding is fixed, with a test.
   *Scenario:* Discord answers 500 or times out. The DM stays `pending` for ever: not in the post, no ✅,
   nothing tells the team or the person.
   *Fix:* retry unposted messages on the sweep a few times, then say so in the post.
-- [ ] **M9. A captcha does not stop sending** (coordinator item). `sidecar/outbox.py:74-82,133-147`,
+- [x] **M9. A captcha does not stop sending** (coordinator item). `sidecar/outbox.py:74-82,133-147`,
   `sidecar/dms.py:78`.
   *Scenario:* Discord asks the account for a captcha. That row fails and the queue goes on sending,
   the pattern most likely to get the account banned. Nobody is told.

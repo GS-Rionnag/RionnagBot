@@ -23,11 +23,13 @@ REMEMBERED = 1000
 
 
 class DirectMessages:
-    def __init__(self, store, link, *, source_guild, cache_seconds, clock=time, sleep=asyncio.sleep):
+    def __init__(self, store, link, *, source_guild, cache_seconds, on_captcha=lambda: None,
+                 clock=time, sleep=asyncio.sleep):
         self.store = store
         self.link = link
         self.source_guild = source_guild
         self.cache_seconds = cache_seconds
+        self.on_captcha = on_captcha
         self.clock = clock
         self.sleep = sleep
         self.checked = {}  # user ID -> (good until, is a member)
@@ -76,6 +78,7 @@ class DirectMessages:
             except (discord.NotFound, discord.Forbidden):
                 found = False  # Discord shows no profile for someone with nothing in common.
             except discord.CaptchaRequired:
+                self.on_captcha()
                 break  # Asking again would only draw more attention to the account.
             except (discord.HTTPException, RequestsError, OSError, TimeoutError) as error:
                 log.warning("Could not check a sender (%s)", type(error).__name__)

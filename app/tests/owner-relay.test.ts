@@ -111,6 +111,29 @@ function press(customId: string, userId: string, channelId: string, guildId: str
 	return { steps, done: button.execute(interaction as never, args) };
 }
 
+describe('a captcha on the assistant account', () => {
+	const fail = (error: string) =>
+		db
+			.prepare(
+				`INSERT INTO sidecar_outbox(kind, payload, status, error, created_at, updated_at)
+				VALUES ('dm_send', '{}', 'failed', ?, ?, ?)`
+			)
+			.run(error, clock, clock);
+
+	test('is told to the owner once', async () => {
+		fail('dm_closed');
+		await conversations.settle();
+		expect(toOwner()).toEqual([]);
+		fail('captcha_required');
+		await conversations.settle();
+		await conversations.settle();
+		expect(toOwner().map((s) => s.message.content)).toEqual([
+			'Discord asked the assistant account for a captcha, so it has stopped sending. ' +
+				'Solve it in that account, then restart the sidecar.'
+		]);
+	});
+});
+
 describe('buttons that take a while', () => {
 	// Discord gives three seconds for the first answer.
 	test('Close is acknowledged before the post is worked on', async () => {

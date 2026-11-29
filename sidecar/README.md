@@ -112,7 +112,7 @@ history check holds back the rows behind it. IDs in payloads and results are str
 | --- | --- |
 | `dm_closed` | the person does not accept the DM (Discord 403) |
 | `forbidden`, `not_found`, `http_<status>` | Discord refused the action |
-| `captcha_required` | Discord asked the account for a captcha |
+| `captcha_required` | Discord asked the account for a captcha; sending is now paused |
 | `not_delivered` | history showed the message never arrived |
 | `unconfirmed` | history could not be read, so it may or may not have arrived |
 | `unavailable` | retries ran out before anything was sent (about 9 minutes) |
@@ -121,6 +121,12 @@ history check holds back the rows behind it. IDs in payloads and results are str
 | `invalid_payload` | the payload was malformed |
 
 Deleting a message that is already gone counts as `done`.
+
+A captcha, on a send, a message request or a sender check, pauses the whole queue until the sidecar
+restarts: nothing more is sent, reacted, edited or looked up. One row fails with `captcha_required`
+so the app can tell the owner (after a captcha on a sender check, that is the oldest waiting row);
+the rest stay queued, where the app expires old messages after an hour. Solve the captcha in the
+account, then restart through the supervisor.
 
 ## Scrim collection
 
