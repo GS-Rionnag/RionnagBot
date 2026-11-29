@@ -16,6 +16,8 @@ export const confirmItem = (item: Listed) =>
 
 export const ownerRequested = 'Requesting a link with the owner, please wait for a reply.';
 
+export const ownerLinked = 'Owner conversation linked. Messages are not AI for now.';
+
 /** Discord's limit for a message. */
 const MESSAGE_LIMIT = 2000;
 

@@ -93,6 +93,7 @@ const outbox = (kind: string) =>
 /** What the assistant has been asked to send, in order. */
 const sent = () => outbox('dm_send').map((row) => row.payload.content as string);
 const ASKED_OWNER = 'Requesting a link with the owner, please wait for a reply.';
+const LINKED = 'Owner conversation linked. Messages are not AI for now.';
 
 async function link(personId: string) {
 	return conversations.owner.press('link', personId, OWNER);
@@ -258,6 +259,19 @@ describe('notices', () => {
 });
 
 describe('a linked conversation', () => {
+	test('tells the person, once, that the owner is linked', async () => {
+		await dm(ALICE, 'hello');
+		await link(ALICE);
+		await link(ALICE);
+		expect(sent()).toEqual([ASKED_OWNER, LINKED]);
+		const told = outbox('dm_send').at(-1)!;
+		expect(told.payload.user_id).toBe(ALICE);
+		// It is part of the conversation, and not passed back to the owner as theirs.
+		const { id } = conversations.store.openFor(ALICE)!;
+		expect(conversations.store.messages(id).at(-1)!.content).toBe(LINKED);
+		expect(toOwner().map((s) => s.message.content)).not.toContain(LINKED);
+	});
+
 	test('relays both ways with ticks; // notes stay', async () => {
 		const first = await dm(ALICE, 'hello');
 		expect(await link(ALICE)).toContain('Linked with Alice');
@@ -281,7 +295,7 @@ describe('a linked conversation', () => {
 		await owner('o1', 'hi, what do you need?');
 		await owner('o2', '// looks like a recruit');
 		const sends = outbox('dm_send').slice(-1);
-		expect(sent()).toEqual([ASKED_OWNER, 'hi, what do you need?']);
+		expect(sent()).toEqual([ASKED_OWNER, LINKED, 'hi, what do you need?']);
 		expect(sends[0].payload.user_id).toBe(ALICE);
 		db.prepare(`UPDATE sidecar_outbox SET status = 'done', updated_at = ? WHERE id = ?`).run(clock, sends[0].id);
 		await conversations.settle();
@@ -298,7 +312,7 @@ describe('a linked conversation', () => {
 			content: 'relay me',
 			attachments: []
 		});
-		expect(sent()).toEqual([ASKED_OWNER]);
+		expect(sent()).toEqual([ASKED_OWNER, LINKED]);
 	});
 
 	test('End brings the next waiting person, with everything they sent', async () => {
@@ -310,8 +324,8 @@ describe('a linked conversation', () => {
 		expect(await conversations.owner.press('end', String(conversation.id), OWNER)).toBe('Ended.');
 		expect(conversations.store.byId(conversation.id)!.status).toBe('closed');
 		expect(toOwner().at(-1)!.message.content).toBe(`New message from Bob (${BOB}): first\nsecond`);
-		// Neither was told anything more than that the owner was asked.
-		expect(sent()).toEqual([ASKED_OWNER, ASKED_OWNER]);
+		// Ending tells nobody anything.
+		expect(sent()).toEqual([ASKED_OWNER, ASKED_OWNER, LINKED]);
 		await dm(ALICE, 'hello again');
 		expect(conversations.store.openFor(ALICE)).toBeUndefined();
 	});

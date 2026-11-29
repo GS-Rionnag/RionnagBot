@@ -11,6 +11,7 @@ import type { CloseReason, Core, OwnerSide, Person } from './core.ts';
 import { discordCode, type RelayDiscord } from './discord.ts';
 import { stripMentions } from './forum.ts';
 import type { ConversationStore, StoredMessage } from './store.ts';
+import { ownerLinked } from './templates.ts';
 
 const LIMIT = 2000;
 
@@ -261,6 +262,7 @@ export function createOwnerRelay(options: {
 			db.prepare(
 				`UPDATE owner_queue SET status = 'linked', updated_at = ? WHERE person_id = ?`
 			).run(at, arg);
+			await core.say(arg, conversation, ownerLinked, at);
 			const name = queued.personName ?? arg;
 			if (queued.noticeChannelId && queued.noticeMessageId) {
 				try {
