@@ -13,6 +13,7 @@ import { restDiscord, type DmDiscord } from './features/scrims/notify/discord.ts
 import { restTeamDiscord, type TeamDiscord } from './features/teams/discord.ts';
 import { createTeams, type Teams } from './features/teams/index.ts';
 import { acquireLock, GATEWAY_LOCK, legacyServiceActive, siteLockName, type Lock } from './instance.ts';
+import { createLink, DEFAULT_NODE_LINK_PORT, type Link } from './link/index.ts';
 import { createLogger, type Logger } from './log.ts';
 import { createPickSigner, type PickSigner } from './rivals/picks.ts';
 import { createRivalsSearch, type RivalsSearch } from './rivals/search.ts';
@@ -22,6 +23,8 @@ export interface Services {
 	db: Db;
 	teams: Teams;
 	scrims: Scrims;
+	/** Wake calls to and from the sidecar. */
+	link: Link;
 	rivals: RivalsSearch;
 	picks: PickSigner;
 	log: Logger;
@@ -74,6 +77,7 @@ async function start(options: StartOptions) {
 	let lock: Lock | null = null;
 	let bot: Pick<BotHandle, 'stop'> | undefined;
 	const stopRounds: (() => Promise<void>)[] = [];
+	let link: Link | undefined;
 	try {
 		const db = opened = openDatabase(config.databasePath);
 		const rest = new REST({ version: '10', timeout: 8_000, retries: 1 }).setToken(
@@ -89,6 +93,15 @@ async function start(options: StartOptions) {
 			publicOrigin: config.publicOrigin,
 			opponentDms: config.opponentDms
 		});
+		// The supervisor puts these in the environment of both processes.
+		const wakes = link = createLink({
+			db,
+			secret: env.LINK_SECRET?.trim() || undefined,
+			sidecarPort: Number(env.SIDECAR_PORT) || config.sidecarPort,
+			log: options.log ?? createLogger('link')
+		});
+		wakes.onWake('outbox', () => scrims.changed());
+		wakes.onWake('advert', () => scrims.changed());
 		// Registered here so that changes made on the site reach them with the bot off too.
 		teams.hooks.onMemberRemoved.add((guildId, userId) => scrims.memberRemoved(guildId, userId));
 
@@ -112,6 +125,7 @@ async function start(options: StartOptions) {
 					recipients: config.dmRecipients
 				})
 			);
+			await wakes.start(Number(env.NODE_LINK_PORT?.trim() || DEFAULT_NODE_LINK_PORT));
 		} else {
 			log.info(dev ? 'Dev server: bot stays offline' : 'BOT_ENABLED is false: bot stays offline');
 		}
@@ -121,12 +135,14 @@ async function start(options: StartOptions) {
 			db,
 			teams,
 			scrims,
+			link: wakes,
 			rivals: createRivalsSearch({ port: config.sidecarPort, log }),
 			picks: createPickSigner(),
 			log,
 			async shutdown() {
 				services = undefined;
 				starting = undefined;
+				await wakes.stop();
 				await Promise.all(stopRounds.map((stop) => stop()));
 				await bot?.stop();
 				db.close();
@@ -135,6 +151,7 @@ async function start(options: StartOptions) {
 			}
 		};
 	} catch (error) {
+		await link?.stop();
 		await bot?.stop();
 		opened?.close();
 		await lock?.release();

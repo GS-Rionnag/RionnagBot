@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -101,6 +102,37 @@ describe('startServices', () => {
 		expect(free).not.toBeNull();
 		await free!.release();
 		expect(() => getServices()).toThrow();
+	});
+
+	test('listens for the sidecar only while the bot runs, on the supervisor’s port', async () => {
+		const free = createServer();
+		await new Promise<void>((done) => free.listen(0, '127.0.0.1', done));
+		const port = (free.address() as { port: number }).port;
+		await new Promise((done) => free.close(done));
+		const link = { LINK_SECRET: 'c'.repeat(64), NODE_LINK_PORT: String(port) };
+		const wake = () =>
+			fetch(`http://127.0.0.1:${port}/wake`, {
+				method: 'POST',
+				headers: { authorization: `Bearer ${link.LINK_SECRET}` },
+				body: '{"topic":"dm"}'
+			});
+
+		await startServices({ dev: false, env: { ...env(false), ...link } });
+		await expect(wake()).rejects.toThrow();
+		await getServices().shutdown();
+
+		await startServices({
+			dev: false,
+			env: { ...env(true), ...link },
+			startBot: fakeBot().start
+		});
+		expect((await wake()).status).toBe(204);
+		const dm = vi.fn();
+		getServices().link.onWake('dm', dm);
+		await wake();
+		expect(dm).toHaveBeenCalled();
+		await getServices().shutdown();
+		await expect(wake()).rejects.toThrow();
 	});
 
 	test('refuses to connect while another instance holds the bot', async () => {

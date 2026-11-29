@@ -185,12 +185,15 @@ Lane 3 notes for lane 7:
 - Extraction has no daily call limit; anyone posting in a source channel can cause calls.
 
 ## Lane 4: Scrims, link and advert board
-- [x] 4.1  - [ ] 4.2  - [ ] 4.3  - [ ] 4.4  - [ ] 4.5
+- [x] 4.1  - [x] 4.2  - [ ] 4.3  - [ ] 4.4  - [ ] 4.5
 
 - 4.1 done: team scrims page (join, leave, withdraw, Managers' confirmed rosters), the scrim DM round
   back per team (`features/scrims/index.ts` + `runtime.ts`, `OPPONENT_DMS` flag, default on), removed
   or withdrawn players logged to Managers, profile saves poke the round. Old `advert.ts` deleted.
   Next: 4.2 (link). Nothing half-finished; confirm/cancel buttons come in 4.5.
+- 4.2 done: `server/link/` (outbox writer with cancel and one-hour expiry, loopback wake server and
+  client, 30 s sweep, `awaitResult`), wired into services (listens only with the bot on);
+  `NODE_LINK_PORT` in `esports.env.example`. Next: 4.3 (board). Nothing half-finished.
 
 ## Lane 5: Conversations
 - [ ] 5.1  - [ ] 5.2  - [ ] 5.3  - [ ] 5.4  - [ ] 5.5  - [ ] 5.6
