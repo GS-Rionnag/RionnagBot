@@ -50,6 +50,8 @@ in the progress file.
   DM if you're interested
   ```
 - No text produced by an AI model is ever sent to Discord. Bot and assistant replies are templates.
+  (Superseded by the owner on 2026-11-29: the DM intake sends cleaned AI replies; see spec section
+  10. Where later tasks here describe the DM classifier, the spec is current.)
 - Nothing in code, docs, config or data may mention The Third Eye after lane 1.
 - Commits end with `Co-Authored-By: Claude <model> <noreply@anthropic.com>` naming the lane's model.
 
