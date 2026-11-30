@@ -87,3 +87,43 @@ export function availableNonJoiners(db: Db, guildId: string, start: number, now:
 		availableStarts(memberBlocks(db, row.discordId), row.timeZone, now).has(start))
 		.map(({ discordId }) => discordId);
 }
+
+/** The board uses the same eligibility and hour math as notification audiences. */
+export function boardMembers(db: Db, guildId: string, now: number) {
+	const rows = db.prepare(ELIGIBLE).all({ game: SCRIM_GAME, guildId }) as ProfileRow[];
+	const blocks = new Map<string, Block[]>();
+	for (const { discordId, ...block } of db.prepare(`
+		SELECT a.discord_id AS discordId, day, start_minute AS start, end_minute AS "end"
+		FROM availability a JOIN team_members t USING (discord_id)
+		WHERE t.guild_id = ? AND a.game = ? ORDER BY discordId, day, start
+	`).all(guildId, SCRIM_GAME) as (Block & { discordId: string })[]) {
+		const list = blocks.get(discordId) ?? [];
+		list.push(block);
+		blocks.set(discordId, list);
+	}
+	const busy = new Map<string, { start: number; end: number }[]>();
+	for (const { discordId, ...interval } of db.prepare(`
+		SELECT p.discord_id AS discordId, s.starts_at AS start, s.ends_at AS "end"
+		FROM session_players p JOIN scrim_sessions s ON s.id=p.session_id
+		JOIN team_members t ON t.discord_id=p.discord_id
+		WHERE t.guild_id=? AND p.status='playing' AND s.status='confirmed'
+			AND s.ends_at>? AND s.starts_at<?
+	`).all(guildId, now, now + HORIZON_SECONDS + SESSION_SECONDS) as { discordId: string; start: number; end: number }[]) {
+		const list = busy.get(discordId) ?? [];
+		list.push(interval);
+		busy.set(discordId, list);
+	}
+	return rows.flatMap((row) => {
+		const member = player(row);
+		if (!member) return [];
+		const hours = blocks.get(row.discordId) ?? [];
+		const starts = hours.length ? availableStarts(hours, row.timeZone, now) : new Set<number>();
+		const bookings = busy.get(row.discordId) ?? [];
+		return [{
+			...member,
+			canPlay: (start: number) => starts.has(start) && !bookings.some(
+				(booking) => booking.start < start + SESSION_SECONDS && start < booking.end
+			)
+		}];
+	});
+}

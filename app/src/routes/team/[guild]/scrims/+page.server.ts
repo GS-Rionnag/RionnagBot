@@ -1,10 +1,13 @@
 /** A team's scrim times: players say when they are in, and Managers confirm and cancel. */
+import { hasFilters, readFilters, type BoardFilters } from '#lib/board-filters.ts';
 import { fail, redirect } from '@sveltejs/kit';
 import { memberBookings, setVote, teamBookings } from '#lib/server/features/scrims/booking.ts';
-import { availableStarts, eligibleMember } from '#lib/server/features/scrims/eligibility.ts';
+import { availableStarts, eligibleMember, volunteersAt } from '#lib/server/features/scrims/eligibility.ts';
+import { selectLineup } from '#lib/server/features/scrims/lineup.ts';
 import { readyTimes, scrimBoard } from '#lib/server/features/scrims/views.ts';
 import { getProfile } from '#lib/server/profiles/store.ts';
 import { getServices } from '#lib/server/services.ts';
+import { ROLE_LABELS, scrimTime } from '#lib/scrims.ts';
 import { requireTeam } from '#lib/server/web/guard.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -24,7 +27,8 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 	const showAll = url.searchParams.get('view') === 'all';
 	return {
 		timeZone,
-		showAll,
+		gameKey: team.game,
+		profileSaved: url.searchParams.get('saved') === 'profile',
 		hasSchedule: Boolean(profile?.availability.length),
 		canJoin: Boolean(eligibleMember(db, guildId, discordId)),
 		bookings: memberBookings(db, guildId, discordId, now),
@@ -62,7 +66,8 @@ export const load: PageServerLoad = ({ locals, params, url }) => {
 			available,
 			showAll,
 			day: url.searchParams.get('day'),
-			at: integer(url.searchParams.get('at'))
+			at: integer(url.searchParams.get('at')),
+			atWasRequested: url.searchParams.has('at')
 		})
 	};
 };
@@ -96,6 +101,22 @@ function decide(guildId: string, by: string, intent: 'confirm' | 'cancel', form:
 	redirect(303, `/team/${guildId}/scrims#team-scrims`);
 }
 
+function browseBoard(
+	guildId: string, discordId: string, game: string, form: FormData, filters: BoardFilters,
+	at = integer(form.get('at'))
+) {
+	const { db } = getServices();
+	const profile = getProfile(db, discordId, game);
+	const timeZone = profile?.timeZone ?? 'UTC';
+	const now = nowSeconds();
+	return scrimBoard(db, {
+		guildId, discordId, timeZone, now, filters, at,
+		available: availableStarts(profile?.availability ?? [], timeZone, now),
+		showAll: form.get('view') === 'all',
+		day: String(form.get('day') ?? '')
+	});
+}
+
 export const actions: Actions = {
 	default: async ({ locals, params, request, url }) => {
 		const { teams, db, scrims } = getServices();
@@ -103,6 +124,13 @@ export const actions: Actions = {
 		const { guildId } = team;
 		const form = await request.formData();
 		const intent = form.get('intent');
+		const filters = readFilters(form);
+		if (!filters) return fail(400, { start: null, message: 'Check the filter choices and try again.' });
+		if (intent === 'browse') {
+			const board = browseBoard(guildId, user.discordId, team.game, form, filters);
+			if (board.invalidTeammate) return fail(400, { start: null, message: 'Choose a teammate from this team.' });
+			return { board, filters, start: null, message: null };
+		}
 		if (intent === 'confirm' || intent === 'cancel') {
 			requireTeam(teams.store, locals, guildId, 'manager');
 			return decide(guildId, user.discordId, intent, form);
@@ -110,6 +138,9 @@ export const actions: Actions = {
 		const start = integer(form.get('start'));
 		if (intent !== 'join' && intent !== 'leave' && intent !== 'withdraw') {
 			return fail(400, { start: null, message: 'Choose a scrim action and try again.' });
+		}
+		if (filters.teammate && browseBoard(guildId, user.discordId, team.game, form, filters, start).invalidTeammate) {
+			return fail(400, { start: null, message: 'Choose a teammate from this team.' });
 		}
 		const result =
 			intent === 'withdraw'
@@ -131,6 +162,17 @@ export const actions: Actions = {
 			});
 		}
 		if (intent !== 'withdraw') scrims.changed();
+
+		if (intent !== 'withdraw' && hasFilters(filters)) {
+			const board = browseBoard(guildId, user.discordId, team.game, form, filters, start);
+			const role = selectLineup(volunteersAt(db, guildId, start))
+				.find(({ discordId }) => user.discordId === discordId)?.role;
+			const zone = getProfile(db, user.discordId, team.game)?.timeZone ?? 'UTC';
+			const time = scrimTime(start, zone);
+			return { board, filters, start: null, message: null, receipt: intent === 'leave'
+				? `You left ${time}.`
+				: role ? `You're in as ${ROLE_LABELS[role]} for ${time}.` : `You're waiting for a role for ${time}.` };
+		}
 
 		const query = new URLSearchParams();
 		if (url.searchParams.get('view') === 'all') query.set('view', 'all');

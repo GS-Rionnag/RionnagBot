@@ -75,7 +75,7 @@
 	{/each}
 </select>
 
-<p class="clock" aria-live="polite">
+<p class="clock">
 	{#if clock}
 		It is <strong>{clock}</strong> in {zoneLabel(value)}.
 		{fromDevice ? 'We picked this from your device.' : ''} If that matches your clock, you're set.

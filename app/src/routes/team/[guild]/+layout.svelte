@@ -8,6 +8,7 @@
 	const here = (route: string) => (page.route.id === route ? 'page' : undefined);
 </script>
 
+{#if data.tier === 'manager'}
 <nav aria-label="Team pages">
 	<a
 		href={resolve('/team/[guild]/scrims', { guild: data.team.guildId })}
@@ -15,16 +16,14 @@
 	>
 		Scrims
 	</a>
-	{#if data.tier === 'manager'}
 		<a
 			href={resolve('/team/[guild]/settings', { guild: data.team.guildId })}
 			aria-current={here('/team/[guild]/settings')}
 		>
-			Settings
+			Team settings
 		</a>
-	{/if}
-	<a href={resolve('/account')} class="leave">Leave team</a>
 </nav>
+{/if}
 
 {@render children()}
 
@@ -40,7 +39,5 @@
 		text-decoration: none;
 		color: var(--text);
 	}
-	.leave {
-		margin-left: auto;
-	}
+	nav a { display: inline-flex; align-items: center; min-height: 44px; }
 </style>

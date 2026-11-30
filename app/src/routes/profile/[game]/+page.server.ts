@@ -1,9 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { blocksToSlots } from '#lib/availability.ts';
 import { getGame } from '#lib/server/forms/games.ts';
-import { parseSignup, type SignupErrors } from '#lib/server/forms/signup.ts';
+import { missingFields, parseSignup, type SignupErrors } from '#lib/server/forms/signup.ts';
 import { getProfile, saveProfile, type Profile } from '#lib/server/profiles/store.ts';
 import { getServices } from '#lib/server/services.ts';
+import { canSearchAccounts } from '#lib/server/rivals/access.ts';
 import { requireMember } from '#lib/server/web/guard.ts';
 import { listTimeZones } from '#lib/time.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -20,12 +21,28 @@ const savedAccount = (profile: Profile | null) =>
 		? { uid: profile.accountUid, name: profile.accountName }
 		: null;
 
-export const load: PageServerLoad = ({ locals, params }) => {
+const sections = ['account', 'role', 'hours', 'details'];
+
+function returnTeam(discordId: string, game: string, candidate: string | null) {
+	if (!candidate) return null;
+	const team = getServices().teams.store.teamsOf(discordId).find(
+		(team) => team.guildId === candidate && team.game === game && team.inactiveSince === null
+	);
+	return team ? { guildId: team.guildId, name: team.name } : null;
+}
+
+export const load: PageServerLoad = ({ locals, params, url }) => {
 	const { user, game } = context(locals, params.game);
 	const { db } = getServices();
 	const profile = getProfile(db, user.discordId, game.key);
+	const edit = url.searchParams.get('edit') ?? '';
 	return {
 		game,
+		editorKey: `${user.discordId}:${game.key}`,
+		canSearch: canSearchAccounts(user.discordId),
+		missing: missingFields(game, profile),
+		edit: profile && sections.includes(edit) ? edit : null,
+		returnTeam: returnTeam(user.discordId, game.key, url.searchParams.get('team')),
 		saved: profile && {
 			account: savedAccount(profile),
 			timeZone: profile.timeZone,
@@ -59,6 +76,8 @@ export const actions: Actions = {
 		if (result.ok) {
 			// A new role or game account can fill or empty a scrim time.
 			scrims.changed();
+			const team = returnTeam(user.discordId, game.key, String(form.get('return_team') ?? ''));
+			if (team) redirect(303, `/team/${team.guildId}/scrims?saved=profile`);
 			redirect(303, '/dashboard?saved=profile');
 		}
 		if (result.reason === 'account_taken') {

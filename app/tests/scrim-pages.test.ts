@@ -1,14 +1,14 @@
 /** The team scrims page and its actions, as SvelteKit calls them. */
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { SCRIM_GAME, SLOT_SECONDS } from '../src/lib/scrims.ts';
+import { SCRIM_GAME, SCRIM_ROLES, SESSION_SECONDS, SLOT_SECONDS } from '../src/lib/scrims.ts';
 import { confirmBooking, setVote } from '../src/lib/server/features/scrims/booking.ts';
 import { saveProfile } from '../src/lib/server/profiles/store.ts';
 import { actions as profileActions } from '../src/routes/profile/[game]/+page.server.ts';
 import { actions as settingsActions } from '../src/routes/team/[guild]/settings/+page.server.ts';
 import { actions, load } from '../src/routes/team/[guild]/scrims/+page.server.ts';
 import ScrimsPage from '../src/routes/team/[guild]/scrims/+page.svelte';
-import { addOffer, addPlayer, currentKey, NOW, playerId, START } from './scrim-fixtures.ts';
+import { addOffer, addPlayer, currentKey, joinTeam, NOW, playerId, START } from './scrim-fixtures.ts';
 import {
 	boss, BOSS, call, GUILD, ME, ORIGIN, OTHER_GUILD, outcome, signedIn, signedOut, startSite,
 	type Site
@@ -147,8 +147,57 @@ describe('opening the page', () => {
 	test('renders the page with its times', async () => {
 		profile(ME);
 		const body = rendered(await data());
-		expect(body).toContain("I'm in");
+		expect(body).toContain('Join Sat, Nov 28');
 		expect(body).toContain(`id="slot-${START}"`);
+	});
+
+	test('intersects player status with vacancy, lineup, and the local clock', async () => {
+		profile(ME);
+		const [one, two, three, four, five, waiter] = ([
+			'vanguard', 'vanguard', 'duelist', 'duelist', 'strategist', 'vanguard'
+		] as const).map((role, index) => addPlayer(db, index + 21, { bestRole: role }));
+		for (const id of [one, two, three, four, five, waiter]) setVote(db, GUILD, id, START, true, NOW);
+		const available = addPlayer(db, 27, { bestRole: 'strategist' });
+		addPlayer(db, 28, { availability: [{ day: 5, start: 18 * 60, end: 19 * 60 }] });
+		const foreign = addPlayer(db, 29, { guildId: OTHER_GUILD });
+		const page = await data();
+		expect(page.details?.seated).toHaveLength(5);
+		expect(page.details?.waiting).toEqual([{ name: 'Player 26', self: false }]);
+		expect(page.details?.available).toEqual([{ name: 'Player 27', self: false }]);
+		const pick = (number: number) => page.teammates.find(({ label }: { label: string }) => label === `Player ${number}`)!.value;
+		const exact = { intent: 'browse', earliest: '18:30', latest: '18:30', open_role: 'strategist', lineup_state: 'last' };
+		expect(await post({ ...exact, player: 'available', teammate: pick(27) })).toMatchObject({
+			value: { board: { matchCount: 1, selected: { start: START, filled: 5 } } }
+		});
+		expect(await post({ ...exact, player: 'joined', teammate: pick(26) })).toMatchObject({
+			value: { board: { matchCount: 1 } }
+		});
+		expect(await post({ ...exact, player: 'seated', teammate: pick(26) })).toMatchObject({
+			value: { board: { matchCount: 0 } }
+		});
+		expect(await post({ ...exact, teammate: foreign })).toMatchObject({ value: { status: 400 } });
+		expect(await post(exact, signedOut)).toEqual({ redirect: '/' });
+		expect(await post(exact, signedIn, OTHER_GUILD)).toEqual({ error: 404 });
+		expect(votes()).not.toContain(available);
+		expect(votes()).toHaveLength(6);
+	});
+
+	test('suppresses availability during an overlapping booking without exposing the other team', async () => {
+		profile(ME);
+		const otherTeam = Array.from({ length: 6 }, (_, index) => addPlayer(db, index + 41, {
+			guildId: OTHER_GUILD,
+			bestRole: SCRIM_ROLES[Math.floor(index / 2)],
+			availability: [{ day: 5, start: 18 * 60, end: 24 * 60 }]
+		}));
+		joinTeam(db, otherTeam[0], 'member', GUILD);
+		for (const id of otherTeam) setVote(db, OTHER_GUILD, id, START, true, NOW);
+		expect(confirmBooking(db, OTHER_GUILD, BOSS, START, currentKey(db, START, OTHER_GUILD), NOW)).toBe('ok');
+		const overlapping = await data(signedIn, GUILD, `?at=${START + SLOT_SECONDS}`);
+		expect(overlapping.details?.available).toEqual([]);
+		expect(JSON.stringify(overlapping)).not.toContain('Player 42');
+		const adjacent = await data(signedIn, GUILD, `?at=${START + SESSION_SECONDS}`);
+		expect(adjacent.details?.available).toEqual([{ name: 'Player 41', self: false }]);
+		expect(adjacent.outsideHours).toBe(true);
 	});
 });
 
@@ -199,11 +248,12 @@ describe('joining a time', () => {
 });
 
 describe('a confirmed scrim', () => {
-	test('shows its roster to Managers only', async () => {
+	test('shows current players to members and booking history to Managers', async () => {
 		confirmedWithMe();
-		expect(await data()).toMatchObject({
+		expect(await data(signedIn, GUILD, `?at=${START}`)).toMatchObject({
 			sessions: null,
-			bookings: [{ id: 1, role: 'vanguard', playerStatus: 'playing' }]
+			bookings: [{ id: 1, role: 'vanguard', playerStatus: 'playing' }],
+			details: { seated: expect.arrayContaining([{ name: 'Pat', self: true, role: 'vanguard' }]), waiting: [], available: [] }
 		});
 		const roster = await data(asBoss);
 		expect(roster).toMatchObject({

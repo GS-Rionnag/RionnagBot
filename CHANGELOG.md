@@ -1,5 +1,11 @@
 # Change timeline
 
+## 2026-11-29 - Match Sheet website redesign
+
+- Added guided game profile setup, live weekly hours with overnight ranges and individual-hour editing, and direct return to the inviting team's scrims after saving.
+- Redesigned scrims around one selected practice, with team-scoped lineup names, waiting players, available teammates and combined filters.
+- Added persistent appearance choices, named navigation and clearer team invite and account management.
+
 ## 2026-11-29 - available teammates and purple accents
 
 - Updated the Match Sheet palette and visual studies to electric purple. Added availability, joined and seated player filters, including teammates who have hours for a scrim and have never signed up.

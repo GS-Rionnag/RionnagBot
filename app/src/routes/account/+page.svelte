@@ -8,8 +8,9 @@
 
 <svelte:head><title>My account · RIONNAG eSports</title></svelte:head>
 
-<p><a href={resolve('/dashboard')}>← Back to my dashboard</a></p>
+<p><a href={resolve('/dashboard')}>← Home</a></p>
 <h1>My account</h1>
+{#if data.user}<p>Signed in as <strong>{data.user.displayName}</strong></p>{/if}
 
 {#if form?.message}
 	<p class="notice bad" role="alert">{form.message}</p>
@@ -34,10 +35,16 @@
 							</div>
 						{/if}
 					</div>
-					<form method="POST" action="?/leave">
-						<input type="hidden" name="guild" value={team.guildId} />
-						<button type="submit" class="button secondary small">Leave team</button>
-					</form>
+					{#if !team.onlyManager || !team.active}
+						<details>
+							<summary>Leave {team.name}</summary>
+							<p class="hint">Your profile stays saved. You’ll need a website invite to rejoin {team.name}.</p>
+							<form method="POST" action="?/leave">
+								<input type="hidden" name="guild" value={team.guildId} />
+								<button type="submit" class="button secondary small">Confirm leaving {team.name}</button>
+							</form>
+						</details>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -67,4 +74,5 @@
 	.team {
 		overflow-wrap: anywhere;
 	}
+	summary { padding-block: .625rem; color: var(--brand); font-weight: 700; }
 </style>

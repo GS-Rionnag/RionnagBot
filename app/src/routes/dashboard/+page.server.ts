@@ -3,6 +3,7 @@ import { games, type Game } from '#lib/server/forms/games.ts';
 import { missingFields } from '#lib/server/forms/signup.ts';
 import { getProfile, type Profile } from '#lib/server/profiles/store.ts';
 import { getServices } from '#lib/server/services.ts';
+import { canSearchAccounts } from '#lib/server/rivals/access.ts';
 import { requireMember } from '#lib/server/web/guard.ts';
 import type { PageServerLoad } from './$types';
 
@@ -33,6 +34,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 	const saved = url.searchParams.get('saved') ?? '';
 	return {
 		name: user.displayName,
+		canSearch: canSearchAccounts(user.discordId),
 		notice: Object.hasOwn(NOTICES, saved) ? NOTICES[saved] : null,
 		games: games.map((game) => {
 			const profile = getProfile(db, user.discordId, game.key);

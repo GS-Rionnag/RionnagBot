@@ -7,126 +7,63 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>My dashboard · RIONNAG eSports</title></svelte:head>
+<svelte:head><title>Home · RIONNAG</title></svelte:head>
 
-<h1>Hi, {data.name}</h1>
-{#if data.notice}
-	<p class="notice ok" role="status">{data.notice}</p>
-{/if}
+<h1>Welcome, {data.name}</h1>
+{#if data.notice}<p class="notice ok" role="status">{data.notice}</p>{/if}
 
-<section class="card" aria-labelledby="teams">
-	<h2 id="teams">Your teams</h2>
-	{#if data.teams.length}
-		<ul>
-			{#each data.teams as team (team.guildId)}
-				<li class="team">
-					<a href={resolve('/team/[guild]/scrims', { guild: team.guildId })}>{team.name}</a>
-				</li>
-			{/each}
-		</ul>
-	{:else}
-		<p>You're not on a team yet. Open your team's invite link to join it.</p>
-	{/if}
-	<p><a href={resolve('/account')}>Leave a team or delete my account</a></p>
-</section>
-
-{#each data.games as game (game.key)}
-	<section class="card" aria-labelledby="status-{game.key}">
-		<h2 id="status-{game.key}">{game.name}</h2>
-		<p>
-			{game.profile
-				? 'Keep your free times up to date.'
-				: 'Set up your profile. It takes a few minutes, all on one page.'}
-		</p>
-		{#if game.missing.length}
-			<p class="notice warn">Please update your profile. Missing: {game.missing.join(', ')}.</p>
-		{/if}
-		<a
-			class="button"
-			class:secondary={game.profile}
-			href={resolve('/profile/[game]', { game: game.key })}
-		>
-			{game.profile ? 'Edit my profile' : 'Set up my profile'}
-		</a>
+<div class="home">
+	<section aria-labelledby="profiles">
+		<h2 id="profiles">Your game profiles</h2>
+		{#each data.games as game (game.key)}
+			<article>
+				<h3>{game.name}</h3>
+				{#if game.profile}
+					<p><strong>{game.profile.accountName}</strong> · {game.profile.bestRole}{game.profile.secondRole ? ` · ${game.profile.secondRole}` : ''}</p>
+					{#if game.week.length}
+						<p class="hint">{zoneLabel(game.profile.timeZone)}</p>
+						<dl>
+							{#each game.week as { day, ranges } (day)}
+								<div><dt>{DAY_NAMES[day]}</dt><dd>{ranges.join(', ')}</dd></div>
+							{/each}
+						</dl>
+					{/if}
+					{#if game.missing.length}<p class="notice warn">Complete {game.missing.join(', ')} to finish your profile.</p>{/if}
+					<a class="button secondary" href={resolve('/profile/[game]', { game: game.key })}>{game.missing.length ? 'Finish setup' : 'View profile'}</a>
+				{:else if data.canSearch}
+					<p>Choose your account, best role and usual hours. One profile works for all your {game.name} teams.</p>
+					<a class="button" href={resolve('/profile/[game]', { game: game.key })}>Set up my profile</a>
+				{:else}
+					<p>Open your team’s website invite to get started. Your team manager can send you the link.</p>
+				{/if}
+			</article>
+		{/each}
 	</section>
-{/each}
 
-{#each data.games as game (game.key)}
-	{#if game.profile}
-		{@const profile = game.profile}
-		<section class="card" aria-labelledby="profile-{game.key}">
-			<h2 id="profile-{game.key}">Your {game.name} profile</h2>
-			<dl>
-				<dt>Game account</dt>
-				<dd>{profile.accountName} <span class="hint">ID {profile.accountUid}</span></dd>
-				<dt>Main role</dt>
-				<dd>{profile.bestRole}</dd>
-				<dt>Second role</dt>
-				<dd>{profile.secondRole ?? 'None'}</dd>
-				{#each profile.answers as answer (answer.label)}
-					<dt>{answer.label}</dt>
-					<dd>{answer.value}</dd>
-				{/each}
-			</dl>
-		</section>
-
-		<section class="card" aria-labelledby="times-{game.key}">
-			<h2 id="times-{game.key}">When you can play</h2>
-			<p class="hint">Times in {zoneLabel(profile.timeZone)}</p>
+	<section class="team-sheet" aria-labelledby="teams">
+		<h2 id="teams">Your teams</h2>
+		{#if data.teams.length}
 			<ul>
-				{#each DAY_NAMES as name, day (name)}
-					{@const times = game.week.find((entry) => entry.day === day)}
-					<li class:free={times}>
-						<span class="day">{name}</span>
-						<span>{times ? times.ranges.join(', ') : '—'}</span>
-					</li>
+				{#each data.teams as team (team.guildId)}
+					<li><a href={resolve('/team/[guild]/scrims', { guild: team.guildId })}>{team.name} <span aria-hidden="true">→</span></a></li>
 				{/each}
 			</ul>
-		</section>
-	{/if}
-{/each}
+		{:else}
+			<p>Your teams appear here after you accept a website invite.</p>
+		{/if}
+		<a href={resolve('/account')}>Manage account</a>
+	</section>
+</div>
 
 <style>
-	dl {
-		display: grid;
-		grid-template-columns: minmax(7rem, auto) 1fr;
-		gap: 0.4rem 1rem;
-		margin: 0;
-	}
-	dt {
-		color: var(--muted);
-	}
-	dd {
-		margin: 0;
-		font-weight: 600;
-		overflow-wrap: anywhere;
-	}
-	dd .hint {
-		font-weight: 400;
-	}
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	li {
-		display: grid;
-		grid-template-columns: 7rem 1fr;
-		gap: 1rem;
-		padding: 0.4rem 0;
-		border-top: 1px solid var(--border);
-		color: var(--muted);
-	}
-	li.team {
-		display: block;
-		font-weight: 600;
-		color: var(--text);
-	}
-	li.free {
-		color: var(--text);
-		font-weight: 600;
-	}
-	.day {
-		font-weight: 400;
-	}
+	.home { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 2rem; margin-top: 1.5rem; }
+	article, .team-sheet { border-top: 4px solid var(--selection); padding-top: 1rem; }
+	article + article { margin-top: 1.5rem; }
+	h3 { margin: 0 0 .5rem; }
+	ul, dl { list-style: none; margin: .75rem 0 1rem; padding: 0; border-top: 1px solid var(--rule); }
+	li, dl div { border-bottom: 1px solid var(--rule); }
+	li a { display: flex; justify-content: space-between; gap: 1rem; align-items: center; min-height: 44px; font-weight: 700; overflow-wrap: anywhere; }
+	dl div { display: grid; grid-template-columns: minmax(6rem, 1fr) 2fr; gap: .5rem; padding-block: .375rem; }
+	dd { margin: 0; }
+	@media (max-width: 720px) { .home { grid-template-columns: 1fr; } }
 </style>

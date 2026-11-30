@@ -1,162 +1,118 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { afterNavigate } from '$app/navigation';
+	import { onMount } from 'svelte';
 	import '../app.css';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
+	const choices = ['system', 'light', 'dark'] as const;
+	let appearance = $state<(typeof choices)[number]>('system');
+	let account = $state<HTMLDetailsElement>();
+	let teams = $state<HTMLDetailsElement>();
+
+	onMount(() => {
+		const mode = document.documentElement.dataset.appearance;
+		if (mode === 'light' || mode === 'dark') appearance = mode;
+	});
+	afterNavigate(() => {
+		if (account) account.open = false;
+		if (teams) teams.open = false;
+	});
+
+	function setAppearance(mode: typeof appearance) {
+		appearance = mode;
+		const root = document.documentElement;
+		if (mode === 'system') delete root.dataset.appearance;
+		else root.dataset.appearance = mode;
+		try { localStorage.setItem('rionnag-appearance', mode); } catch { /* In-memory choice still applies. */ }
+	}
+
+	function closeMenu(event: KeyboardEvent) {
+		if (event.key !== 'Escape') return;
+		for (const menu of [account, teams]) {
+			if (!menu?.open) continue;
+			menu.open = false;
+			if (menu.contains(document.activeElement)) menu.querySelector('summary')?.focus();
+		}
+	}
 </script>
 
+<svelte:window onkeydown={closeMenu} />
+<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+<a class="skip-link" href="#main">Skip to content</a>
 <header>
-	<div class="inner">
-		<a href={resolve('/')} class="brand">
-			<span class="mark" aria-hidden="true">✦</span> RIONNAG eSports
+	<nav aria-label="Main">
+		<a href={data.user ? resolve('/dashboard') : resolve('/')} class="brand">
+			<span aria-hidden="true">✦</span> RIONNAG
 		</a>
 		{#if data.user}
-			{#if data.teams.length}
-				<!-- Rebuilt when the team changes, which also closes the list. -->
-				{#key data.currentTeam?.guildId}
-					<details class="switcher">
+			<div class="navigation">
+				<a href={resolve('/dashboard')}>Home</a>
+				<a href={data.profileGame ? resolve('/profile/[game]', { game: data.profileGame }) : resolve('/dashboard')}>Profile</a>
+				{#if data.teams.length}
+					<details class="team" bind:this={teams}>
 						<summary>{data.currentTeam?.name ?? 'My teams'}</summary>
-						<ul>
+						<ul class="menu">
 							{#each data.teams as team (team.guildId)}
-								<li>
-									<a
-										href={resolve('/team/[guild]/scrims', { guild: team.guildId })}
-										aria-current={team.guildId === data.currentTeam?.guildId ? 'true' : undefined}
-									>
-										{team.name}
-									</a>
-								</li>
+								<li><a href={resolve('/team/[guild]/scrims', { guild: team.guildId })} aria-current={team.guildId === data.currentTeam?.guildId ? 'true' : undefined}>{team.name}</a></li>
 							{/each}
 						</ul>
 					</details>
-				{/key}
-			{/if}
-			<div class="account">
-				{#if data.owner}<a href={resolve('/owner')} class="owner">Owner</a>{/if}
-				<a href={resolve('/dashboard')} class="me" title="My dashboard">
-					{#if data.user.avatarUrl}
-						<img src={data.user.avatarUrl} alt="" width="32" height="32" />
-					{/if}
-					<span class="name">{data.user.displayName}</span>
-				</a>
-				<form method="POST" action={resolve('/auth/logout')}>
-					<button type="submit">Log out</button>
-				</form>
+				{/if}
 			</div>
 		{/if}
-	</div>
+		<details class="account" bind:this={account}>
+			<summary>{data.user ? 'Account' : 'Appearance'}</summary>
+			<div class="menu">
+				{#if data.user}
+					<p class="hint">{data.user.displayName}</p>
+					<a href={resolve('/account')}>Manage account</a>
+					{#if data.owner}<a href={resolve('/owner')}>Manage platform teams</a>{/if}
+				{/if}
+				<fieldset>
+					<legend>Appearance</legend>
+					{#each choices as mode (mode)}
+						<label><input type="radio" name="appearance" checked={mode === appearance} onchange={() => setAppearance(mode)} /> {mode}</label>
+					{/each}
+				</fieldset>
+				{#if data.user}
+					<form method="POST" action={resolve('/auth/logout')}>
+						<button class="text-button" type="submit">Sign out</button>
+					</form>
+				{/if}
+			</div>
+		</details>
+	</nav>
 </header>
 
-<main>
+<main id="main" tabindex="-1">
 	{@render children()}
 </main>
 
 <style>
-	header {
-		color: white;
-		background: var(--header);
-	}
-	.inner {
-		display: flex;
-		gap: 0.75rem;
-		align-items: center;
-		justify-content: space-between;
-		max-width: 44rem;
-		min-height: 3.5rem;
-		margin: 0 auto;
-		padding: 0.5rem 1rem;
-	}
-	.brand {
-		font-weight: 750;
-		white-space: nowrap;
-		color: white;
-		text-decoration: none;
-	}
-	.mark {
-		color: #c4b5fd;
-	}
-	.switcher {
-		position: relative;
-		min-width: 0;
-		margin-right: auto;
-	}
-	summary {
-		max-width: 14rem;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		cursor: pointer;
-	}
-	.switcher ul {
-		position: absolute;
-		z-index: 10;
-		min-width: 12rem;
-		max-width: 18rem;
-		margin: 0.5rem 0 0;
-		padding: 0.25rem;
-		border: 1px solid var(--border);
-		border-radius: 0.5rem;
-		list-style: none;
-		background: var(--surface);
-	}
-	.switcher a {
-		display: block;
-		padding: 0.5rem 0.75rem;
-		overflow-wrap: anywhere;
-	}
-	.switcher a[aria-current] {
-		font-weight: 700;
-	}
-	.account {
-		display: flex;
-		gap: 0.6rem;
-		align-items: center;
-		min-width: 0;
-	}
-	.me {
-		display: flex;
-		gap: 0.6rem;
-		align-items: center;
-		min-width: 0;
-		color: white;
-		text-decoration: none;
-	}
-	.name {
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-	}
-	.owner {
-		color: white;
-	}
-	img {
-		border-radius: 50%;
-	}
-	button {
-		min-height: 2.25rem;
-		padding: 0.25rem 0.75rem;
-		border: 1px solid rgb(255 255 255 / 45%);
-		border-radius: 0.5rem;
-		font: inherit;
-		font-size: 0.9rem;
-		white-space: nowrap;
-		color: white;
-		background: transparent;
-		cursor: pointer;
-	}
-	main {
-		max-width: 44rem;
-		margin: 0 auto;
-		padding: 1rem 0.75rem 2rem;
-	}
-	/* On narrow phones the picture is enough to show who is logged in. */
-	@media (max-width: 28rem) {
-		.name {
-			display: none;
-		}
-		summary {
-			max-width: 7rem;
-		}
+	header { border-bottom: 2px solid var(--selection); }
+	nav, main { max-width: 72rem; margin-inline: auto; padding-inline: 1rem; }
+	nav { min-height: 64px; display: flex; align-items: center; gap: 1.5rem; }
+	.brand { font: 700 2rem/1 var(--display); letter-spacing: .035em; white-space: nowrap; margin-right: auto; }
+	.brand span { color: var(--brand); }
+	nav a { color: var(--text); text-decoration: none; }
+	nav a:hover { text-decoration: underline; }
+	.navigation { display: flex; align-items: center; gap: clamp(.75rem, 2vw, 1.5rem); min-width: 0; }
+	.navigation > a, summary { min-height: 44px; line-height: 44px; font-weight: 700; }
+	details { position: relative; min-width: 0; }
+	summary { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.menu { position: absolute; z-index: 10; right: 0; width: max-content; max-width: min(17rem, 90vw); min-width: 12rem; margin: 0; padding: .75rem; border: 1px solid var(--border); background: var(--surface); list-style: none; overflow-wrap: anywhere; }
+	.menu a, label { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+	.menu a[aria-current] { color: var(--brand); font-weight: 700; }
+	fieldset { margin: .5rem 0 0; padding: 0 .5rem; border: 1px solid var(--rule); }
+	label { text-transform: capitalize; }
+	main { padding-block: clamp(1.25rem, 4vw, 3rem) 3rem; }
+	@media (max-width: 640px) {
+		nav { display: grid; grid-template-columns: 1fr auto; gap: 0 .75rem; padding-block: .375rem; }
+		.navigation { grid-row: 2; grid-column: 1 / -1; }
+		.navigation summary { max-width: min(46vw, 14rem); }
+		.team .menu { right: auto; left: 0; max-width: min(17rem, 54vw); min-width: min(12rem, 54vw); }
+		.brand { font-size: 1.75rem; }
 	}
 </style>

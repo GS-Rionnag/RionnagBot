@@ -66,7 +66,7 @@
 	}
 	.options {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.5rem;
 	}
 	label {
@@ -76,7 +76,7 @@
 		min-height: 3.5rem;
 		padding: 0.6rem 0.8rem;
 		border: 2px solid var(--border);
-		border-radius: 0.6rem;
+		border-radius: var(--radius);
 		cursor: pointer;
 	}
 	label.selected {

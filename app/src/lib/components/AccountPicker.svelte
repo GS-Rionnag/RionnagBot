@@ -11,8 +11,11 @@
 
 	let {
 		saved,
-		value = $bindable('')
-	}: { saved: { uid: string; name: string } | null; value?: string } = $props();
+		value = $bindable(''),
+		name = $bindable(''),
+		onpick,
+		retry = 0
+	}: { saved: { uid: string; name: string } | null; value?: string; name?: string; onpick?: () => void; retry?: number } = $props();
 
 	let picked = $state<Result | null>(null);
 	let changing = $state(untrack(() => !saved));
@@ -21,13 +24,12 @@
 	let searched = $state('');
 	let problem = $state('');
 	let searching = $state(false);
+	let handledRetry = $state(0);
 
-	const chosen = $derived(picked ?? (changing ? null : saved));
+	const needsNewPick = $derived(retry !== handledRetry);
+	const chosen = $derived(changing || needsNewPick ? null : (picked ?? saved));
 	// "keep" tells the server to leave the saved account as it is.
-	const field = $derived(picked ? picked.token : !changing && saved ? 'keep' : '');
-	$effect(() => {
-		value = field;
-	});
+	const field = $derived(picked ? picked.token : saved ? 'keep' : '');
 
 	async function search() {
 		const username = query.trim();
@@ -57,13 +59,25 @@
 
 	function pick(result: Result) {
 		picked = result;
+		handledRetry = retry;
 		changing = false;
 		results = null;
+		value = result.token;
+		name = result.name;
+		onpick?.();
 	}
 
 	function change() {
-		picked = null;
 		changing = true;
+	}
+
+	function keepSaved() {
+		if (!saved) return;
+		picked = null;
+		value = 'keep';
+		name = saved.name;
+		handledRetry = retry;
+		changing = false;
 	}
 </script>
 
@@ -101,16 +115,19 @@
 			{searching ? 'Searching…' : 'Search'}
 		</button>
 	</div>
-	{#if saved}
+	{#if picked && !needsNewPick}
 		<button type="button" class="link" onclick={() => (changing = false)}>
-			Keep my current account ({saved.name})
+			Keep this selection ({picked.name})
 		</button>
+	{/if}
+	{#if saved}
+		<button type="button" class="link" onclick={keepSaved}>Keep saved account ({saved.name})</button>
 	{/if}
 {/if}
 
 <div class="outcome" aria-live="polite">
 	{#if searching}
-		<p class="hint">Searching… this can take a few seconds.</p>
+		<p class="hint">Searching for {query.trim()}…</p>
 	{/if}
 	{#if problem && !chosen}
 		<p class="field-error">{problem}</p>
@@ -121,7 +138,7 @@
 			<ul>
 				{#each results as result (result.uid)}
 					<li>
-						<button type="button" onclick={() => pick(result)}>
+						<button type="button" aria-label="Use {result.name}, ID {result.uid}" onclick={() => pick(result)}>
 							<span class="who">
 								<strong>{result.name}</strong>
 								<small>ID {result.uid}</small>

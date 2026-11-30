@@ -1,13 +1,80 @@
-import { candidateStarts, isCandidateStart } from '../../../scrims.ts';
+import { createHmac, randomBytes } from 'node:crypto';
+import { EMPTY_FILTERS, insideClockBounds, type BoardFilters } from '../../../board-filters.ts';
+import { candidateStarts, HORIZON_SECONDS, isCandidateStart } from '../../../scrims.ts';
 import { wallTime } from '../../../time.ts';
 import type { Db } from '../../db/index.ts';
 import { lineupKey, publicBookings, votedStarts } from './booking.ts';
-import { volunteersAt } from './eligibility.ts';
+import { boardMembers, volunteersAt } from './eligibility.ts';
 import { fullTeam, roleCounts, selectLineup, type Player } from './lineup.ts';
 import { opponentSnapshot } from './opponents.ts';
 
-const dayOf = (start: number, zone: string) =>
-	new Date(wallTime(zone, start * 1000)).toISOString().slice(0, 10);
+type Named = Pick<Player, 'discordId' | 'displayName'>;
+const emptyCounts = roleCounts([]);
+const teammateKey = randomBytes(32);
+const teammateValue = (guildId: string, discordId: string) =>
+	createHmac('sha256', teammateKey).update(`${guildId}:${discordId}`).digest('base64url');
+
+function confirmedRosters(db: Db, guildId: string, now: number) {
+	const booked = new Map<number, Player[]>();
+	const rows = db.prepare(`
+		SELECT starts_at AS start, p.discord_id AS discordId, m.display_name AS displayName, p.role
+		FROM scrim_sessions s
+		LEFT JOIN session_players p ON p.session_id=s.id AND p.status='playing'
+		LEFT JOIN members m ON m.discord_id=p.discord_id
+		WHERE s.guild_id=? AND s.status='confirmed' AND s.ends_at>? AND s.starts_at<?
+		ORDER BY p.role, m.display_name, p.discord_id
+	`).all(guildId, now, now + HORIZON_SECONDS) as ({ start: number } & (Player | { role: null }))[];
+	for (const entry of rows) {
+		const roster = booked.get(entry.start) ?? [];
+		if (entry.role) roster.push(entry);
+		booked.set(entry.start, roster);
+	}
+	return booked;
+}
+
+function boardVotes(db: Db, guildId: string, now: number, members: ReturnType<typeof boardMembers>) {
+	const people = new Map(members.map((member) => [member.discordId, member]));
+	const votes = new Map<number, typeof members>();
+	const rows = db.prepare(`
+		SELECT starts_at AS start, discord_id AS discordId FROM host_votes
+		WHERE guild_id=? AND starts_at>? AND starts_at<? ORDER BY created_at, discord_id
+	`).all(guildId, now, now + HORIZON_SECONDS) as { start: number; discordId: string }[];
+	for (const { start, discordId } of rows) {
+		const member = people.get(discordId);
+		if (!member) continue;
+		const list = votes.get(start) ?? [];
+		list.push(member);
+		votes.set(start, list);
+	}
+	return votes;
+}
+
+function teammateOptions(rosters: Named[], self: string, guildId: string) {
+	const people = [...new Map(rosters.filter((person) => person.discordId !== self)
+		.map((person) => [person.discordId, person])).values()]
+		.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.discordId.localeCompare(b.discordId));
+	const counts = new Map<string, number>();
+	for (const { displayName } of people) counts.set(displayName, (counts.get(displayName) ?? 0) + 1);
+	const used = new Map<string, number>();
+	return people.map(({ discordId, displayName }) => {
+		const number = (used.get(displayName) ?? 0) + 1;
+		used.set(displayName, number);
+		return {
+			discordId, value: teammateValue(guildId, discordId),
+			label: counts.get(displayName) === 1 ? displayName : `${displayName} (${number})`
+		};
+	});
+}
+
+function matchesLineup(state: BoardFilters['lineup'], confirmed: boolean, filled: number) {
+	switch (state) {
+		case 'forming': return !confirmed && filled > 0 && filled < 6;
+		case 'last': return !confirmed && filled === 5;
+		case 'full': return !confirmed && filled === 6;
+		case 'confirmed': return confirmed;
+		default: return true;
+	}
+}
 
 export function scrimBoard(db: Db, options: {
 	guildId: string;
@@ -18,38 +85,82 @@ export function scrimBoard(db: Db, options: {
 	showAll: boolean;
 	day: string | null;
 	at: number;
+	atWasRequested?: boolean;
+	filters?: BoardFilters;
 }) {
-	const { guildId, discordId, timeZone, now, available, showAll, at } = options;
-	const votes = new Set(votedStarts(db, guildId, now));
-	const bookings = new Map<number, Pick<Player, 'role'>[]>();
-	for (const { startsAt, role } of publicBookings(db, guildId, now)) {
-		const roster = bookings.get(startsAt) ?? [];
-		if (role) roster.push({ role });
-		bookings.set(startsAt, roster);
-	}
-	const day = isCandidateStart(at, now) ? dayOf(at, timeZone) : options.day;
-	const choices = candidateStarts(now)
-		.filter((start) => showAll || available.has(start))
-		.map((start) => ({ start, day: dayOf(start, timeZone), fits: available.has(start) }));
+	const { guildId, discordId, timeZone, now, available, at } = options;
+	const filters = options.filters ?? EMPTY_FILTERS;
+	const members = boardMembers(db, guildId, now);
+	const votes = boardVotes(db, guildId, now, members);
+	const bookings = confirmedRosters(db, guildId, now);
+	const teammates = teammateOptions([...members, ...[...bookings.values()].flat()], discordId, guildId);
+	const chosen = teammates.find(({ value }) => value === filters.teammate);
+	const invalidTeammate = !!filters.teammate && !chosen;
+	const matchesPerson = (person: Named) =>
+		person.discordId !== discordId && (!chosen || person.discordId === chosen.discordId);
+	const validAt = isCandidateStart(at, now);
+	const showAll = options.showAll || (validAt && !available.has(at));
+	const local = (start: number) => new Date(wallTime(timeZone, start * 1000)).toISOString();
+	const availabilityAt = (start: number) => {
+		if (bookings.has(start)) return [];
+		const voting = votes.get(start);
+		return members.filter((member) => member.canPlay(start) &&
+			!voting?.some((volunteer) => volunteer.discordId === member.discordId));
+	};
+	const lineups = new Map([...votes].map(([start, volunteers]) => [start, selectLineup(volunteers)]));
+	const choices = invalidTeammate ? [] : candidateStarts(now).flatMap((start) => {
+		const fits = available.has(start);
+		if (!showAll && !fits) return [];
+		const stamp = local(start);
+		if (!insideClockBounds(stamp.slice(11, 16), filters.earliest, filters.latest)) return [];
+		const booked = bookings.get(start);
+		const confirmed = booked !== undefined;
+		const roster = booked ?? lineups.get(start) ?? [];
+		const counts = roster.length ? roleCounts(roster) : emptyCounts;
+		if (filters.role && (confirmed || counts[filters.role] >= 2)) return [];
+		if (!matchesLineup(filters.lineup, confirmed, roster.length)) return [];
+		const joined = booked ?? votes.get(start) ?? [];
+		const player = filters.player;
+		const matched = (player === 'seated' && roster.some(matchesPerson)) ||
+			(player === 'joined' && joined.some(matchesPerson)) ||
+			(player === 'available' && availabilityAt(start).some(matchesPerson)) ||
+			(player === 'any' && (!filters.teammate || joined.some(matchesPerson) || availabilityAt(start).some(matchesPerson)));
+		if (!matched) return [];
+		return [{
+			start, day: stamp.slice(0, 10), localClock: stamp.slice(11, 16), fits, confirmed,
+			filled: roster.length, counts, ready: fullTeam(roster),
+			waiting: confirmed ? 0 : joined.length - roster.length,
+			joined: joined.some((person) => person.discordId === discordId),
+			myRole: roster.find((person) => person.discordId === discordId)?.role ?? null
+		}];
+	});
 	const days = [...new Set(choices.map((choice) => choice.day))];
-	const selectedDay = day && days.includes(day) ? day : days[0] ?? null;
+	const requested = validAt ? local(at).slice(0, 10) : options.day;
+	const selectedDay = requested && days.includes(requested) ? requested : days[0] ?? null;
 	const opponents = opponentSnapshot(db, now);
+	const daily = choices.filter(({ day }) => day === selectedDay);
+	const times = daily.map((choice) => ({ ...choice, opponents: opponents.get(choice.start) ?? [] }));
+	const selected = times.find(({ start }) => start === at) ??
+		times.filter(({ confirmed, filled }) => !confirmed && filled > 0 && filled < 6).sort((a, b) => b.filled - a.filled)[0] ??
+		times.find(({ confirmed, ready }) => !confirmed && !ready) ?? times[0];
+	const details = selected && (() => {
+		const { start, confirmed } = selected;
+		const roster = bookings.get(start) ?? lineups.get(start) ?? [];
+		const labels = new Map(teammates.map(({ discordId, label }) => [discordId, label]));
+		const person = ({ displayName, discordId: id }: Named) => ({ name: labels.get(id) ?? displayName, self: id === discordId });
+		return {
+			seated: roster.map((player) => ({ ...person(player), role: player.role })),
+			waiting: confirmed ? [] : (votes.get(start) ?? [])
+				.filter(({ discordId }) => !roster.some((player) => player.discordId === discordId)).map(person),
+			available: availabilityAt(start).filter(({ discordId: id }) => id !== discordId).map(person)
+		};
+	})();
 	return {
-		days,
-		selectedDay,
-		times: choices.filter(({ day }) => day === selectedDay).map(({ start, fits }) => {
-			const booked = bookings.get(start);
-			const volunteers = votes.has(start) ? volunteersAt(db, guildId, start) : [];
-			const lineup = selectLineup(volunteers);
-			const myRole = lineup.find((player) => player.discordId === discordId)?.role ?? null;
-			const joined = volunteers.some((player) => player.discordId === discordId);
-			const roster = booked ?? lineup;
-			return {
-				start, fits, myRole, joined, confirmed: Boolean(booked),
-				filled: roster.length, counts: roleCounts(roster), ready: fullTeam(roster),
-				waiting: volunteers.length - lineup.length, opponents: opponents.get(start) ?? []
-			};
-		})
+		days, selectedDay, times, selected, details, matchCount: choices.length,
+		teammates: teammates.map(({ value, label }) => ({ value, label })),
+		invalidTeammate, showAll,
+		outsideHours: validAt && !available.has(at) && !options.showAll,
+		invalidStart: (options.atWasRequested ?? Number.isFinite(at)) && !validAt
 	};
 }
 

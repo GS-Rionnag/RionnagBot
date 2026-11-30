@@ -111,8 +111,8 @@ const openDashboard = async (locals: App.Locals = signedIn, query = '') =>
 	outcome(() =>
 		call(dashboard, { locals, url: new URL(`http://localhost:8100/dashboard${query}`) })
 	);
-const openProfile = (locals: App.Locals = signedIn, game = GAME) =>
-	outcome(() => call(profilePage, { locals, params: { game } }));
+const openProfile = (locals: App.Locals = signedIn, game = GAME, query = '') =>
+	outcome(() => call(profilePage, { locals, params: { game }, url: new URL(`http://localhost:8100/profile/${game}${query}`) }));
 
 function submit(
 	changes: Record<string, string | string[] | null> = {},
@@ -148,6 +148,7 @@ describe('dashboard', () => {
 	test('invites a new member to set up a profile', async () => {
 		expect((await openDashboard()).value).toEqual({
 			name: 'Pat',
+			canSearch: true,
 			notice: null,
 			games: [{ key: GAME, name: 'Marvel Rivals', profile: null, week: [], missing: [] }]
 		});
@@ -210,6 +211,17 @@ describe('profile page', () => {
 });
 
 describe('saving the profile', () => {
+	test('returns only to a same-game team the player belongs to', async () => {
+		expect((await openProfile(signedIn, GAME, `?team=${GUILD}`)).value).toMatchObject({
+			returnTeam: { guildId: GUILD }
+		});
+		expect(await submit({ return_team: GUILD })).toEqual({
+			redirect: `/team/${GUILD}/scrims?saved=profile`
+		});
+		expect(await submit({ return_team: OTHER_GUILD })).toEqual({ redirect: '/dashboard?saved=profile' });
+		expect(await submit({ return_team: 'https://example.org/' })).toEqual({ redirect: '/dashboard?saved=profile' });
+	});
+
 	test('saves and returns to the dashboard', async () => {
 		expect(await submit()).toEqual({ redirect: '/dashboard?saved=profile' });
 		expect(saved()).toMatchObject({ accountUid: '555' });
@@ -517,12 +529,13 @@ describe('deleting an account', () => {
 			.get(ME) as number;
 
 	test('is offered on the profile page', async () => {
+		await submit();
 		const data = (await openProfile()).value;
 		const { body } = render(ProfilePage, {
 			props: { data: data as never, form: null, params: { game: GAME } }
 		});
-		expect(body).toContain('/account?/delete');
-		expect(body).toContain('Delete my account');
+		expect(body).toContain('href="/account"');
+		expect(body).toContain('Manage or delete your site account');
 	});
 
 	test('needs the box ticked', async () => {

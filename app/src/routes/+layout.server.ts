@@ -1,5 +1,6 @@
 /** Who is signed in and which teams the header's switcher offers. */
 import { getServices } from '#lib/server/services.ts';
+import { games } from '#lib/server/forms/games.ts';
 import { cookieOptions, RETURNING_COOKIE, RETURNING_SECONDS } from '#lib/server/web/security.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -22,6 +23,7 @@ export const load: LayoutServerLoad = ({ locals, params, cookies }) => {
 				: null
 		},
 		teams,
+		profileGame: games.length === 1 ? games[0].key : null,
 		currentTeam: teams.find((team) => team.guildId === (params as { guild?: string }).guild) ?? null,
 		...(user.discordId === config.ownerDiscordId && { owner: true })
 	};

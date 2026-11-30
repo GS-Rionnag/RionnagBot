@@ -26,8 +26,7 @@
 		$props();
 </script>
 
-<section class="card" aria-labelledby="team-scrims">
-	<h2 id="team-scrims">Manage scrims</h2>
+<section class="card" aria-label="Team practices">
 
 	<h3>Full times</h3>
 	{#if !ready.length}
