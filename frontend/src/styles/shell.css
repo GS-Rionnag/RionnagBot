@@ -111,7 +111,8 @@ dialog.sheet-dialog::backdrop { background: #12062ab8; backdrop-filter: blur(3px
 dialog.sheet-dialog[open] { animation: pop .22s var(--ease); }
 @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
 
-.toasts { position: fixed; z-index: 45; right: 1rem; bottom: 1rem; display: grid; gap: .5rem; width: min(24rem, calc(100vw - 2rem)); }
+.toasts { position: fixed; z-index: 45; inset: auto 1rem 1rem auto; gap: .5rem; width: min(24rem, calc(100vw - 2rem)); margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; }
+.toasts:popover-open { display: grid; }
 .toast {
   color-scheme: dark;
   display: flex; align-items: flex-start; gap: .65rem;

@@ -78,7 +78,9 @@ export async function scrims({ params, request }: LoaderFunctionArgs) {
   ]);
   const team = loaded.layout.teams.find((entry) => entry.guildId === guild);
   if (!team) throw new ApiError(404, 'That team page isn’t available to you.');
-  return { layout: { ...loaded.layout, currentTeam: team }, team, board, sky };
+  // The board shows Manager lists only to Managers.
+  const tier = board.ready ? ('manager' as const) : ('member' as const);
+  return { layout: { ...loaded.layout, currentTeam: team, tier }, team, board, sky };
 }
 
 export type ScrimsLoad = Awaited<ReturnType<typeof scrims>>;

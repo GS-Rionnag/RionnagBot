@@ -70,7 +70,7 @@ function TabBar({ layout }: { layout: Layout }) {
     <Item to="/dashboard" icon={<HomeIcon />} group="tabs">Home</Item>
     {team && <Item to={`/team/${team.guildId}/scrims`} icon={<CalendarIcon />} group="tabs">Scrims</Item>}
     <Item to={profile} icon={<ClockIcon />} group="tabs">My hours</Item>
-    {settings && <Item to={`/team/${settings[1]}/settings`} icon={<SlidersIcon />} group="tabs">Team</Item>}
+    {settings && layout.tier === 'manager' && <Item to={`/team/${settings[1]}/settings`} icon={<SlidersIcon />} group="tabs">Team</Item>}
     <Item to="/account" icon={<UserIcon />} group="tabs">Account</Item>
   </nav>;
 }
