@@ -1,5 +1,9 @@
 # Change timeline
 
+## 2026-12-01 - React migration in progress
+
+- Added a React client and same-origin frontend server, and extracted API and bot entry points while retaining the existing Discord workflows. Production cutover and complete React parity remain outstanding.
+
 ## 2026-12-01 - React migration foundation
 
 - Added a private, versioned scrim-board API that shares the current site's board data and team permissions.

@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
 	childSpecs,
+	frontendSettings,
 	linkEnv,
 	nodeLinkPort,
 	stopChild,
@@ -120,6 +121,15 @@ describe('Supervisor', () => {
 		expect(stop).toHaveBeenCalledTimes(2);
 		expect(Object.keys(supervisor.status().children)).toEqual(['app']);
 		expect(supervisor.status().children.app.pid).toBe(103);
+	});
+
+	test('restart does not spawn a second gateway when the previous child cannot stop', async () => {
+		const { supervisor, spawn, stop } = setup(['bot', 'api']);
+		await supervisor.tick();
+		stop.mockRejectedValueOnce(new Error('access denied'));
+		await supervisor.restart();
+		expect(spawn.mock.calls.map(([spec]) => spec.name)).toEqual(['bot', 'api', 'api']);
+		expect(supervisor.status().children.bot.pid).toBe(101);
 	});
 
 	test('stop ends every child and starts nothing again', async () => {
@@ -306,15 +316,49 @@ describe('stopChild', () => {
 });
 
 describe('service definitions', () => {
+	test('optionally supervises the React frontend on its own loopback port', () => {
+		const appDir = resolve('some app');
+		const specs = childSpecs(appDir, resolve(appDir, 'esports.env'), undefined, { port: 8103, apiPort: 8100 });
+		expect(specs.map((entry) => entry.name)).toEqual(['api', 'frontend']);
+		expect(specs[1]).toMatchObject({ ipc: true, env: { FRONTEND_PORT: '8103', FRONTEND_API_ORIGIN: 'http://127.0.0.1:8100' } });
+	});
+	test('validates frontend port settings and prevents service port conflicts', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'rionnag-frontend-settings-'));
+		onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+		const file = join(dir, 'app.env');
+		writeFileSync(file, 'FRONTEND_ENABLED=true\nFRONTEND_PORT=8103\n');
+		expect(frontendSettings(file, { port: 8100, sidecarPort: 8101 }, 8102)).toEqual({ port: 8103, apiPort: 8100 });
+		writeFileSync(file, 'FRONTEND_ENABLED=true\nFRONTEND_PORT=8102\n');
+		expect(() => frontendSettings(file, { port: 8100, sidecarPort: 8101 }, 8102)).toThrow(/FRONTEND_PORT/);
+	});
 	test('runs the app with Node and passes only file paths', () => {
 		const appDir = resolve('some app');
 		const specs = childSpecs(appDir, resolve(appDir, 'esports.env'));
 		expect(specs).toHaveLength(1);
 		const [app] = specs;
 		expect(app).toEqual({
-			name: 'app',
+			name: 'api',
 			command: process.execPath,
 			args: [resolve(appDir, 'src/main.ts'), '--env', resolve(appDir, 'esports.env')],
+			cwd: appDir,
+			ipc: true
+		});
+	});
+
+	test('runs the gateway in its own Node process when enabled', () => {
+		const appDir = resolve('some app');
+		const envFile = resolve(appDir, 'esports.env');
+		const [api, bot] = childSpecs(appDir, envFile, {
+			botEnabled: true,
+			sidecarEnabled: false,
+			databasePath: resolve('database.sqlite3'),
+			sidecarPort: 8101
+		});
+		expect(api.name).toBe('api');
+		expect(bot).toEqual({
+			name: 'bot',
+			command: process.execPath,
+			args: [resolve(appDir, 'src/bot-main.ts'), '--env', envFile],
 			cwd: appDir,
 			ipc: true
 		});
@@ -325,6 +369,8 @@ describe('service definitions', () => {
 		const appDir = resolve(root, 'app');
 		const databasePath = resolve(root, 'runtime/esports.sqlite3');
 		const [, sidecar] = childSpecs(appDir, resolve(appDir, 'esports.env'), {
+			botEnabled: false,
+			sidecarEnabled: true,
 			databasePath,
 			sidecarPort: 8101
 		});

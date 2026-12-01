@@ -20,6 +20,7 @@ export function createLink(options: {
 	/** The supervisor's secret for this run. Without it no wake is sent or accepted. */
 	secret: string | undefined;
 	sidecarPort: number;
+	nodeLinkPort?: number;
 	log: Logger;
 	now?: () => number;
 	fetch?: typeof fetch;
@@ -77,6 +78,14 @@ export function createLink(options: {
 
 	return {
 		onWake,
+		wakeBot: createWakeClient({
+			port: options.nodeLinkPort ?? DEFAULT_NODE_LINK_PORT,
+			secret,
+			warn: createWarnOnce(log),
+			fetch: options.fetch,
+			topic: 'scrim',
+			peer: 'bot'
+		}),
 		wakeSidecar: createWakeClient({
 			port: options.sidecarPort,
 			secret,

@@ -1,9 +1,1 @@
-import { getServices } from '#lib/server/services.ts';
-import { requireTeam } from '#lib/server/web/guard.ts';
-import type { LayoutServerLoad } from './$types';
-
-export const load: LayoutServerLoad = ({ locals, params }) => {
-	const { team, tier } = requireTeam(getServices().teams.store, locals, params.guild);
-	// Only what the page shows: a team also holds its invite code and webhook secret.
-	return { team: { guildId: team.guildId, name: team.name }, tier };
-};
+export { load } from '#lib/server/web/pages/team-layout.ts';

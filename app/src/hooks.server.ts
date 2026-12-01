@@ -2,6 +2,7 @@ import { building, dev } from '$app/env';
 import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
 import { createLogger } from '#lib/server/log.ts';
 import { exitWithServices, getServices, startServices } from '#lib/server/services.ts';
+import { privateJson } from '#lib/server/web/json-api.ts';
 import { currentUser } from '#lib/server/web/login.ts';
 import {
 	cookieOptions,
@@ -14,7 +15,7 @@ export const init: ServerInit = async () => {
 	if (building) return;
 	// Listen first, so a stop request during a slow startup is not lost.
 	if (!dev) exitWithServices();
-	await startServices({ dev });
+	await startServices({ dev, role: 'api' });
 };
 
 const errors = createLogger('web');
@@ -28,6 +29,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const { config, db } = getServices();
 	const { method, headers } = event.request;
 	if (!isSameOriginRequest(method, headers.get('origin'), config.publicOrigin)) {
+		if (new URL(event.request.url).pathname.startsWith('/api/v1/')) {
+			return privateJson({ error: 'Cross-site requests are not allowed.' }, 403);
+		}
 		return new Response('Cross-site requests are not allowed.', { status: 403 });
 	}
 

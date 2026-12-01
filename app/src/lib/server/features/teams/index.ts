@@ -1,6 +1,6 @@
 /**
- * Teams: one server is one team. The website and the bot share one `Teams` object; other
- * features read `store`, write log lines with `store.log` and register into `hooks`.
+ * Teams: one server is one team. Features read `store`, write log lines with `store.log`
+ * and register into `hooks`.
  */
 import {
 	ApplicationCommandOptionType,
@@ -19,6 +19,7 @@ import type { Logger } from '../../log.ts';
 import type { TeamDiscord } from './discord.ts';
 import { createTeamHooks } from './hooks.ts';
 import { createLifecycle } from './lifecycle.ts';
+import type { MemberLock } from './lock.ts';
 import { createLogPoster } from './poster.ts';
 import { createSetup, type SetupResult } from './setup.ts';
 import { createTeamStore, type Team } from './store.ts';
@@ -31,12 +32,13 @@ export function createTeams(options: {
 	db: Db;
 	discord: TeamDiscord;
 	log: Logger;
+	memberLock?: MemberLock;
 	now?: () => number;
 }) {
 	const { db, discord, log, now = () => Math.floor(Date.now() / 1000) } = options;
 	const store = createTeamStore(db, now);
 	const hooks = createTeamHooks(log);
-	const sync = createRoleSync({ store, discord, hooks, log });
+	const sync = createRoleSync({ store, discord, hooks, log, memberLock: options.memberLock });
 	const lifecycle = createLifecycle({ db, store, discord, sync, hooks, log, now });
 	const setup = createSetup({ db, store, discord, sync, hooks, log, now });
 	const poster = createLogPoster({ db, discord, log, now });

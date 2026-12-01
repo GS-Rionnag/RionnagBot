@@ -1,6 +1,8 @@
 import { isHttpError, json } from '@sveltejs/kit';
 import { getServices } from '#lib/server/services.ts';
 import { requireTeam } from '#lib/server/web/guard.ts';
+import { runAction } from '#lib/server/web/json-api.ts';
+import { actions } from '#lib/server/web/pages/team-scrims.ts';
 import { readTeamBoard } from '#lib/server/web/team-board.ts';
 import type { RequestHandler } from './$types';
 
@@ -17,3 +19,5 @@ export const GET: RequestHandler = ({ locals, params, url }) => {
 		throw error;
 	}
 };
+
+export const POST: RequestHandler = (event) => runAction(actions, event);

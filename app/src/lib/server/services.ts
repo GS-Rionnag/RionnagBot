@@ -1,6 +1,5 @@
 /**
- * Builds the one set of services shared by the website and the bot, and shuts them
- * down together.
+ * Composes the web API and bot runtimes. Each owns a SQLite connection.
  */
 import { REST } from 'discord.js';
 import { startBot as connectBot, type BotHandle } from './bot/bot.ts';
@@ -15,7 +14,8 @@ import { createScrims, type Scrims } from './features/scrims/index.ts';
 import { restDiscord, type DmDiscord } from './features/scrims/notify/discord.ts';
 import { restTeamDiscord, type TeamDiscord } from './features/teams/discord.ts';
 import { createTeams, type Teams } from './features/teams/index.ts';
-import { acquireLock, GATEWAY_LOCK, legacyServiceActive, siteLockName, type Lock } from './instance.ts';
+import { processRoleLock } from './features/teams/lock.ts';
+import { acquireLock, botLockName, GATEWAY_LOCK, legacyServiceActive, siteLockName, type Lock } from './instance.ts';
 import { createLink, DEFAULT_NODE_LINK_PORT, type Link } from './link/index.ts';
 import { createLogger, type Logger } from './log.ts';
 import { createPickSigner, type PickSigner } from './rivals/picks.ts';
@@ -50,6 +50,7 @@ export function getServices(): Services {
 
 export interface StartOptions {
 	dev: boolean;
+	role?: 'api' | 'bot';
 	env?: Record<string, string | undefined>;
 	startBot?: StartBot;
 	acquireGatewayLock?: () => Promise<Lock | null>;
@@ -63,28 +64,47 @@ export interface StartOptions {
 }
 
 export function startServices(options: StartOptions): Promise<void> {
-	starting ??= start(options).catch((error: unknown) => {
+	starting ??= openServices(options).then((opened) => {
+		services = opened;
+	}).catch((error: unknown) => {
 		starting = undefined;
 		throw error;
 	});
 	return starting;
 }
 
-async function start(options: StartOptions) {
-	const { dev, env = process.env, startBot = connectBot, log = createLogger('app') } = options;
+export async function openServices(options: StartOptions): Promise<Services> {
+	const { dev, role = 'api', env = process.env, startBot = connectBot, log = createLogger(role) } = options;
 	// The launcher sets these; `npm run dev` runs from app/ and uses the defaults.
 	const fallback = resolvePaths(process.cwd());
 	const config = loadConfig({
 		envFile: env.ESPORTS_ENV_FILE ?? fallback.envFile,
 		rootDir: env.ESPORTS_ROOT ?? fallback.rootDir
 	});
-	const siteLock = await acquireLock(siteLockName(config.databasePath));
-	if (!siteLock) throw new Error('The database is already in use by another process.');
+	const lockName = role === 'bot' ? botLockName : siteLockName;
+	const databaseLock = await acquireLock(lockName(config.databasePath));
+	if (!databaseLock) throw new Error(`The database is already in use by another ${role} process or maintenance.`);
 	let opened: Db | undefined;
 	let lock: Lock | null = null;
 	let bot: Pick<BotHandle, 'stop'> | undefined;
 	const stopRounds: (() => Promise<void>)[] = [];
 	let link: Link | undefined;
+	const shutdown = async () => {
+		await Promise.allSettled([
+			...stopRounds.map((stop) => Promise.resolve().then(stop)),
+			Promise.resolve().then(() => link?.stop()),
+			Promise.resolve().then(() => bot?.stop())
+		]).then((results) => {
+			for (const result of results) {
+				if (result.status === 'rejected') log.error('Could not stop a service', result.reason);
+			}
+		});
+		try {
+			opened?.close();
+		} finally {
+			await Promise.all([lock?.release(), databaseLock.release()]);
+		}
+	};
 	try {
 		const db = opened = openDatabase(config.databasePath);
 		const rest = new REST({ version: '10', timeout: 8_000, retries: 1 }).setToken(
@@ -92,12 +112,16 @@ async function start(options: StartOptions) {
 		);
 		const teamDiscord = options.teamDiscord ?? restTeamDiscord(rest, config.clientId);
 		const teamLog = options.log ?? createLogger('teams');
-		const teams = createTeams({ db, discord: teamDiscord, log: teamLog });
-		// The supervisor puts these in the environment of both processes.
+		const teams = createTeams({
+			db, discord: teamDiscord, log: teamLog, memberLock: processRoleLock(config.databasePath)
+		});
+		// The supervisor puts these in the environment of the API, bot and sidecar.
+		const nodeLinkPort = Number(env.NODE_LINK_PORT?.trim() || DEFAULT_NODE_LINK_PORT);
 		const wakes = link = createLink({
 			db,
 			secret: env.LINK_SECRET?.trim() || undefined,
 			sidecarPort: Number(env.SIDECAR_PORT) || config.sidecarPort,
+			nodeLinkPort,
 			log: options.log ?? createLogger('link')
 		});
 		const scrims = createScrims({
@@ -108,10 +132,12 @@ async function start(options: StartOptions) {
 			opponentDms: config.opponentDms,
 			advert: config.advert,
 			outreach: { ...config.outreach, replySeconds: config.conversationExpirySeconds },
-			wakeSidecar: wakes.wakeSidecar
+			wakeSidecar: wakes.wakeSidecar,
+			onChanged: role === 'api' && config.botEnabled && !dev ? wakes.wakeBot : undefined
 		});
 		wakes.onWake('outbox', () => scrims.changed());
 		wakes.onWake('advert', () => scrims.changed());
+		wakes.onWake('scrim', () => scrims.changed());
 		// Registered here so that changes made on the site reach them with the bot off too.
 		teams.hooks.onMemberRemoved.add((guildId, userId) => scrims.memberRemoved(guildId, userId));
 		teams.hooks.onTeamInactive.add((guildId) => scrims.teamInactive(guildId));
@@ -123,7 +149,9 @@ async function start(options: StartOptions) {
 			teamLog: teams.store.log,
 			discord: options.relayDiscord ?? restRelayDiscord(rest),
 			dms: config.dms,
-			responder: configuredResponder(config.dms, conversationLog),
+			responder: role === 'bot' && config.botEnabled && !dev
+				? configuredResponder(config.dms, conversationLog)
+				: null,
 			ownerId: config.ownerDiscordId,
 			expirySeconds: config.conversationExpirySeconds,
 			unansweredMessages: config.outreach.unansweredMessages,
@@ -135,7 +163,7 @@ async function start(options: StartOptions) {
 		scrims.hooks.onOutreachEnded.add((end) => conversations.onOutreachEnded(end));
 		teams.hooks.onTeamInactive.add((guildId) => conversations.teamInactive(guildId));
 
-		if (config.botEnabled && !dev) {
+		if (role === 'bot' && config.botEnabled && !dev) {
 			if (legacyServiceActive(config.rootDir)) {
 				throw new Error(
 					'The old service is running with the same bot. Stop it before starting this one.'
@@ -163,12 +191,11 @@ async function start(options: StartOptions) {
 				})
 			);
 			stopRounds.push(conversations.start(wakes));
-			await wakes.start(Number(env.NODE_LINK_PORT?.trim() || DEFAULT_NODE_LINK_PORT));
-		} else {
-			log.info(dev ? 'Dev server: bot stays offline' : 'BOT_ENABLED is false: bot stays offline');
+			await wakes.start(nodeLinkPort);
 		}
 
-		services = {
+		let stopping: Promise<void> | undefined;
+		const runtime: Services = {
 			config,
 			db,
 			teams,
@@ -178,23 +205,18 @@ async function start(options: StartOptions) {
 			rivals: createRivalsSearch({ port: config.sidecarPort, log }),
 			picks: createPickSigner(),
 			log,
-			async shutdown() {
-				services = undefined;
-				starting = undefined;
-				await wakes.stop();
-				await Promise.all(stopRounds.map((stop) => stop()));
-				await bot?.stop();
-				db.close();
-				await lock?.release();
-				await siteLock.release();
+			shutdown() {
+				stopping ??= shutdown().finally(() => {
+					if (services !== runtime) return;
+					services = undefined;
+					starting = undefined;
+				});
+				return stopping;
 			}
 		};
+		return runtime;
 	} catch (error) {
-		await link?.stop();
-		await bot?.stop();
-		opened?.close();
-		await lock?.release();
-		await siteLock.release();
+		await shutdown();
 		throw error;
 	}
 }
@@ -202,12 +224,13 @@ async function start(options: StartOptions) {
 let exiting = false;
 
 /** Stop cleanly when the supervisor asks, disappears, or the web server closes. */
-export function exitWithServices(): void {
+export function exitWithServices({ signals = false } = {}): void {
 	const stop = async () => {
 		if (exiting) return;
 		exiting = true;
 		const timer = setTimeout(() => process.exit(1), 8_000);
 		try {
+			await starting?.catch(() => {});
 			await services?.shutdown();
 		} finally {
 			clearTimeout(timer);
@@ -218,5 +241,9 @@ export function exitWithServices(): void {
 		if ((message as { type?: unknown } | null)?.type === 'shutdown') void stop();
 	});
 	if (process.send) process.on('disconnect', () => void stop());
+	if (signals) {
+		process.on('SIGINT', () => void stop());
+		process.on('SIGTERM', () => void stop());
+	}
 	process.on('sveltekit:shutdown' as 'beforeExit', () => void stop());
 }

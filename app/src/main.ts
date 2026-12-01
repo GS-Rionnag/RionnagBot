@@ -1,5 +1,5 @@
 /**
- * Production entry: `node src/main.ts [--env file]` after `npm run build`.
+ * API entry: `node src/main.ts [--env file]` after `npm run build`.
  * Reads the private config for the listening address, then starts the built server.
  */
 import { existsSync } from 'node:fs';

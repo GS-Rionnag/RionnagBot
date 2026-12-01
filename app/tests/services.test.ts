@@ -4,16 +4,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { acquireLock, siteLockName } from '../src/lib/server/instance.ts';
+import { upsertMember } from '../src/lib/server/web/members.ts';
 import {
 	getServices,
+	openServices,
 	startServices as start,
 	type StartOptions
 } from '../src/lib/server/services.ts';
 import { silentLogger } from './helpers.ts';
 import { fakeRelayDiscord } from './relay-fake.ts';
+import { fakeTeamDiscord, MANAGEMENT } from './team-discord-fake.ts';
 
 const startServices = (options: StartOptions) => start({
-	log: silentLogger, relayDiscord: fakeRelayDiscord().discord, acquireGatewayLock: () => acquireLock(gatewayLock), ...options
+	role: 'bot', log: silentLogger, relayDiscord: fakeRelayDiscord().discord,
+	acquireGatewayLock: () => acquireLock(gatewayLock), ...options
 });
 
 let root: string;
@@ -58,6 +62,85 @@ const fakeBot = () => {
 };
 
 describe('startServices', () => {
+	test('the API and bot can run independently against one database', async () => {
+		const bot = fakeBot();
+		const options = {
+			dev: false, env: env(true), startBot: bot.start,
+			acquireGatewayLock: () => acquireLock(gatewayLock), log: silentLogger
+		};
+		const api = await openServices({ ...options, role: 'api' });
+		try {
+			expect(bot.start).not.toHaveBeenCalled();
+			const worker = await openServices({ ...options, role: 'bot' });
+			try {
+				expect(bot.start).toHaveBeenCalledTimes(1);
+				api.db.exec('CREATE TABLE process_test (id INTEGER)');
+				worker.db.exec('INSERT INTO process_test VALUES (3)');
+				expect(api.db.prepare('SELECT id FROM process_test').pluck().get()).toBe(3);
+			} finally {
+				await worker.shutdown();
+			}
+			expect(api.db.open).toBe(true);
+			const restarted = await openServices({ ...options, role: 'bot' });
+			try {
+				expect(bot.start).toHaveBeenCalledTimes(2);
+				expect(restarted.db.prepare('SELECT id FROM process_test').pluck().get()).toBe(3);
+			} finally {
+				await restarted.shutdown();
+			}
+		} finally {
+			await api.shutdown();
+		}
+	});
+
+	test('a gateway role event waits for another runtime to finish applying a website tier', async () => {
+		const guildId = '200000000000000001';
+		const ownerId = '100000000000000001';
+		const memberId = '100000000000000002';
+		const discord = fakeTeamDiscord();
+		discord.addServer(guildId);
+		const staff = discord.addServerRole(guildId, 'Staff', MANAGEMENT);
+		discord.join(guildId, ownerId, 'Owner', [staff]);
+		discord.join(guildId, memberId, 'Player');
+		const options = { dev: false, env: env(false), teamDiscord: discord, log: silentLogger };
+		const api = await openServices({ ...options, role: 'api' });
+		const bot = await openServices({ ...options, role: 'bot' });
+		let finish!: () => void;
+		const wait = new Promise<void>((resolve) => { finish = resolve; });
+		try {
+			await api.teams.setup.runSetup(guildId, ownerId, 'marvel-rivals', 'Gold I', 'Diamond I');
+			upsertMember(api.db, { id: memberId, username: 'player', displayName: 'Player', avatar: null }, 1_800_000_000);
+			await api.teams.sync.join(guildId, memberId);
+			await api.teams.sync.setTier(guildId, memberId, 'manager', ownerId);
+			const team = api.teams.store.get(guildId)!;
+			const removeRole = discord.removeRole.getMockImplementation()!;
+			let applying!: () => void;
+			const started = new Promise<void>((resolve) => { applying = resolve; });
+			discord.removeRole.mockImplementation(async (...args) => {
+				applying();
+				await wait;
+				return removeRole(...args);
+			});
+			const update = api.teams.sync.setTier(guildId, memberId, 'tryout', ownerId);
+			await started;
+			const observed = bot.teams.sync.memberUpdated(guildId, memberId, {
+				previous: [team.managerRoleId!, team.memberRoleId!],
+				current: [team.managerRoleId!, team.memberRoleId!, team.tryoutRoleId!]
+			});
+			try {
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				expect(api.teams.store.tierOf(guildId, memberId)).toBe('tryout');
+			} finally {
+				finish();
+				await Promise.all([update, observed]);
+			}
+			expect(bot.teams.store.tierOf(guildId, memberId)).toBe('tryout');
+		} finally {
+			finish();
+			await Promise.all([api.shutdown(), bot.shutdown()]);
+		}
+	});
+
 	test('opens the database and leaves Discord alone while the bot is off', async () => {
 		const bot = fakeBot();
 		await startServices({ dev: false, env: env(false), startBot: bot.start });
@@ -77,7 +160,7 @@ describe('startServices', () => {
 		const held = await acquireLock(siteLockName(path));
 		expect(held).not.toBeNull();
 		try {
-			await expect(startServices({ dev: true, env: env(false) })).rejects.toThrow(/database.*in use/i);
+			await expect(startServices({ dev: true, role: 'api', env: env(false) })).rejects.toThrow(/database.*in use/i);
 			expect(existsSync(path)).toBe(false);
 		} finally {
 			await held?.release();
@@ -110,7 +193,7 @@ describe('startServices', () => {
 		expect(() => getServices()).toThrow();
 	});
 
-	test('listens for the sidecar only while the bot runs, on the supervisor’s port', async () => {
+	test('listens for the sidecar only while the bot runs, on the supervisorâ€™s port', async () => {
 		const free = createServer();
 		await new Promise<void>((done) => free.listen(0, '127.0.0.1', done));
 		const port = (free.address() as { port: number }).port;
@@ -137,6 +220,14 @@ describe('startServices', () => {
 		getServices().link.onWake('dm', dm);
 		await wake();
 		expect(dm).toHaveBeenCalled();
+		const api = await openServices({ dev: false, role: 'api', env: { ...env(true), ...link } });
+		try {
+			const notified = new Promise<void>((done) => getServices().link.onWake('scrim', done));
+			api.scrims.changed();
+			await notified;
+		} finally {
+			await api.shutdown();
+		}
 		await getServices().shutdown();
 		await expect(wake()).rejects.toThrow();
 	});

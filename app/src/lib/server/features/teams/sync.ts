@@ -6,7 +6,7 @@
 import type { Logger } from '../../log.ts';
 import { isMissingPermissions, type TeamDiscord } from './discord.ts';
 import type { TeamHooks } from './hooks.ts';
-import { keyedLock } from './lock.ts';
+import { keyedLock, type MemberLock } from './lock.ts';
 import { LastManagerError, type Team, type TeamStore, type Tier, type TierChange } from './store.ts';
 
 /** `gone`: the person is not in the server. `forbidden`: the bot may not change their roles. */
@@ -50,9 +50,10 @@ export function createRoleSync(options: {
 	discord: TeamDiscord;
 	hooks: TeamHooks;
 	log: Logger;
+	memberLock?: MemberLock;
 }) {
 	const { store, discord, hooks, log } = options;
-	const locked = keyedLock();
+	const locked = options.memberLock ?? keyedLock();
 	const key = (guildId: string, userId: string) => `${guildId}:${userId}`;
 	/**
 	 * Each member's team roles as last seen or set. A member update that leaves them unchanged

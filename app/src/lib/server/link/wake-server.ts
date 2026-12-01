@@ -6,7 +6,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { sameValue } from '../web/security.ts';
 
-export const WAKE_TOPICS = ['dm', 'advert', 'outbox'] as const;
+export const WAKE_TOPICS = ['dm', 'advert', 'outbox', 'scrim'] as const;
 export type WakeTopic = (typeof WAKE_TOPICS)[number];
 
 const BODY_LIMIT = 1024;

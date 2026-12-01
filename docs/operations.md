@@ -2,7 +2,7 @@
 
 Use the canonical checkout with Node 24 and the [app settings](../app/README.md#setup).
 The per-user `RionnagEsports.vbs` entry starts the Node supervisor hidden at Windows sign-in.
-It owns the app and the optional [Python sidecar](../sidecar/README.md), reports each child
+It owns the API, Discord bot and optional [Python sidecar](../sidecar/README.md), reports each child
 separately, and retries crashed children after fifteen seconds.
 
 ```powershell
@@ -15,7 +15,9 @@ rtk proxy npm.cmd --prefix app run service -- start
 `install` writes the sign-in entry and starts the supervisor. Stop and start after changing
 which children run, the database path, loopback ports, or guilds. Build with
 `rtk proxy npm.cmd --prefix app run build` before restarting after source changes.
-The service controls apply to owned process trees. Keep the Windows host awake and online.
+The service controls apply to owned process trees. Use stop and start for the first upgrade
+from a combined app child so the supervisor loads the new child definitions. Keep the Windows
+host awake and online.
 
 ## Readiness
 

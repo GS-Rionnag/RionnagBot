@@ -14,12 +14,15 @@ import { join, resolve } from 'node:path';
  */
 export const GATEWAY_LOCK = 'rionnag-discord-gateway';
 
-/** One process per database: the app, or a rebuild reset of the old site database. */
+/** One API per database. Maintenance must hold both database locks. */
 export function siteLockName(databasePath: string): string {
 	const path = resolve(databasePath);
 	const key = process.platform === 'win32' ? path.toLowerCase() : path;
 	return `rionnag-site-${createHash('sha256').update(key).digest('hex').slice(0, 32)}`;
 }
+
+/** Keeps the bot and a maintenance reset from writing to the same database. */
+export const botLockName = (databasePath: string): string => `${siteLockName(databasePath)}-bot`;
 
 /** A named pipe (Windows) or abstract socket (Linux): released by the OS when its owner dies. */
 export function pipePath(name: string): string {

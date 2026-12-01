@@ -1,7 +1,7 @@
 # RionnagBot
 
-The [RIONNAG eSports website](https://esports.rionnag.net) and a shared Discord bot run in one Node
-process on the Windows host. The bot connects once and loads independent features for each
+The [RIONNAG eSports website](https://esports.rionnag.net) API and shared Discord bot run in
+separate Node processes on the Windows host. The bot connects once and loads features for each
 configured guild. A supervised Python sidecar handles Rivals account search and the scrim feed.
 
 | Server | Features | Documentation |

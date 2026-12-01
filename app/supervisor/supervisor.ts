@@ -59,7 +59,9 @@ export class Supervisor {
 		return this.#serial(async () => {
 			if (this.#stopped) return;
 			await this.#endAll();
-			this.#entries.clear();
+			for (const [name, entry] of this.#entries) {
+				if (!entry.child) this.#entries.delete(name);
+			}
 			await this.#tick();
 		});
 	}

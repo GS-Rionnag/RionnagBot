@@ -1,7 +1,6 @@
 /**
  * Each team's scrims: what happens when players come and go, and the background round that keeps
- * Discord matching the database. The website and the bot share one `Scrims` object; only the
- * process running the bot starts its round.
+ * Discord matching the database. Only the bot starts the background round.
  */
 import type { AdvertConfig, DmRecipients } from '../../config.ts';
 import type { Db } from '../../db/index.ts';
@@ -46,6 +45,8 @@ export function createScrims(options: {
 	outreach?: OutreachSettings;
 	/** Called after the sidecar has been given something to do. */
 	wakeSidecar?: () => unknown;
+	/** Tells the bot process to look for changes committed by the web API. */
+	onChanged?: () => unknown;
 	now?: () => number;
 }) {
 	const { db, store, log, publicOrigin, now = () => Math.floor(Date.now() / 1000) } = options;
@@ -63,8 +64,11 @@ export function createScrims(options: {
 	};
 	let runtime: Runtime | undefined;
 
-	/** Something about a scrim time changed. Does nothing while the round is not running. */
-	const changed = () => runtime?.poke();
+	/** Something about a scrim time changed. Prompt the round locally or through the wake link. */
+	const changed = () => {
+		runtime?.poke();
+		void options.onChanged?.();
+	};
 
 	/** The line Managers get when a confirmed scrim loses a player. */
 	function shortOfPlayer(guildId: string, userId: string, startsAt: number): void {

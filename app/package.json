@@ -13,6 +13,8 @@
 		"dev": "vite dev",
 		"build": "vite build",
 		"start": "node src/main.ts",
+		"start:api": "node src/main.ts",
+		"start:bot": "node src/bot-main.ts",
 		"service": "node supervisor/cli.ts",
 		"rebuild": "node tools/rebuild.ts",
 		"test": "vitest run",

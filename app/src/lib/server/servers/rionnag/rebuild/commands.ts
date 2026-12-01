@@ -6,7 +6,7 @@
 import Database from 'better-sqlite3';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { acquireLock, siteLockName } from '../../../instance.ts';
+import { acquireLock, botLockName, siteLockName } from '../../../instance.ts';
 import type { Logger } from '../../../log.ts';
 import { applyChanges } from './apply.ts';
 import { buildInventory, fetchActivity, formatInventory } from './inventory.ts';
@@ -192,7 +192,16 @@ export async function resetRolesCommand(
 		return 1;
 	}
 	try {
-		return await runRoleReset(deps, options.confirm);
+		const botLease = await acquireLock(botLockName(deps.databasePath));
+		if (!botLease) {
+			deps.print('Refused: stop the bot before confirming the role and website reset.');
+			return 1;
+		}
+		try {
+			return await runRoleReset(deps, options.confirm);
+		} finally {
+			await botLease.release();
+		}
 	} finally {
 		await lease.release();
 	}

@@ -1,6 +1,6 @@
 # RIONNAG eSports architecture
 
-RIONNAG's [website](https://esports.rionnag.net) and Discord module share the Node app.
+RIONNAG's [website](https://esports.rionnag.net) API and Discord module share a SQLite database.
 [Shared architecture](../../architecture.md) covers guild routing and the Windows processes.
 RIONNAG member and scrim workflows are scoped to this guild.
 

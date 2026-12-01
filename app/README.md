@@ -1,6 +1,6 @@
 # RIONNAG eSports app
 
-The esports website and shared Discord bot run in one Node process. It is being rebuilt as a
+The esports website API and shared Discord bot run in separate Node processes. The site is being rebuilt as a
 multi-team scrim platform: see the
 [design](../docs/superpowers/specs/2026-11-28-multiteam-design.md) and the
 [progress log](../docs/superpowers/plans/multiteam-progress.md).
@@ -26,7 +26,7 @@ The database is `data/esports.sqlite3` in the repository root.
 
 ```powershell
 npm run build
-npm start                    # foreground; Ctrl+C stops it
+npm start                    # website API in the foreground
 npm run service -- start     # supervised, in the background
 npm run service -- status
 npm run service -- restart
@@ -34,6 +34,8 @@ npm run service -- stop
 ```
 
 Add `--env other.env` to `npm start` or `npm run service` for a separate setup.
+The API entry is also available as `npm run start:api`. The supervisor launches the bot
+through the entry used by `npm run start:bot` when `BOT_ENABLED=true`.
 `npm run service -- install` adds the Windows sign-in entry and starts the supervisor.
 
 The supervisor logs to `app/.runtime/logs/service.log`, restarts a crashed process after
@@ -49,6 +51,18 @@ port 5173, so set `PUBLIC_ORIGIN=http://localhost:5173` while using it.
 
 People log in with Discord, set up one profile per game and see it on the dashboard.
 
+The frontend uses the API on the same origin as OAuth.
+
+| Request | Endpoint and response |
+| --- | --- |
+| Read page data | `GET /api/v1/site` for home, or append `/dashboard`, `/account`, `/owner`, `/profile/:game` or `/team/:guild/settings`. Returns `{layout, page}`. |
+| Submit a form | `POST` to the corresponding site endpoint with form data. Use `?action=name` for named actions. |
+| Read or update the scrim board | `GET /api/v1/teams/:guild/scrims` returns the board. `POST` takes the board form data with its `intent` field. |
+
+JSON navigation responses carry `{redirect}`. Form actions return `{data}` and keep validation
+status codes, for example 400 and 409. The API uses the existing session and checks the request
+origin on mutations. OAuth remains under `/auth` and account search under `/api/rivals-search`.
+
 - **Account search** needs the sidecar: set `SIDECAR_ENABLED=true` (its Discord session stays
   off unless `sidecar/sidecar.env` enables it).
 - **Forms** are defined in [config/games.json](config/games.json). Keep question keys stable;
@@ -63,7 +77,7 @@ that reposts that member's messages through a webhook. In a channel the bot need
 Send Messages (also in threads), Manage Messages and Manage Webhooks. The bot needs the
 *Message Content* intent.
 
-Team scrim and DM rules are in `src/lib/server/features/scrims/`; nothing runs them yet.
+The bot runs the team scrim and DM rounds in `src/lib/server/features/scrims/`.
 
 `COMMAND_SYNC=upsert` (default) adds and updates the global commands. `replace` makes the global
 list exactly the bot's and removes commands registered to single servers. `DM_RECIPIENTS` is
@@ -88,7 +102,7 @@ Its site reset acts on the old database `data/servers/rionnag/esports.sqlite3`.
 | `inventory` | Read-only: every channel with its category, message count, threads and last activity; every role with its member count. No message content is saved. `--cap` limits counting per channel (default 5000). |
 | `plan` | Read-only: the new layout as a tree and the numbered list of every change, with a hash. |
 | `apply --confirm <hash>` | Re-reads the server, recomputes the plan and runs it only if its hash is the reviewed one. Saves the old layout (`before-*.json`), IDs it created (`created.json`) and an ID-only mapping (`mapping-*.json`). |
-| `reset-roles [--confirm <hash>]` | The final role and member site-data reset. A preview makes no changes. Confirmation requires the app to be stopped and the layout to be current. |
+| `reset-roles [--confirm <hash>]` | The final role and member site-data reset. A preview makes no changes. Confirmation requires all supervised children to be stopped and the layout to be current. |
 
 Rules the tool keeps:
 

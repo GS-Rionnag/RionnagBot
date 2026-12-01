@@ -34,7 +34,7 @@ These commands are read-only in Discord. The layout keeps existing channel histo
 retired workflow channels to Archive. Changes require the owner to approve the exact current
 plan and hash before `apply --confirm <hash>`.
 
-For an authorized combined reset, stop the app and sidecar through the supervisor before
+For an authorized combined reset, stop the API, bot and sidecar through the supervisor before
 running `reset-roles` to generate a fresh manifest. Show the owner the preview and obtain
 explicit approval of its hash before confirming. The reviewed site data commits first, then
 Discord role changes run. Verify both outcomes before restarting to drain tracked message
