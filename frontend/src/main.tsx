@@ -51,7 +51,7 @@ const router = createBrowserRouter([{
 router.subscribe(({ matches, navigation }) => {
   if (navigation.state !== 'idle') return;
   const title = (matches.at(-1)?.route.handle as { title?: string } | undefined)?.title;
-  document.title = [title, 'RIONNAG Esports'].filter(Boolean).join(' · ');
+  document.title = [title, 'RIONNAG esports'].filter(Boolean).join(' · ');
 });
 
 createRoot(document.getElementById('root')!).render(
