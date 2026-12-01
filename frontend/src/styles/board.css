@@ -1,4 +1,4 @@
-.board { display: grid; gap: clamp(1.25rem, 2.6vw, 2rem); min-width: 0; }
+.board { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(1.25rem, 2.6vw, 2rem); min-width: 0; }
 .board .page-head, .board .notice { margin-bottom: 0; }
 .board-main { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 12fr); gap: 1.25rem; align-items: start; }
 .board-stage { position: sticky; top: 1rem; min-width: 0; }
@@ -7,13 +7,17 @@
 
 .join-banner { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; }
 .join-banner p { margin-bottom: 0; color: var(--muted); }
+.join-banner .btn-primary { background: #fff; border-color: #fff; color: #35007a; }
+.join-banner .btn-primary:hover { background: #ecdcff; }
+.board-main-single { grid-template-columns: minmax(0, 1fr); }
+.board-main-single .board-stage { display: none; }
 
 /* The stage: the selected time's night sky. */
 .stage { display: grid; gap: 1.1rem; padding: clamp(1rem, 2.6vw, 1.75rem); overflow: hidden; }
 .stage > * { min-width: 0; }
 .stage .row-between > .chip { min-height: 34px; }
 .stepper { display: flex; gap: .35rem; margin-left: auto; }
-.stage button:not(.btn-primary, .btn-quiet), .join-banner button { background: #ffffff12; border-color: #ffffff2e; }
+.stage button:not(.btn-primary, .btn-quiet), .join-banner button:not(.btn-primary) { background: #ffffff12; border-color: #ffffff2e; }
 .stage button:not(.btn-primary, .btn-quiet):hover:not(:disabled) { background: #ffffff26; border-color: #fff; }
 .big-time { display: grid; justify-items: center; text-align: center; }
 .big-time h2 {
@@ -58,7 +62,7 @@
 .stage-empty .row { justify-content: center; }
 
 /* Choosing a day and a start */
-.board-picker { display: grid; gap: .9rem; }
+.board-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; }
 .board-picker > * { min-width: 0; }
 .board-picker > p { margin: 0; }
 .count { display: grid; place-items: center; min-width: 1.4rem; height: 1.4rem; border-radius: 999px; background: var(--purple); color: #fff; font-size: .8rem; }
@@ -72,7 +76,7 @@
 .pick:has(:checked) .role-glyph { fill: #fff; }
 .pick:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.day-strip { display: flex; gap: .35rem; overflow-x: auto; padding: 3px; scrollbar-width: thin; }
+.day-strip { position: relative; display: flex; gap: .35rem; overflow-x: auto; padding: 3px; scrollbar-width: thin; }
 .day-strip button { position: relative; isolation: isolate; flex: 0 0 auto; flex-direction: column; gap: 0; min-width: 58px; min-height: 60px; padding: .3rem .5rem; border-radius: 16px; }
 .day-strip button span { font-size: .8rem; color: var(--muted); }
 .day-strip button strong { font: 750 1.35rem/1.1 var(--display); }
@@ -81,7 +85,7 @@
 .day-strip button span:not(.day-pill), .day-strip button strong { position: relative; z-index: 1; }
 .day-pill { position: absolute; inset: 0; border-radius: 15px; background: var(--purple); }
 
-.starts { display: grid; gap: .7rem; }
+.starts { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
 .period h3 { font-family: var(--body); font-size: .9rem; color: var(--muted); margin-bottom: .35rem; }
 .start-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: .4rem; }
 .start-chips button { flex-direction: column; gap: .3rem; min-height: 56px; border-radius: 14px; }
@@ -94,8 +98,9 @@
 
 /* The night map */
 .board-map h2 { margin-bottom: .9rem; }
-.night-map { display: grid; gap: .8rem; min-width: 0; }
-.night-scroll { overflow-x: auto; padding-bottom: .35rem; scrollbar-width: thin; }
+.night-map { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; min-width: 0; }
+/* Positioned, so hidden labels inside scroll with the map instead of widening the page. */
+.night-scroll { position: relative; overflow-x: auto; padding-bottom: .35rem; scrollbar-width: thin; }
 .night-grid { display: grid; gap: 2px; min-width: max-content; width: 100%; }
 .night-row { display: contents; }
 .night-corner, .night-hour { position: sticky; left: 0; z-index: 2; background: var(--surface); }
@@ -107,10 +112,10 @@
 .night-slot { display: grid; }
 .night-cell {
   position: relative; display: grid; place-items: center;
-  min-height: 34px; min-width: 0; width: 100%; padding: 0;
+  min-height: var(--cell-height, 30px); min-width: 0; width: 100%; padding: 0;
   border: 0; border-radius: 9px; background: transparent;
 }
-button.night-cell { min-height: 34px; animation: twinkle-in .42s var(--ease) var(--delay) both; }
+button.night-cell { min-height: var(--cell-height, 30px); animation: twinkle-in .42s var(--ease) var(--delay) both; }
 button.night-cell:hover { background: var(--raised); }
 @keyframes twinkle-in { from { opacity: 0; transform: scale(.3); } to { opacity: 1; transform: scale(1); } }
 span.night-cell.empty::after { content: ''; width: 3px; height: 3px; border-radius: 50%; background: var(--line); }
@@ -126,6 +131,8 @@ span.night-cell.empty::after { content: ''; width: 3px; height: 3px; border-radi
 .night-cell.confirmed svg { width: 24px; height: 24px; fill: var(--gold); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--gold) 80%, transparent)); }
 .night-cell.joined::before { content: ''; position: absolute; z-index: 1; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px var(--purple); }
 .night-cell.dimmed { opacity: .25; }
+/* Fingers need larger cells than a pointer does; the map then scrolls sideways. */
+@media (pointer: coarse) { .night-grid { --cell: 38px; --cell-height: 38px; } }
 .night-ring { position: absolute; inset: 0; border-radius: 9px; border: 2.5px solid var(--ink); pointer-events: none; }
 .night-legend { display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; margin: 0; padding: 0; list-style: none; font-size: .86rem; color: var(--muted); }
 .night-legend li { display: flex; align-items: center; gap: .35rem; }

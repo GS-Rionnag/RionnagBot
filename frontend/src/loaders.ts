@@ -68,9 +68,12 @@ export async function profile({ params, request }: LoaderFunctionArgs): Promise<
 
 export async function scrims({ params, request }: LoaderFunctionArgs) {
   const guild = params.guild!;
+  const query = new URLSearchParams(search(request));
+  // Used only until the player saves a profile with their own zone.
+  query.set('zone', Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [loaded, board, sky] = await Promise.all([
     site<DashboardPage>('/dashboard', request),
-    get<Board>(`${teamApi(guild)}/scrims${search(request)}`, request.signal),
+    get<Board>(`${teamApi(guild)}/scrims?${query}`, request.signal),
     get<Sky>(`${teamApi(guild)}/sky`, request.signal)
   ]);
   const team = loaded.layout.teams.find((entry) => entry.guildId === guild);

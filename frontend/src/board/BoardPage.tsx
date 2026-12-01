@@ -185,13 +185,17 @@ function Board({ team, board, sky }: ScrimsLoad) {
         <h2>Add your star</h2>
         <p>Choose your game account, main role and weekly hours once, for all your teams.</p>
       </div>
-      <Link className="btn btn-primary btn-large" to={profile}><PlusIcon />Set up my profile</Link>
+      <div className="row">
+        <Link className="btn btn-primary btn-large" to={profile}><PlusIcon />Set up my profile</Link>
+        {!view.showAll && <button type="button" disabled={pending} onClick={() => browse({ all: true })}>Look at any time</button>}
+      </div>
     </motion.section>}
     {board.outsideHours && <p className="notice">That time is outside your usual hours, so every time is showing.</p>}
     {board.invalidStart && <p className="notice">That start isn’t in the next two weeks. Here is the next one.</p>}
     {message && <p className="notice notice-error" role="alert">{message}</p>}
 
-    <div className="board-main">
+    {/* Without a profile an empty stage would only repeat the banner above. */}
+    <div className={`board-main${!board.canJoin && !time && !peeked ? ' board-main-single' : ''}`}>
       <div className="board-stage" aria-busy={pending} ref={stage}>
         {peeked
           ? <Peek slot={peeked} viewer={sky.viewer} zone={zone} game={board.gameKey} guild={team.guildId}
@@ -200,9 +204,9 @@ function Board({ team, board, sky }: ScrimsLoad) {
             ? <Stage board={view} time={time} direction={direction} busy={pending} profileLink={profile} search={search}
                 previous={stepFrom(view.times, time.start, -1)} next={stepFrom(view.times, time.start, 1)}
                 onStep={select} onVote={(intent) => void vote(intent, time)} onCopy={() => void copy(time)} />
-            : <Empty filtered={Boolean(narrowed)} all={view.showAll} hasSchedule={board.hasSchedule}
+            : board.canJoin && <Empty filtered={Boolean(narrowed)} all={view.showAll} hasSchedule={board.hasSchedule}
                 onAll={() => browse({ all: true })} onClear={() => applyFilters(EMPTY_FILTERS)}
-                hours={board.canJoin ? `${profile}&edit=hours` : profile} />}
+                hours={`${profile}&edit=hours`} />}
       </div>
 
       <div className="board-side">

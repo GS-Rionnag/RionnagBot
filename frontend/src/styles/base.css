@@ -2,8 +2,8 @@
  * Electric purple is the identity. Every color below comes from it, with one bright hue per
  * role. Elements inside `.sky` are always night, whatever the page's appearance.
  */
-:root {
-  color-scheme: light dark;
+/* `.sky` repeats the tokens: light-dark() takes its side where a token is declared. */
+:root, .sky {
   --purple: #8000ff;
   --purple-press: #6a00d6;
   --bg: light-dark(#f4eeff, #10062a);
@@ -26,6 +26,7 @@
   --body: 'Figtree Variable', system-ui, sans-serif;
   --ease: cubic-bezier(.22, .8, .24, 1);
 }
+:root { color-scheme: light dark; }
 :root[data-appearance='light'] { color-scheme: light; }
 :root[data-appearance='dark'] { color-scheme: dark; }
 
@@ -127,7 +128,8 @@ input[type='checkbox'], input[type='radio'] { width: 1.15rem; height: 1.15rem; a
   box-shadow: var(--shadow);
   min-width: 0;
 }
-.stack { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+/* minmax(0, …) keeps a wide child that scrolls itself from stretching the page. */
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-content: start; min-width: 0; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
 .row-between { justify-content: space-between; }
 .muted { color: var(--muted); }

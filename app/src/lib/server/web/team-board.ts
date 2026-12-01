@@ -3,6 +3,7 @@ import { availableStarts, eligibleMember } from '#lib/server/features/scrims/eli
 import { readyTimes, scrimBoard } from '#lib/server/features/scrims/views.ts';
 import type { Team, Tier } from '#lib/server/features/teams/store.ts';
 import { getProfile } from '#lib/server/profiles/store.ts';
+import { isTimeZone } from '#lib/time.ts';
 import type { Services } from '#lib/server/services.ts';
 import type { Member } from './members.ts';
 
@@ -15,7 +16,9 @@ export function readTeamBoard(
 	const { guildId } = team;
 	const { discordId } = user;
 	const profile = getProfile(db, discordId, team.game);
-	const timeZone = profile?.timeZone ?? 'UTC';
+	// Until a profile says otherwise, times are shown in the zone the browser reports.
+	const reported = query.get('zone');
+	const timeZone = profile?.timeZone ?? (reported && isTimeZone(reported) ? reported : 'UTC');
 	const available = availableStarts(profile?.availability ?? [], timeZone, now);
 	const showAll = query.get('view') === 'all';
 	return {

@@ -5,7 +5,7 @@
   margin-inline: auto;
   aspect-ratio: 400 / 340;
 }
-.constellation svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.constellation > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .constellation .edge { stroke: #ffffff1f; stroke-width: 1.5; stroke-dasharray: 2 7; stroke-linecap: round; fill: none; }
 .constellation .edge-could { stroke: #ffffff66; }
 .constellation .edge-lit { stroke: #fff; stroke-width: 2.5; stroke-dasharray: none; filter: drop-shadow(0 0 6px #c79bffcc); }
@@ -22,7 +22,7 @@
   background: #14053a;
   transition: box-shadow .3s var(--ease), background-color .3s var(--ease), border-color .3s var(--ease);
 }
-.seat .role-glyph { width: 52%; height: 52%; opacity: .4; }
+.seat .role-glyph { width: clamp(22px, 6.8vw, 28px); height: clamp(22px, 6.8vw, 28px); opacity: .4; }
 .seat-free .star { border: 2px solid var(--role); background: color-mix(in srgb, var(--role) 14%, #14053a); }
 .seat-free .role-glyph { opacity: .85; }
 .seat-joined .star {
@@ -42,6 +42,7 @@
 
 .constellation-mini { max-width: 132px; }
 .constellation-mini .seat .star { width: 22px; border-width: 1.5px; }
+.constellation-mini .seat .role-glyph { width: 12px; height: 12px; }
 .constellation-mini .seat-joined .star { box-shadow: 0 0 12px 1px color-mix(in srgb, var(--role) 80%, transparent); }
 .constellation-mini .edge { stroke-width: 4; stroke-dasharray: 4 14; }
 .constellation-mini .edge-lit { stroke-width: 6; stroke-dasharray: none; }

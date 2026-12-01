@@ -153,6 +153,28 @@ describe('the sky endpoint', () => {
 	});
 });
 
+describe('a player who has not saved a profile', () => {
+	const read = async (query: string) => {
+		const headers = new Headers({ cookie: `esports_session=${createSession(db, ME, NOW)}` });
+		const response = await createApi()(
+			new Request(new URL(`/api/v1/teams/${GUILD}/scrims${query}`, ORIGIN), { headers })
+		);
+		return (await response.json()) as { timeZone: string };
+	};
+
+	test('reads the board in the zone their browser reports', async () => {
+		expect((await read('')).timeZone).toBe('UTC');
+		expect((await read('?zone=America%2FNew_York')).timeZone).toBe('America/New_York');
+		expect((await read('?zone=%2B05%3A00')).timeZone).toBe('UTC');
+		expect((await read('?zone=Mars%2FOlympus')).timeZone).toBe('UTC');
+	});
+
+	test('keeps their saved zone once they have one', async () => {
+		myProfile();
+		expect((await read('?zone=Europe%2FLondon')).timeZone).toBe('UTC');
+	});
+});
+
 describe('role and start-hour filters', () => {
 	const form = (fields: Record<string, string>) => {
 		const data = new FormData();

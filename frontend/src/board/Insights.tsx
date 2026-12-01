@@ -53,7 +53,7 @@ export function Insights({ sky, zone, game, guild, onSee }: {
       </ul>
       <p className="muted">
         {short
-          ? <>One more <strong>{ROLE_LABELS[short.role]}</strong> player would complete {short.windows} more {short.windows === 1 ? 'stretch' : 'stretches'} of time.</>
+          ? <>You’re most often one <strong>{ROLE_LABELS[short.role]}</strong> short. Another would complete a lineup in {short.windows} more {short.windows === 1 ? 'stretch' : 'stretches'} of time.</>
           : roster.some(([, count]) => count < 2)
             ? 'A full team needs two main players of every role.'
             : 'No time is exactly one player short right now.'}
