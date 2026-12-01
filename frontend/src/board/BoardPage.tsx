@@ -216,7 +216,7 @@ function Board({ team, board, sky }: ScrimsLoad) {
 
       <div className="board-side">
         <section className="card board-picker" aria-label="Choose a time">
-          <Filters filters={filters} teammates={view.teammates} busy={pending} onApply={applyFilters} />
+          <Filters filters={filters} teammates={view.teammates} role={sky.viewer} busy={pending} onApply={applyFilters} />
           {narrowed && <p className="muted" role="status">{view.matchCount} matching {view.matchCount === 1 ? 'start' : 'starts'}</p>}
           {view.days.length > 0 && <>
             <div className="day-strip" role="group" aria-label="Days with full-team times">

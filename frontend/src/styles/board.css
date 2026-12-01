@@ -66,6 +66,9 @@
 .board-picker > * { min-width: 0; }
 .board-picker > p { margin: 0; }
 .count { display: grid; place-items: center; min-width: 1.4rem; height: 1.4rem; border-radius: 999px; background: var(--purple); color: #fff; font-size: .8rem; }
+.filters { display: grid; gap: .8rem; }
+.filter-group { display: grid; gap: .3rem; }
+.filter-group p { margin: 0; }
 .filter-panel { overflow: hidden; }
 .filter-panel .card { background: var(--raised); margin-top: .2rem; }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; }
