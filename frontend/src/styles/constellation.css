@@ -1,0 +1,64 @@
+.constellation {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  margin-inline: auto;
+  aspect-ratio: 400 / 340;
+}
+.constellation svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.constellation .edge { stroke: #ffffff1f; stroke-width: 1.5; stroke-dasharray: 2 7; stroke-linecap: round; fill: none; }
+.constellation .edge-could { stroke: #ffffff66; }
+.constellation .edge-lit { stroke: #fff; stroke-width: 2.5; stroke-dasharray: none; filter: drop-shadow(0 0 6px #c79bffcc); }
+.constellation.complete .edge-lit { stroke: var(--gold); filter: drop-shadow(0 0 9px #ffd366cc); }
+.constellation .burst { fill: none; stroke: var(--gold); stroke-width: 3; transform-box: fill-box; transform-origin: center; }
+
+/* The seat is centred on its point; the name hangs below without moving the star. */
+.seat { position: absolute; display: grid; justify-items: center; width: max-content; }
+.seat .star {
+  display: grid; place-items: center;
+  width: clamp(44px, 13vw, 56px); aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px dashed #ffffff59;
+  background: #14053a;
+  transition: box-shadow .3s var(--ease), background-color .3s var(--ease), border-color .3s var(--ease);
+}
+.seat .role-glyph { width: 52%; height: 52%; opacity: .4; }
+.seat-free .star { border: 2px solid var(--role); background: color-mix(in srgb, var(--role) 14%, #14053a); }
+.seat-free .role-glyph { opacity: .85; }
+.seat-joined .star {
+  border: 2px solid #fff;
+  background: var(--role);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--role) 28%, transparent), 0 0 28px 2px color-mix(in srgb, var(--role) 75%, transparent);
+}
+.seat-joined .role-glyph { fill: #14053a; opacity: 1; }
+.seat-name {
+  position: absolute; top: calc(100% + .45rem);
+  max-width: 8.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: .05rem .5rem; border-radius: 999px;
+  font-size: .82rem; font-weight: 700; line-height: 1.5; color: #d9c9fb;
+}
+.seat-joined .seat-name { background: #ffffff; color: #22064f; }
+.seat-free .seat-name { color: var(--role); }
+
+.constellation-mini { max-width: 132px; }
+.constellation-mini .seat .star { width: 22px; border-width: 1.5px; }
+.constellation-mini .seat-joined .star { box-shadow: 0 0 12px 1px color-mix(in srgb, var(--role) 80%, transparent); }
+.constellation-mini .edge { stroke-width: 4; stroke-dasharray: 4 14; }
+.constellation-mini .edge-lit { stroke-width: 6; stroke-dasharray: none; }
+
+.segmented { display: inline-flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
+.segmented button { position: relative; isolation: isolate; min-height: 38px; padding: .3rem 1rem; border: 0; background: transparent; color: var(--muted); }
+.segmented button:hover { background: transparent; color: var(--ink); }
+.segmented button[aria-pressed='true'] { color: #fff; }
+.segmented-pill { position: absolute; inset: 0; z-index: -1; border-radius: 999px; background: var(--purple); }
+
+.countdown { display: flex; gap: .5rem; }
+.countdown-part {
+  display: grid; justify-items: center; min-width: 4.25rem;
+  padding: .45rem .5rem; border-radius: var(--radius-s);
+  background: #ffffff14; border: 1px solid #ffffff26;
+}
+.countdown-value { position: relative; overflow: hidden; display: grid; font: 750 2rem/1.1 var(--display); font-stretch: 82%; }
+.countdown-value > span { display: block; }
+.countdown-part small { font-size: .8rem; font-weight: 650; color: var(--muted); }
+.countdown-done { font: 750 1.8rem/1.2 var(--display); color: var(--gold); margin: 0; }

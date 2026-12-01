@@ -1,0 +1,183 @@
+/*
+ * Electric purple is the identity. Every color below comes from it, with one bright hue per
+ * role. Elements inside `.sky` are always night, whatever the page's appearance.
+ */
+:root {
+  color-scheme: light dark;
+  --purple: #8000ff;
+  --purple-press: #6a00d6;
+  --bg: light-dark(#f4eeff, #10062a);
+  --surface: light-dark(#ffffff, #1a0d3d);
+  --raised: light-dark(#ede3ff, #261457);
+  --line: light-dark(#dccbfa, #392274);
+  --edge: light-dark(#8a72bd, #7e63bd);
+  --ink: light-dark(#1b0a3c, #f6f1ff);
+  --muted: light-dark(#57428a, #c4b3ea);
+  --accent: light-dark(#6a00d6, #c9a3ff);
+  --vanguard: light-dark(#006a8e, #52dcff);
+  --duelist: light-dark(#b8104f, #ff72ac);
+  --strategist: light-dark(#046c46, #52f2b4);
+  --gold: light-dark(#855400, #ffd366);
+  --danger: light-dark(#ad1f18, #ffa0a0);
+  --shadow: light-dark(0 18px 40px -24px #3b137866, 0 18px 40px -20px #000000b0);
+  --radius: 20px;
+  --radius-s: 12px;
+  --display: 'Bricolage Grotesque Variable', 'Arial Narrow', sans-serif;
+  --body: 'Figtree Variable', system-ui, sans-serif;
+  --ease: cubic-bezier(.22, .8, .24, 1);
+}
+:root[data-appearance='light'] { color-scheme: light; }
+:root[data-appearance='dark'] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 1.0625rem/1.5 var(--body);
+  font-variant-numeric: tabular-nums;
+}
+h1, h2, h3, h4 {
+  margin: 0;
+  font-family: var(--display);
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -.012em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+h1 { font-size: clamp(2.1rem, 5vw, 3.1rem); font-stretch: 88%; }
+h2 { font-size: clamp(1.4rem, 2.6vw, 1.75rem); }
+h3 { font-size: 1.15rem; }
+p { margin: .4rem 0 .9rem; max-width: 66ch; }
+a { color: var(--accent); text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+h1:focus { outline: none; }
+img { max-width: 100%; }
+ul, ol { padding-inline-start: 1.2rem; }
+fieldset { min-inline-size: 0; border: 0; margin: 0; padding: 0; }
+legend { padding: 0; font-weight: 700; }
+code { font-size: .92em; background: var(--raised); padding: .1em .35em; border-radius: 6px; }
+
+/* Controls */
+button, .btn, input, select { font: inherit; }
+button, .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 44px;
+  padding: .5rem 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .16s var(--ease), border-color .16s var(--ease), transform .12s var(--ease);
+}
+button:hover, .btn:hover { border-color: var(--accent); background: var(--raised); }
+button:active, .btn:active { transform: scale(.97); }
+button:disabled { cursor: default; opacity: .55; transform: none; }
+.btn-primary { background: var(--purple); border-color: var(--purple); color: #fff; }
+.btn-primary:hover { background: var(--purple-press); border-color: #b678ff; }
+.btn-quiet { background: transparent; border-color: transparent; color: var(--accent); }
+.btn-danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+.btn-danger:hover { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.btn-wide { width: 100%; }
+.btn-large { min-height: 56px; font-size: 1.15rem; }
+.btn-small { min-height: 36px; padding: .3rem .75rem; font-size: .92rem; }
+.btn-icon { width: 44px; padding: 0; }
+svg.icon { width: 1.25em; height: 1.25em; flex: none; }
+
+label, .label { font-weight: 650; font-size: .98rem; }
+.field { display: grid; gap: .35rem; }
+input:not([type='checkbox'], [type='radio'], [type='range']), select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: .55rem .85rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+}
+input[type='checkbox'], input[type='radio'] { width: 1.15rem; height: 1.15rem; accent-color: var(--purple); }
+.check { display: flex; align-items: center; gap: .6rem; min-height: 44px; font-weight: 500; overflow-wrap: anywhere; }
+
+/* Surfaces and layout */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(1rem, 2.4vw, 1.5rem);
+  min-width: 0;
+}
+.sky {
+  color-scheme: dark;
+  color: var(--ink);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(120% 90% at 50% 0%, #6b0ad6 0%, #3a0d86 42%, #1a0846 100%);
+  border: 1px solid #5c25b8;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.stack { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+.row-between { justify-content: space-between; }
+.muted { color: var(--muted); }
+.small { font-size: .92rem; }
+.grow { flex: 1 1 auto; min-width: 0; }
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.page-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .75rem 1.5rem; margin-bottom: 1.4rem; }
+.page-head p { margin: .35rem 0 0; color: var(--muted); }
+.notice {
+  display: flex; gap: .7rem; align-items: flex-start;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  padding: .75rem .95rem;
+  margin: 0 0 1rem;
+  overflow-wrap: anywhere;
+}
+.notice > :last-child { margin-bottom: 0; }
+.notice-error { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); }
+ul.notice { display: block; padding-inline-start: 2rem; }
+
+/* Role colors: set --role on the element, then use it. */
+[data-role='vanguard'] { --role: var(--vanguard); }
+[data-role='duelist'] { --role: var(--duelist); }
+[data-role='strategist'] { --role: var(--strategist); }
+.role-glyph { width: 1.25rem; height: 1.25rem; fill: var(--role, currentColor); flex: none; }
+.role-chip {
+  display: inline-flex; align-items: center; gap: .4rem;
+  padding: .2rem .65rem .2rem .5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--role, var(--muted)) 15%, transparent);
+  font-weight: 650; font-size: .92rem;
+}
+.chip {
+  display: inline-flex; align-items: center; gap: .4rem;
+  min-height: 30px; padding: .15rem .7rem;
+  border: 1px solid var(--line); border-radius: 999px;
+  font-size: .9rem; font-weight: 600;
+}
+.chip-gold { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 55%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  [aria-pressed='true'], [aria-current] { outline: 2px solid Highlight; outline-offset: -4px; }
+}

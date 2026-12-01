@@ -1,13 +1,21 @@
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
+/** In development the API runs beside Vite; both stay on one origin, as in production. */
+const api = process.env.FRONTEND_API_ORIGIN;
+
 export default defineConfig({
-  publicDir: fileURLToPath(new URL('../app/static', import.meta.url)),
+  build: {
+    rolldownOptions: {
+      // Libraries mark client modules for server rendering, which this app does not do.
+      onwarn: (warning, handle) => {
+        if (warning.code !== 'MODULE_LEVEL_DIRECTIVE') handle(warning);
+      }
+    }
+  },
   server: {
     host: '127.0.0.1',
+    port: 5173,
     strictPort: true,
-    proxy: process.env.FRONTEND_API_TARGET
-      ? { '/api': process.env.FRONTEND_API_TARGET, '/auth': process.env.FRONTEND_API_TARGET }
-      : undefined
+    proxy: api ? { '/api': api, '/auth': api } : undefined
   }
 });
