@@ -1,9 +1,9 @@
-# RIONNAG eSports app
+# RIONNAG eSports backend
 
-The esports website API and shared Discord bot run in separate Node processes. The site is being rebuilt as a
+The website's API and the Discord bot, two separate Node processes over one SQLite database. The
+website itself is the React app in [frontend/](../frontend/README.md). The product is a
 multi-team scrim platform: see the
-[design](../docs/superpowers/specs/2026-11-28-multiteam-design.md) and the
-[progress log](../docs/superpowers/plans/multiteam-progress.md).
+[design](../docs/superpowers/specs/2026-11-28-multiteam-design.md).
 
 ## Setup
 
@@ -25,18 +25,19 @@ The database is `data/esports.sqlite3` in the repository root.
 ## Run
 
 ```powershell
-npm run build
-npm start                    # website API in the foreground
-npm run service -- start     # supervised, in the background
+npm --prefix ../frontend run build   # the website
+npm start                    # the API alone, in the foreground
+npm run start:bot            # the bot alone (needs BOT_ENABLED=true)
+npm run service -- start     # website, API, bot and sidecar, supervised in the background
 npm run service -- status
 npm run service -- restart
 npm run service -- stop
 ```
 
-Add `--env other.env` to `npm start` or `npm run service` for a separate setup.
-The API entry is also available as `npm run start:api`. The supervisor launches the bot
-through the entry used by `npm run start:bot` when `BOT_ENABLED=true`.
+Add `--env other.env` to `npm start` or `npm run service` for a separate setup. The API and
+bot run from source: there is nothing to build in `app/`.
 `npm run service -- install` adds the Windows sign-in entry and starts the supervisor.
+See [operations](../docs/operations.md) for the processes and ports.
 
 The supervisor logs to `app/.runtime/logs/service.log`, restarts a crashed process after
 15 seconds, and ends only the processes it started.
@@ -44,29 +45,32 @@ The supervisor logs to `app/.runtime/logs/service.log`, restarts a crashed proce
 For the optional Python child and its offline test instructions, see the
 [sidecar README](../sidecar/README.md).
 
-`npm run dev` serves the site with live reload and never connects the bot. It listens on
-port 5173, so set `PUBLIC_ORIGIN=http://localhost:5173` while using it.
+`npm run dev` runs the API with live reload and never connects the bot. See the
+[website README](../frontend/README.md#try-it-without-discord) to try everything without Discord.
 
-## Website
+## API
 
-People log in with Discord, set up one profile per game and see it on the dashboard.
-
-The frontend uses the API on the same origin as OAuth.
+People log in with Discord, set up one profile per game and join their teams' scrims. The API
+answers only data; it is reached through the website's own server, on the same origin as
+sign-in.
 
 | Request | Endpoint and response |
 | --- | --- |
 | Read page data | `GET /api/v1/site` for home, or append `/dashboard`, `/account`, `/owner`, `/profile/:game` or `/team/:guild/settings`. Returns `{layout, page}`. |
-| Submit a form | `POST` to the corresponding site endpoint with form data. Use `?action=name` for named actions. |
-| Read or update the scrim board | `GET /api/v1/teams/:guild/scrims` returns the board. `POST` takes the board form data with its `intent` field. |
+| Submit a form | `POST` to the same endpoint with form data. Use `?action=name` for named actions. |
+| Scrim board | `GET /api/v1/teams/:guild/scrims`; `POST` takes the board form with its `intent` field. |
+| Team sky | `GET /api/v1/teams/:guild/sky`: per upcoming start, how many teammates by main role could play. No names. |
+| Account search | `POST /api/rivals-search` |
+| Sign-in | `GET /auth/login`, `GET /auth/callback`, `POST /auth/logout` |
+| Health | `GET /api/health` |
 
 JSON navigation responses carry `{redirect}`. Form actions return `{data}` and keep validation
-status codes, for example 400 and 409. The API uses the existing session and checks the request
-origin on mutations. OAuth remains under `/auth` and account search under `/api/rivals-search`.
+status codes, for example 400 and 409. Every change must come from `PUBLIC_ORIGIN`.
 
 - **Account search** needs the sidecar: set `SIDECAR_ENABLED=true` (its Discord session stays
   off unless `sidecar/sidecar.env` enables it).
 - **Forms** are defined in [config/games.json](config/games.json). Keep question keys stable;
-  rebuild after a change. Members see which required answers are now missing.
+  restart the API after a change. Members see which required answers are now missing.
 - **Weekly times** are stored per weekday in the member's own time zone. Turn them into real
   time with `availabilityIntervals` in `src/lib/availability.ts`.
 
@@ -131,20 +135,20 @@ Rules the tool keeps:
 | `config/games.json` | Profile forms, one entry per game |
 | `config/rionnag-layout.json` | The RIONNAG server's target channels, categories and roles |
 | `tools/rebuild.ts` | The server rebuild tool (logic in `src/lib/server/servers/rionnag/rebuild/`) |
-| `src/lib/` | Time zone and availability logic, page components |
+| `src/api/`, `src/main.ts` | The HTTP API |
+| `src/bot-main.ts` | The Discord bot process |
+| `src/lib/` | Time zone, availability and scrim rules shared with the website |
 | `src/lib/server/config.ts` | Private config; secrets never print |
 | `src/lib/server/db/` | SQLite, migrations, schema (add migrations, never edit old ones) |
 | `src/lib/server/bot/` | Client, feature loading, routing, global command sync |
 | `src/lib/server/features/uwuify/` | The uwu lock; its port of uwuify is checked against `tests/fixtures/uwu.json` |
 | `src/lib/server/features/scrims/` | Team votes, lineups, bookings, opponent matching and DMs |
-| `src/lib/server/web/` | Discord login, sessions, membership, request checks |
+| `src/lib/server/web/` | Discord login, sessions, membership, request checks and page data |
 | `src/lib/server/forms/` | Reading and checking the profile form |
 | `src/lib/server/profiles/` | Saved profiles and weekly times |
 | `src/lib/server/rivals/` | Game account search through the sidecar |
-| `src/routes/` | Website pages |
 | `supervisor/` | Start, stop, restart and crash recovery |
 | `tests/` | Vitest suite using temporary data only |
 
-Code under `src/lib/` (except components), `supervisor/` and `tools/` also runs under plain Node, so import with
-`.ts` extensions and avoid TypeScript syntax that needs compiling (enums, namespaces,
-constructor parameter properties).
+All code runs under plain Node, so import with `.ts` extensions and avoid TypeScript syntax
+that needs compiling (enums, namespaces, constructor parameter properties).

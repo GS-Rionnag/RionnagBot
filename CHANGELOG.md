@@ -1,5 +1,14 @@
 # Change timeline
 
+## 2026-12-01 - Constellation: new website, three separate processes
+
+- Replaced the website's design. Electric purple stays; every player is a star and a lineup is a six-seat constellation that fills as people join.
+- The scrim board shows the next two weeks as a night map, times one player short with the hours that would complete them, which role is most often missing, and copies a time for Discord.
+- The weekly hours are painted on a grid that marks where the team is waiting for you.
+- The backend is a plain JSON API: SvelteKit and its pages are gone. The website, API and Discord bot run as separate processes. The website takes `PORT` and the API `API_PORT` (8103), so the tunnel and settings need no change.
+- New team-only `GET /api/v1/teams/:guild/sky` gives role counts per start without names. The board can filter by the role still needed and by start hour.
+- Not deployed: switching the running service is described in [operations](docs/operations.md).
+
 ## 2026-12-01 - React migration in progress
 
 - Added a React client and same-origin frontend server, and extracted API and bot entry points while retaining the existing Discord workflows. Production cutover and complete React parity remain outstanding.

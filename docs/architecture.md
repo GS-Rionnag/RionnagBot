@@ -1,14 +1,29 @@
 # Shared architecture
 
-The Windows supervisor runs the web API and the Discord bot as separate Node processes,
-alongside the optional Python sidecar. Each opens its own connection to SQLite in WAL mode.
-The web API handles OAuth, sessions and authorized website requests. The bot owns gateway
-events and the team, scrim, and conversation background rounds. The sidecar serves Rivals
-search on loopback and reads and writes the scrim feed and advert queue.
+The Windows supervisor runs the website, the API and the Discord bot as separate Node processes,
+alongside the optional Python sidecar.
 
-Web actions commit to SQLite and wake the bot over authenticated loopback. The bot polls for
+```mermaid
+flowchart LR
+  Browser --> Web[web: React files and /api forwarding]
+  Web --> API[api: sign-in, data, actions]
+  API --> DB[(SQLite)]
+  Bot[bot: gateway and rounds] --> DB
+  API -- wake --> Bot
+  Bot <--> Sidecar[sidecar: search, feed, assistant account]
+  Sidecar --> DB
+  Bot <--> Discord
+```
+
+The [website](../frontend/README.md) holds no data and makes no decisions. The API handles OAuth,
+sessions and authorized requests; it opens no gateway connection. The bot owns gateway events and
+the team, scrim and conversation rounds. API and bot each open their own SQLite connection in WAL
+mode. The sidecar serves Rivals search on loopback and reads and writes the scrim feed and advert
+queue.
+
+API changes commit to SQLite and wake the bot over authenticated loopback. The bot polls for
 changes if a wake is missed. Website role changes and gateway role events acquire the same
-per-member lock before updating roles. The API can restart independently from the bot.
+per-member lock before updating roles. Each process can restart on its own.
 
 | Guild | Module under `app/src/lib/server/servers/` | Private state |
 | --- | --- | --- |

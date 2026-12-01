@@ -30,7 +30,19 @@ export const startLabel = (start: number, zone: string) =>
   spaced(formatter({ timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
     .format(start * 1000));
 
-const UNITS = [['days', 86400], ['hrs', 3600], ['min', 60], ['sec', 1]] as const;
+/** The calendar date of a moment on the player's clock, as `YYYY-MM-DD`. */
+export const localDate = (start: number, zone: string) =>
+  formatter({ timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(start * 1000)
+    .reduce((date, { type, value }) => {
+      if (type === 'year') date[0] = value;
+      if (type === 'month') date[1] = value;
+      if (type === 'day') date[2] = value;
+      return date;
+    }, ['', '', ''])
+    .join('-');
+
+const UNITS =[['days', 86400], ['hrs', 3600], ['min', 60], ['sec', 1]] as const;
 
 /** Time remaining, from the largest unit that has started: at most three units. */
 export function timeLeft(seconds: number): [number, string][] {

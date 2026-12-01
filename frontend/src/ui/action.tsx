@@ -17,14 +17,18 @@ export function useAction() {
   const [pending, setPending] = useState(false);
 
   const run = useCallback(async (
-    path: string, fields: FormData | Record<string, string>, action?: string
+    path: string, fields: FormData | Record<string, string>, action?: string,
+    /** `stay` reads the data again where the viewer is instead of following a redirect. */
+    options: { stay?: boolean } = {}
   ): Promise<Outcome | null> => {
     if (lock.current) return null;
     lock.current = true;
     setPending(true);
     try {
       const outcome = await submit(path, fields, action);
-      if (outcome.redirect !== undefined) {
+      if (outcome.redirect !== undefined && options.stay && !outcome.redirect.startsWith('/auth/')) {
+        await revalidate();
+      } else if (outcome.redirect !== undefined) {
         const next = new URL(outcome.redirect, window.location.origin);
         // Sign-in routes belong to the server.
         if (next.pathname.startsWith('/auth/')) window.location.assign(outcome.redirect);
