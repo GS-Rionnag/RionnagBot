@@ -48,12 +48,10 @@
 	let browseAll = $state(false);
 	let previewHeading = $state<HTMLElement>();
 	let manager = $state<HTMLDetailsElement>();
-	let chosenTeammate = $derived(filters.teammate);
-	let chosenStatus = $derived(filters.player);
 
 	const filterSummary = $derived([
-		filters.player === 'any' ? '' : PLAYER_STATES[filters.player],
 		board.teammates?.find(({ value }) => value === filters.teammate)?.label,
+		filters.player !== 'any' ? PLAYER_STATES[filters.player] : filters.teammate ? 'Available or joined' : '',
 		filters.role ? `Open ${ROLE_LABELS[filters.role]}` : '',
 		filters.lineup === 'any' ? '' : LINEUP_STATES[filters.lineup],
 		filters.earliest && `From ${filters.earliest}`, filters.latest && `Until ${filters.latest}`
@@ -211,14 +209,12 @@
 			<input type="hidden" name="at" value={time?.start ?? ''} />
 			<div class="filter-fields">
 				<label>Player status
-					<select name="player" bind:value={chosenStatus}>
+					<select name="player" value={filters.player}>
 						{#each Object.entries(PLAYER_STATES) as [key, label] (key)}<option value={key}>{label}</option>{/each}
 					</select>
 				</label>
 				<label>Teammate
-					<select name="teammate" bind:value={chosenTeammate} onchange={() => {
-						if (chosenTeammate && chosenStatus === 'any') chosenStatus = 'seated';
-					}}>
+					<select name="teammate" value={filters.teammate}>
 						<option value="">Any teammate</option>
 						{#each board.teammates ?? [] as member (member.value)}<option value={member.value}>{member.label}</option>{/each}
 					</select>

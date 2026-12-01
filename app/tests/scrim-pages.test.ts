@@ -151,6 +151,25 @@ describe('opening the page', () => {
 		expect(body).toContain(`id="slot-${START}"`);
 	});
 
+	test('finds shared hours for a teammate with no votes and restores the full scope when cleared', async () => {
+		profile(ME);
+		addPlayer(db, 27, { availability: [{ day: 5, start: 19 * 60, end: 21 * 60 }] });
+		const page = await data();
+		const teammate = page.teammates[0].value;
+		expect(await post({ intent: 'browse', teammate, player: 'any' })).toMatchObject({
+			value: { board: {
+				showAll: false,
+				matchCount: 2,
+				selected: { start: START + SLOT_SECONDS, filled: 0 },
+				details: { available: [{ name: 'Player 27' }] }
+			} }
+		});
+		expect(await post({ intent: 'browse', teammate: '', player: 'any' })).toMatchObject({
+			value: { board: { showAll: false, matchCount: page.matchCount } }
+		});
+		expect(votes()).toEqual([]);
+	});
+
 	test('intersects player status with vacancy, lineup, and the local clock', async () => {
 		profile(ME);
 		const [one, two, three, four, five, waiter] = ([

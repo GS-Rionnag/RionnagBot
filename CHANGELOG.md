@@ -1,5 +1,9 @@
 # Change timeline
 
+## 2026-12-01 - Teammate filter
+
+- Choosing a teammate now keeps the selected player status. The default finds times they can play or have joined, and switching back to Any teammate clears the name filter.
+
 ## 2026-11-29 - Match Sheet website redesign
 
 - Added guided game profile setup, live weekly hours with overnight ranges and individual-hour editing, and direct return to the inviting team's scrims after saving.
