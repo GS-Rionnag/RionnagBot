@@ -69,6 +69,23 @@ describe('Supervisor', () => {
 		});
 	});
 
+	test('gives the link secret only to children that use it', async () => {
+		const spawned: ChildSpec[] = [];
+		const supervisor = new Supervisor({
+			specs: () => [{ ...spec('api'), env: { OWN: '1' } }, { ...spec('web'), shareEnv: false }],
+			spawn: (entry) => { spawned.push(entry); return { pid: 200 + spawned.length, exitCode: null, signalCode: null }; },
+			stopChild: async () => {},
+			blocked: () => null,
+			sharedEnv: () => ({ LINK_SECRET: 'secret' }),
+			now: () => 0
+		});
+		await supervisor.tick();
+		await supervisor.tick();
+		const env = (name: string) => spawned.find((entry) => entry.name === name)?.env;
+		expect(env('api')).toEqual({ OWN: '1', LINK_SECRET: 'secret' });
+		expect(env('web')).toBeUndefined();
+	});
+
 	test('restarts a crashed child after 15 seconds without touching the others', async () => {
 		const { supervisor, spawn, stop, children, advance } = setup();
 		await supervisor.tick();
@@ -334,6 +351,7 @@ describe('service definitions', () => {
 			args: [resolve('some root', 'frontend', 'start.ts')],
 			cwd: resolve('some root', 'frontend'),
 			ipc: true,
+			shareEnv: false,
 			env: { FRONTEND_PORT: '8100', FRONTEND_API_ORIGIN: 'http://127.0.0.1:8103' }
 		});
 	});

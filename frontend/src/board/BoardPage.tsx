@@ -23,6 +23,9 @@ import { boardQuery, filterFields, stepFrom } from './model.ts';
 import { NightMap } from './NightMap.tsx';
 import { Peek, Stage } from './Stage.tsx';
 
+/** Used by the server only until the player saves a profile with a zone of their own. */
+const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 const PERIODS = ['After midnight', 'Morning', 'Afternoon', 'Evening'];
 const period = (time: Choice) => PERIODS[Math.floor(Number(time.localClock.slice(0, 2)) / 6)];
 
@@ -75,6 +78,7 @@ function Board({ team, board, sky }: ScrimsLoad) {
   async function narrow(next: BoardFilters, at: { all: boolean; day?: string | null; at?: number | null }) {
     const fields = new FormData();
     fields.set('intent', 'browse');
+    fields.set('zone', deviceZone());
     fields.set('view', at.all ? 'all' : '');
     fields.set('day', at.day ?? '');
     fields.set('at', at.at ? String(at.at) : '');
@@ -116,6 +120,7 @@ function Board({ team, board, sky }: ScrimsLoad) {
   async function vote(intent: 'join' | 'leave', chosen: Choice) {
     const fields = new FormData();
     fields.set('intent', intent);
+    fields.set('zone', deviceZone());
     fields.set('start', String(chosen.start));
     fields.set('view', view.showAll ? 'all' : '');
     fields.set('day', view.selectedDay ?? '');

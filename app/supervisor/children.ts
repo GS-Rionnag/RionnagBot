@@ -15,6 +15,8 @@ export interface ChildSpec {
 	ipc: boolean;
 	/** Added to the environment the child inherits. */
 	env?: Record<string, string>;
+	/** False for a child that needs none of the secrets the supervisor shares between children. */
+	shareEnv?: boolean;
 }
 
 /** The parts of a ChildProcess the supervisor relies on. */
@@ -52,6 +54,8 @@ export function childSpecs(
 			args: [join(frontend, 'start.ts')],
 			cwd: frontend,
 			ipc: true,
+			// It faces the internet and only serves files and forwards requests.
+			shareEnv: false,
 			env: {
 				FRONTEND_PORT: String(config.port),
 				FRONTEND_API_ORIGIN: `http://127.0.0.1:${config.apiPort}`

@@ -128,7 +128,7 @@ export class Supervisor {
 			try {
 				const alone = ![...this.#entries.values()].some((e) => e.child && running(e.child));
 				if (alone) this.#shared = this.#options.sharedEnv();
-				const child = spawn({ ...spec, env: { ...spec.env, ...this.#shared } });
+				const child = spawn(spec.shareEnv === false ? spec : { ...spec, env: { ...spec.env, ...this.#shared } });
 				if (child.pid === undefined) throw new Error('no process was created');
 				entry.child = child;
 				log(`Started ${spec.name} (pid ${child.pid})`);

@@ -169,6 +169,29 @@ describe('a player who has not saved a profile', () => {
 		expect((await read('?zone=Mars%2FOlympus')).timeZone).toBe('UTC');
 	});
 
+	test('filters by that zone too when browsing', async () => {
+		const ids = Array.from({ length: 6 }, (_, index) =>
+			addPlayer(db, 31 + index, {
+				bestRole: SCRIM_ROLES[Math.floor(index / 2)],
+				availability: [{ day: 5, start: 0, end: 24 * 60 }]
+			})
+		);
+		expect(ids).toHaveLength(6);
+		const post = async (fields: Record<string, string>) => {
+			const headers = new Headers({ cookie: `esports_session=${createSession(db, ME, NOW)}`, origin: ORIGIN });
+			const response = await createApi()(new Request(new URL(`/api/v1/teams/${GUILD}/scrims`, ORIGIN), {
+				method: 'POST', headers, body: new URLSearchParams({ intent: 'browse', view: 'all', ...fields })
+			}));
+			return (await response.json()) as { data: { board: { times: { localClock: string }[] } } };
+		};
+		// Everyone is free all day Saturday UTC: from Friday 7 PM in New York. Starts between 6 and
+		// 9 PM therefore begin at 6:30 PM in UTC, but not before 7 PM in New York.
+		const utc = await post({ from: '18', until: '21' });
+		expect(utc.data.board.times[0].localClock).toBe('18:30');
+		const eastern = await post({ zone: 'America/New_York', from: '18', until: '21' });
+		expect(eastern.data.board.times[0].localClock).toBe('19:00');
+	});
+
 	test('keeps their saved zone once they have one', async () => {
 		myProfile();
 		expect((await read('?zone=Europe%2FLondon')).timeZone).toBe('UTC');

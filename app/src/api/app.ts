@@ -25,17 +25,31 @@ const ROUTES: Route[] = [
 	{ path: '/auth/logout', POST: auth.logout }
 ];
 
+/** The text of a path segment, as the browser meant it. Null when its escapes are broken. */
+function decoded(value: string): string | null {
+	try {
+		return decodeURIComponent(value);
+	} catch {
+		return null;
+	}
+}
+
 /** The named parts of a path that fits the pattern. `**` takes whatever is left, even nothing. */
 function match(pattern: string, path: string): Record<string, string> | null {
 	const wanted = pattern.split('/');
 	const given = path.split('/');
 	const params: Record<string, string> = {};
 	for (const [index, part] of wanted.entries()) {
-		if (part === '**') return { ...params, rest: given.slice(index).join('/') };
+		if (part === '**') {
+			const rest = given.slice(index).map(decoded);
+			// A segment is decoded alone, so an encoded slash cannot make a new segment.
+			return rest.includes(null) ? null : { ...params, rest: rest.join('/') };
+		}
 		const value = given[index];
 		if (part.startsWith(':')) {
-			if (!value) return null;
-			params[part.slice(1)] = value;
+			const text = value ? decoded(value) : null;
+			if (!text) return null;
+			params[part.slice(1)] = text;
 		} else if (value !== part) return null;
 	}
 	return wanted.length === given.length ? params : null;

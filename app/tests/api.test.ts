@@ -175,6 +175,16 @@ describe('account search', () => {
 	});
 });
 
+describe('route parameters', () => {
+	test('are decoded, and a broken escape is just a page that is not there', async () => {
+		await site.services.teams.sync.join(GUILD, ME);
+		const cookie = signedInCookie();
+		const encoded = [...GUILD].map((digit) => `%${digit.charCodeAt(0).toString(16)}`).join('');
+		expect((await send(`/api/v1/teams/${encoded}/sky`, { cookie })).status).toBe(200);
+		expect((await send('/api/v1/teams/%E0%A4%A/sky', { cookie })).status).toBe(404);
+	});
+});
+
 describe('a request that fails', () => {
 	test('is logged without what the error carries, and says nothing about it', async () => {
 		const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);

@@ -10,6 +10,7 @@ import { getServices } from '#lib/server/services.ts';
 import { ROLE_LABELS, scrimTime } from '#lib/scrims.ts';
 import { requireTeam } from '#lib/server/web/guard.ts';
 import { readTeamBoard } from '#lib/server/web/team-board.ts';
+import { viewerZone } from '../zone.ts';
 import type { PageActions, PageContext } from './types.ts';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -57,7 +58,7 @@ function browseBoard(
 ) {
 	const { db } = getServices();
 	const profile = getProfile(db, discordId, game);
-	const timeZone = profile?.timeZone ?? 'UTC';
+	const timeZone = viewerZone(profile?.timeZone, form.get('zone'));
 	const now = nowSeconds();
 	return scrimBoard(db, {
 		guildId, discordId, timeZone, now, filters, at,
