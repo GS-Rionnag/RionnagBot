@@ -48,13 +48,12 @@
 	let browseAll = $state(false);
 	let previewHeading = $state<HTMLElement>();
 	let manager = $state<HTMLDetailsElement>();
+	let chosenTeammates = $derived([...filters.teammates]);
 
 	const filterSummary = $derived([
-		board.teammates?.find(({ value }) => value === filters.teammate)?.label,
-		filters.player !== 'any' ? PLAYER_STATES[filters.player] : filters.teammate ? 'Available or joined' : '',
-		filters.role ? `Open ${ROLE_LABELS[filters.role]}` : '',
-		filters.lineup === 'any' ? '' : LINEUP_STATES[filters.lineup],
-		filters.earliest && `From ${filters.earliest}`, filters.latest && `Until ${filters.latest}`
+		board.teammates.filter(({ value }) => filters.teammates.includes(value)).map(({ label }) => label).join(', '),
+		filters.player !== 'any' ? PLAYER_STATES[filters.player] : filters.teammates.length ? 'Available or joined' : '',
+		filters.lineup === 'any' ? '' : LINEUP_STATES[filters.lineup]
 	].filter(Boolean).join(' · '));
 
 	function href(day?: string, at?: number, all = board.showAll) {
@@ -144,11 +143,10 @@
 
 {#snippet filterFields()}
 	<input type="hidden" name="player" value={filters.player} />
-	<input type="hidden" name="teammate" value={filters.teammate} />
-	<input type="hidden" name="open_role" value={filters.role} />
+	{#each filters.teammates as teammate (teammate)}
+		<input type="hidden" name="teammate" value={teammate} />
+	{/each}
 	<input type="hidden" name="lineup_state" value={filters.lineup} />
-	<input type="hidden" name="earliest" value={filters.earliest} />
-	<input type="hidden" name="latest" value={filters.latest} />
 {/snippet}
 
 <h1>{data.canJoin ? `${data.team.name} scrims` : `Play with ${data.team.name}`}</h1>
@@ -213,26 +211,28 @@
 						{#each Object.entries(PLAYER_STATES) as [key, label] (key)}<option value={key}>{label}</option>{/each}
 					</select>
 				</label>
-				<label>Teammate
-					<select name="teammate" value={filters.teammate}>
-						<option value="">Any teammate</option>
-						{#each board.teammates ?? [] as member (member.value)}<option value={member.value}>{member.label}</option>{/each}
-					</select>
-				</label>
-				<label>Open role
-					<select name="open_role" value={filters.role}>
-						<option value="">Any role</option>
-						{#each SCRIM_ROLES as role (role)}<option value={role}>{ROLE_LABELS[role]}</option>{/each}
-					</select>
-				</label>
 				<label>Lineup
 					<select name="lineup_state" value={filters.lineup}>
 						{#each Object.entries(LINEUP_STATES) as [key, label] (key)}<option value={key}>{label}</option>{/each}
 					</select>
 				</label>
-				<label>Earliest start <input type="time" name="earliest" value={filters.earliest} /></label>
-				<label>Latest start <input type="time" name="latest" value={filters.latest} /></label>
 			</div>
+			{#if board.teammates.length}
+				<fieldset class="teammate-picker" aria-describedby="teammate-filter-help">
+					<legend>Teammates</legend>
+					<p class="hint" id="teammate-filter-help">
+						Times must match every teammate you select. Leave all unchecked to include any teammate.
+					</p>
+					<div class="teammate-options">
+						{#each board.teammates as member (member.value)}
+							<label><input type="checkbox" name="teammate" value={member.value} bind:group={chosenTeammates} /> {member.label}</label>
+						{/each}
+					</div>
+					{#if chosenTeammates.length}
+						<button type="button" class="text-button" onclick={() => (chosenTeammates = [])}>Clear teammate selection</button>
+					{/if}
+				</fieldset>
+			{/if}
 			<button class="button small" name="intent" value="browse" disabled={pending}>Apply filters</button>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 			{#if filtered}<a class="button secondary small" href={href(board.selectedDay ?? undefined, time?.start)}>Clear filters</a>{/if}
@@ -404,6 +404,29 @@
 	.filters, .start-picker, .other, .manager { border-top: 1px solid var(--rule); margin-top: .75rem; }
 	summary { min-height: 44px; padding-block: .55rem; font-weight: 700; }
 	.filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem 1rem; margin-bottom: 1rem; }
+	.teammate-picker { min-inline-size: 0; border: 0; padding: 0; margin: 0 0 1rem; }
+	.teammate-picker legend { font-weight: 700; padding: 0; }
+	.teammate-options {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+		gap: .375rem;
+		max-height: 14rem;
+		overflow: auto;
+		padding: .25rem;
+	}
+	.teammate-options label {
+		display: flex;
+		align-items: center;
+		gap: .5rem;
+		min-height: 44px;
+		padding: .375rem .5rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		overflow-wrap: anywhere;
+		cursor: pointer;
+	}
+	.teammate-options label:has(:checked) { border-color: var(--brand); background: var(--brand-soft); }
+	.teammate-options input { flex: 0 0 auto; margin: 0; accent-color: var(--selection); }
 	label, .label { font-weight: 700; display: block; }
 	.date { display: grid; grid-template-columns: 44px minmax(0, 14rem) 44px; align-items: end; gap: .5rem; margin-block: .75rem; }
 	.date .arrow { min-height: 3rem; min-width: 44px; }

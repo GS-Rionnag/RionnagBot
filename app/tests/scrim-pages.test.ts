@@ -44,13 +44,17 @@ const data = async (locals: App.Locals = signedIn, guild = GUILD, query = '') =>
 	(await open(locals, guild, query)).value as Awaited<ReturnType<typeof load>> & object;
 
 function post(
-	body: Record<string, string>,
+	body: Record<string, string | string[]>,
 	locals: App.Locals = signedIn,
 	guild = GUILD,
 	query = ''
 ) {
 	const url = new URL(`${ORIGIN}/team/${guild}/scrims${query}`);
-	const request = new Request(url, { method: 'POST', body: new URLSearchParams(body) });
+	const fields = new URLSearchParams();
+	for (const [name, values] of Object.entries(body)) {
+		for (const value of [values].flat()) fields.append(name, value);
+	}
+	const request = new Request(url, { method: 'POST', body: fields });
 	return outcome(() => call(actions.default, { locals, url, request, params: { guild } }));
 }
 
@@ -151,17 +155,21 @@ describe('opening the page', () => {
 		expect(body).toContain(`id="slot-${START}"`);
 	});
 
-	test('finds shared hours for a teammate with no votes and restores the full scope when cleared', async () => {
+	test('finds common hours for every selected teammate and restores the full scope when cleared', async () => {
 		profile(ME);
 		addPlayer(db, 27, { availability: [{ day: 5, start: 19 * 60, end: 21 * 60 }] });
+		addPlayer(db, 28, { availability: [{ day: 5, start: 18 * 60, end: 22 * 60 }] });
 		const page = await data();
-		const teammate = page.teammates[0].value;
-		expect(await post({ intent: 'browse', teammate, player: 'any' })).toMatchObject({
+		const [first, second] = page.teammates.map(({ value }: { value: string }) => value);
+		expect(await post({ intent: 'browse', teammate: second })).toMatchObject({
+			value: { board: { matchCount: page.matchCount } }
+		});
+		expect(await post({ intent: 'browse', teammate: [first, second, first], player: 'any' })).toMatchObject({
 			value: { board: {
 				showAll: false,
 				matchCount: 2,
 				selected: { start: START + SLOT_SECONDS, filled: 0 },
-				details: { available: [{ name: 'Player 27' }] }
+				details: { available: [{ name: 'Player 27' }, { name: 'Player 28' }] }
 			} }
 		});
 		expect(await post({ intent: 'browse', teammate: '', player: 'any' })).toMatchObject({
@@ -170,7 +178,7 @@ describe('opening the page', () => {
 		expect(votes()).toEqual([]);
 	});
 
-	test('intersects player status with vacancy, lineup, and the local clock', async () => {
+	test('intersects every selected teammate with the chosen status and lineup', async () => {
 		profile(ME);
 		const [one, two, three, four, five, waiter] = ([
 			'vanguard', 'vanguard', 'duelist', 'duelist', 'strategist', 'vanguard'
@@ -184,7 +192,7 @@ describe('opening the page', () => {
 		expect(page.details?.waiting).toEqual([{ name: 'Player 26', self: false }]);
 		expect(page.details?.available).toEqual([{ name: 'Player 27', self: false }]);
 		const pick = (number: number) => page.teammates.find(({ label }: { label: string }) => label === `Player ${number}`)!.value;
-		const exact = { intent: 'browse', earliest: '18:30', latest: '18:30', open_role: 'strategist', lineup_state: 'last' };
+		const exact = { intent: 'browse', lineup_state: 'last' };
 		expect(await post({ ...exact, player: 'available', teammate: pick(27) })).toMatchObject({
 			value: { board: { matchCount: 1, selected: { start: START, filled: 5 } } }
 		});
@@ -194,7 +202,13 @@ describe('opening the page', () => {
 		expect(await post({ ...exact, player: 'seated', teammate: pick(26) })).toMatchObject({
 			value: { board: { matchCount: 0 } }
 		});
-		expect(await post({ ...exact, teammate: foreign })).toMatchObject({ value: { status: 400 } });
+		expect(await post({ ...exact, player: 'any', teammate: [pick(26), pick(27)] })).toMatchObject({
+			value: { board: { matchCount: 1 } }
+		});
+		expect(await post({ ...exact, player: 'joined', teammate: [pick(26), pick(27)] })).toMatchObject({
+			value: { board: { matchCount: 0 } }
+		});
+		expect(await post({ ...exact, teammate: [pick(26), foreign] })).toMatchObject({ value: { status: 400 } });
 		expect(await post(exact, signedOut)).toEqual({ redirect: '/' });
 		expect(await post(exact, signedIn, OTHER_GUILD)).toEqual({ error: 404 });
 		expect(votes()).not.toContain(available);

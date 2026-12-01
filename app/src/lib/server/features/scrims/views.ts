@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { EMPTY_FILTERS, insideClockBounds, type BoardFilters } from '../../../board-filters.ts';
+import { EMPTY_FILTERS, type BoardFilters } from '../../../board-filters.ts';
 import { candidateStarts, HORIZON_SECONDS, isCandidateStart } from '../../../scrims.ts';
 import { wallTime } from '../../../time.ts';
 import type { Db } from '../../db/index.ts';
@@ -94,10 +94,12 @@ export function scrimBoard(db: Db, options: {
 	const votes = boardVotes(db, guildId, now, members);
 	const bookings = confirmedRosters(db, guildId, now);
 	const teammates = teammateOptions([...members, ...[...bookings.values()].flat()], discordId, guildId);
-	const chosen = teammates.find(({ value }) => value === filters.teammate);
-	const invalidTeammate = !!filters.teammate && !chosen;
-	const matchesPerson = (person: Named) =>
-		person.discordId !== discordId && (!chosen || person.discordId === chosen.discordId);
+	const selectedValues = new Set(filters.teammates);
+	const selectedIds = teammates.filter(({ value }) => selectedValues.has(value)).map(({ discordId }) => discordId);
+	const invalidTeammate = selectedIds.length !== selectedValues.size;
+	const matchesPeople = (people: Named[]) => selectedIds.length
+		? selectedIds.every((id) => people.some((person) => person.discordId === id))
+		: people.some((person) => person.discordId !== discordId);
 	const validAt = isCandidateStart(at, now);
 	const showAll = options.showAll || (validAt && !available.has(at));
 	const local = (start: number) => new Date(wallTime(timeZone, start * 1000)).toISOString();
@@ -112,19 +114,17 @@ export function scrimBoard(db: Db, options: {
 		const fits = available.has(start);
 		if (!showAll && !fits) return [];
 		const stamp = local(start);
-		if (!insideClockBounds(stamp.slice(11, 16), filters.earliest, filters.latest)) return [];
 		const booked = bookings.get(start);
 		const confirmed = booked !== undefined;
 		const roster = booked ?? lineups.get(start) ?? [];
 		const counts = roster.length ? roleCounts(roster) : emptyCounts;
-		if (filters.role && (confirmed || counts[filters.role] >= 2)) return [];
 		if (!matchesLineup(filters.lineup, confirmed, roster.length)) return [];
 		const joined = booked ?? votes.get(start) ?? [];
 		const player = filters.player;
-		const matched = (player === 'seated' && roster.some(matchesPerson)) ||
-			(player === 'joined' && joined.some(matchesPerson)) ||
-			(player === 'available' && availabilityAt(start).some(matchesPerson)) ||
-			(player === 'any' && (!filters.teammate || joined.some(matchesPerson) || availabilityAt(start).some(matchesPerson)));
+		const matched = (player === 'seated' && matchesPeople(roster)) ||
+			(player === 'joined' && matchesPeople(joined)) ||
+			(player === 'available' && matchesPeople(availabilityAt(start))) ||
+			(player === 'any' && (!selectedIds.length || matchesPeople([...joined, ...availabilityAt(start)])));
 		if (!matched) return [];
 		return [{
 			start, day: stamp.slice(0, 10), localClock: stamp.slice(11, 16), fits, confirmed,

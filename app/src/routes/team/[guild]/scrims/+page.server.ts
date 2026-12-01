@@ -128,7 +128,7 @@ export const actions: Actions = {
 		if (!filters) return fail(400, { start: null, message: 'Check the filter choices and try again.' });
 		if (intent === 'browse') {
 			const board = browseBoard(guildId, user.discordId, team.game, form, filters);
-			if (board.invalidTeammate) return fail(400, { start: null, message: 'Choose a teammate from this team.' });
+			if (board.invalidTeammate) return fail(400, { start: null, message: 'Choose teammates from this team.' });
 			return { board, filters, start: null, message: null };
 		}
 		if (intent === 'confirm' || intent === 'cancel') {
@@ -139,8 +139,8 @@ export const actions: Actions = {
 		if (intent !== 'join' && intent !== 'leave' && intent !== 'withdraw') {
 			return fail(400, { start: null, message: 'Choose a scrim action and try again.' });
 		}
-		if (filters.teammate && browseBoard(guildId, user.discordId, team.game, form, filters, start).invalidTeammate) {
-			return fail(400, { start: null, message: 'Choose a teammate from this team.' });
+		if (filters.teammates.length && browseBoard(guildId, user.discordId, team.game, form, filters, start).invalidTeammate) {
+			return fail(400, { start: null, message: 'Choose teammates from this team.' });
 		}
 		const result =
 			intent === 'withdraw'

@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { SLOT_COUNT } from '../src/lib/availability.ts';
-import { insideClockBounds } from '../src/lib/board-filters.ts';
 import { rangeSlots, suggestedRange, wallWeek, weeklyRanges } from '../src/lib/weekly-ranges.ts';
 
 describe('weekly range editing', () => {
@@ -28,11 +27,4 @@ describe('weekly range editing', () => {
 		const slots = Array.from({ length: SLOT_COUNT }, (_, slot) => slot);
 		expect(rangeSlots(weeklyRanges(slots))).toEqual(slots);
 	});
-});
-
-test('board bounds include the exact minute and wrap through midnight', () => {
-	expect(insideClockBounds('20:30', '19:00', '20:30')).toBe(true);
-	expect(insideClockBounds('20:00', '20:30', '20:30')).toBe(false);
-	expect(insideClockBounds('02:00', '23:30', '02:00')).toBe(true);
-	expect(insideClockBounds('02:30', '23:30', '02:00')).toBe(false);
 });

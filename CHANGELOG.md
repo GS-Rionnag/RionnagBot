@@ -2,6 +2,7 @@
 
 ## 2026-12-01 - Teammate filter
 
+- The scrim board supports selecting several teammates to find times that match everyone selected. Removed the Open role, Earliest start and Latest start filters.
 - Choosing a teammate now keeps the selected player status. The default finds times they can play or have joined, and switching back to Any teammate clears the name filter.
 
 ## 2026-11-29 - Match Sheet website redesign

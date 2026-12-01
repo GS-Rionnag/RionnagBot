@@ -82,6 +82,11 @@ const nova = addPlayer(db, 54, {
 	availability: Array.from({ length: 7 }, (_, day) => ({ day, start: 0, end: 1440 }))
 });
 db.prepare('UPDATE members SET display_name=? WHERE discord_id=?').run('Nova', nova);
+const sol = addPlayer(db, 55, {
+	bestRole: 'vanguard',
+	availability: [{ day: 5, start: 19 * 60, end: 21 * 60 }]
+});
+db.prepare('UPDATE members SET display_name=? WHERE discord_id=?').run('Sol', sol);
 services.rivals = async () => ({
 	ok: true,
 	players: [{ uid: '555', name: 'Nightjar' }, { uid: '556', name: 'Nightjaar' }]
