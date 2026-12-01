@@ -25,11 +25,8 @@ export const load = async ({ locals, url, cookies }: PageContext) => {
 	const team = isInviteCode(code) ? teams.store.byInvite(code) : null;
 	if (!team) return { view: 'bad_invite' as const };
 	const user = locals.user;
-	if (!user) {
-		// After a failed sign-in, wait to be asked instead of sending them round again.
-		if (!problem) redirect(303, `/auth/login?invite=${code}`);
-		return { view: 'sign_in' as const, problem, code };
-	}
+	// Signing in is the visitor's move: explain it first, and let them choose when to go.
+	if (!user) return { view: 'sign_in' as const, problem, code };
 	let member;
 	try {
 		member = await teams.discord.member(team.guildId, user.discordId);

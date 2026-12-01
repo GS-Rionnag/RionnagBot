@@ -8,7 +8,8 @@ import { seats } from '../lib/lineup.ts';
 import type { HomePage } from '../lib/types.ts';
 import { Constellation } from '../ui/Constellation.tsx';
 import { AlertIcon, CalendarIcon, ClockIcon, LinkIcon, UserIcon } from '../ui/icons.tsx';
-import { countRoles, exampleLineup, initial, inviteHref, needsText, signInHref } from './model.ts';
+import { SignInButton } from '../ui/SignInButton.tsx';
+import { countRoles, exampleLineup, initial, inviteHref, needsText } from './model.ts';
 
 const SOURCE = 'https://github.com/GS-Rionnag/RionnagBot';
 
@@ -57,7 +58,7 @@ function Hero({ returning }: { returning: boolean }) {
         Strategist mains for a two-hour practice match (scrim), then helps you find an opponent.
       </p>
       {returning
-        ? <a className="btn btn-sky btn-large" href="/auth/login">Sign in with Discord</a>
+        ? <SignInButton />
         : <p className="landing-ask"><LinkIcon /><strong>Ask your team manager for the website invite link.</strong></p>}
     </div>
     <figure className="landing-figure">
@@ -137,11 +138,16 @@ function Invite({ page }: { page: Exclude<HomePage, { view: 'about' }> }) {
     </Gate>;
   }
   if (page.view === 'sign_in') {
-    return <Gate emblem={<UserIcon />} title="Join your team">
+    return <Gate emblem={<UserIcon />} title="You’re invited to join a team">
       {page.problem && <p className="notice notice-error" role="alert"><AlertIcon /><span>{page.problem}</span></p>}
-      <p>Sign in with Discord to join. RIONNAG checks that you are in the team’s server.</p>
+      <p>A team manager sent you this link. Here’s what happens next:</p>
+      <ol className="gate-steps">
+        <li><strong>Sign in with Discord.</strong> RIONNAG only sees your Discord name, picture and ID, and never your messages.</li>
+        <li><strong>Check your server.</strong> If you aren’t in the team’s Discord server yet, we show you how to join it.</li>
+        <li><strong>Set up your profile once.</strong> Your game account, main role and usual hours, for every team you play with.</li>
+      </ol>
       <div className="gate-actions">
-        <a className="btn btn-sky btn-large" href={signInHref(page.code)}>Sign in with Discord</a>
+        <SignInButton invite={page.code}>Continue with Discord</SignInButton>
       </div>
     </Gate>;
   }

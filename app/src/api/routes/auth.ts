@@ -8,6 +8,7 @@ import {
 	INVITE_COOKIE,
 	isInviteCode,
 	newState,
+	POPUP_COOKIE,
 	SESSION_COOKIE,
 	STATE_COOKIE
 } from '#lib/server/web/security.ts';
@@ -22,6 +23,8 @@ export function login({ cookies, url }: RequestContext): never {
 	const invite = url.searchParams.get('invite');
 	if (isInviteCode(invite)) cookies.set(INVITE_COOKIE, invite, brief);
 	else cookies.delete(INVITE_COOKIE, cookieOptions(config.publicOrigin, 0, '/auth'));
+	if (url.searchParams.get('popup') === '1') cookies.set(POPUP_COOKIE, '1', brief);
+	else cookies.delete(POPUP_COOKIE, cookieOptions(config.publicOrigin, 0, '/auth'));
 	redirect(302, authorizeUrl(config, state));
 }
 
@@ -29,7 +32,8 @@ export async function callback({ cookies, url }: RequestContext): Promise<never>
 	const { config, db, log } = getServices();
 	const expectedState = cookies.get(STATE_COOKIE);
 	const invite = cookies.get(INVITE_COOKIE);
-	for (const name of [STATE_COOKIE, INVITE_COOKIE]) {
+	const popup = cookies.get(POPUP_COOKIE) === '1';
+	for (const name of [STATE_COOKIE, INVITE_COOKIE, POPUP_COOKIE]) {
 		cookies.delete(name, cookieOptions(config.publicOrigin, 0, '/auth'));
 	}
 	const result = await completeLogin(
@@ -43,14 +47,16 @@ export async function callback({ cookies, url }: RequestContext): Promise<never>
 	);
 	const query = new URLSearchParams(result.ok ? {} : { error: result.reason });
 	if (isInviteCode(invite)) query.set('invite', invite);
-	if (!result.ok) redirect(303, `/?${query}`);
+	// A small window ends on a page that reports back to the window that opened it.
+	const home = popup ? '/signed-in' : '/';
+	if (!result.ok) redirect(303, `${home}?${query}`);
 	cookies.set(
 		SESSION_COOKIE,
 		result.sessionToken,
 		cookieOptions(config.publicOrigin, SESSION_SECONDS)
 	);
 	// Back to the invite link, which now has a signed-in person to put on the team.
-	redirect(303, query.size ? `/?${query}` : '/dashboard');
+	redirect(303, query.size ? `${home}?${query}` : popup ? home : '/dashboard');
 }
 
 export function logout({ cookies }: RequestContext): never {

@@ -5,6 +5,7 @@ import { Link, useLoaderData } from 'react-router';
 import type { AccountLoad } from '../loaders.ts';
 import type { AccountPage } from '../lib/types.ts';
 import { ActionForm } from '../ui/action.tsx';
+import { AppearanceChoices } from '../ui/appearance.tsx';
 import { Dialog } from '../ui/dialog.tsx';
 import { AlertIcon, CheckIcon, ShieldIcon, SlidersIcon } from '../ui/icons.tsx';
 import { timeLink } from './model.ts';
@@ -34,6 +35,8 @@ export function Component() {
     {page.left && <p className="notice" role="status">
       <CheckIcon /><span>You left the team. Your game profile is still saved.</span>
     </p>}
+
+    <section className="card" aria-labelledby="acct-look"><h2 id="acct-look" className="visually-hidden">Appearance</h2><AppearanceChoices /></section>
 
     <section className="card" aria-labelledby="acct-teams">
       <h2 id="acct-teams">Your teams</h2>

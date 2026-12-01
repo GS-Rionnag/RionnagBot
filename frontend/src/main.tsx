@@ -35,6 +35,8 @@ const router = createBrowserRouter([{
     children: [
       { path: '/', loader: loaders.home, lazy: () => import('./pages/Landing.tsx'), ...page('') },
       { path: '/dashboard', loader: loaders.dashboard, lazy: () => import('./pages/Home.tsx'), ...page('Home') },
+      { path: '/settings', lazy: () => import('./pages/Preferences.tsx'), ...page('Settings') },
+      { path: '/signed-in', lazy: () => import('./pages/SignedIn.tsx'), ...page('Signed in') },
       { path: '/account', loader: loaders.account, lazy: () => import('./pages/Account.tsx'), ...page('Account') },
       { path: '/owner', loader: loaders.owner, lazy: () => import('./pages/Owner.tsx'), ...page('Platform') },
       { path: '/profile/:game', loader: loaders.profile, lazy: () => import('./profile/ProfilePage.tsx'), ...page('My hours') },

@@ -1,8 +1,11 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useId, useSyncExternalStore } from 'react';
 
-const CHOICES = ['system', 'light', 'dark'] as const;
-type Choice = (typeof CHOICES)[number];
-const LABELS: Record<Choice, string> = { system: 'Auto', light: 'Light', dark: 'Dark' };
+const CHOICES = [
+  ['system', 'Match my device', 'Follows your phone or computer, day and night.'],
+  ['light', 'Light', 'Pale lavender pages, always.'],
+  ['dark', 'Dark', 'Deep night purple, always.']
+] as const;
+type Choice = (typeof CHOICES)[number][0];
 
 const listeners = new Set<() => void>();
 const current = (): Choice => (document.documentElement.dataset.appearance as Choice | undefined) ?? 'system';
@@ -18,18 +21,21 @@ function choose(choice: Choice) {
   for (const listener of listeners) listener();
 }
 
-/** Auto, light or dark. The rail, the top bar and the visitor bar share one choice. */
-export function Appearance() {
-  const [name] = useState(() => `appearance-${Math.random().toString(36).slice(2, 8)}`);
+/** Light, dark or whatever the device uses. Kept on this device; it changes at once. */
+export function AppearanceChoices() {
+  const name = useId();
   const value = useSyncExternalStore((listener) => {
     listeners.add(listener);
     return () => listeners.delete(listener);
   }, current);
-  return <fieldset className="appearance">
-    <legend className="visually-hidden">Appearance</legend>
-    {CHOICES.map((choice) => <label key={choice}>
-      <input type="radio" name={name} checked={choice === value} onChange={() => choose(choice)} />
-      {LABELS[choice]}
-    </label>)}
+  return <fieldset className="appearance-choices">
+    <legend>Appearance</legend>
+    <div className="appearance-grid">
+      {CHOICES.map(([choice, label, help]) => <label key={choice} className="appearance-choice" data-choice={choice}>
+        <input type="radio" name={name} checked={choice === value} onChange={() => choose(choice)} />
+        <span className="appearance-swatch" aria-hidden="true" />
+        <span><strong>{label}</strong><small>{help}</small></span>
+      </label>)}
+    </div>
   </fieldset>;
 }

@@ -80,9 +80,9 @@ describe('an invite link', () => {
 		expect(tier()).toBeNull();
 	});
 
-	test('signs a visitor in with Discord first', async () => {
+	test('asks a visitor to sign in with Discord, and does not send them there unasked', async () => {
 		expect(await openHome(`?invite=${code()}`)).toEqual({
-			redirect: `/auth/login?invite=${code()}`
+			value: { view: 'sign_in', problem: null, code: code() }
 		});
 	});
 

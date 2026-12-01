@@ -8,6 +8,8 @@ export const SESSION_COOKIE = 'esports_session';
 export const STATE_COOKIE = 'esports_oauth_state';
 /** The invite being followed, kept while the visitor is at Discord. */
 export const INVITE_COOKIE = 'esports_invite';
+/** The sign-in is in a small window, which ends on a page that tells the window that opened it. */
+export const POPUP_COOKIE = 'esports_popup';
 /** This browser has been signed in by someone on a team, so it is offered "Sign in". */
 export const RETURNING_COOKIE = 'esports_returning';
 export const RETURNING_SECONDS = 365 * 86400;

@@ -282,3 +282,16 @@
 @container (max-width: 360px) {
   .own-facts { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The invite page's three steps, and the sign-in button's note. */
+.gate-steps { display: grid; gap: .8rem; margin: .4rem 0 1.2rem; padding: 0; text-align: left; list-style: none; counter-reset: step; max-width: 34rem; }
+.gate-steps li { position: relative; padding-left: 2.6rem; counter-increment: step; }
+.gate-steps li::before {
+  content: counter(step); position: absolute; left: 0; top: .05rem;
+  display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%;
+  background: #ffffff1f; border: 1px solid #ffffff4d; font: 750 .95rem/1 var(--display);
+}
+.gate-steps strong { display: block; }
+.signin { display: grid; justify-items: center; gap: .5rem; }
+.signin-note { margin: 0; text-align: center; max-width: 30ch; }
+.signin a { color: #d9bfff; }

@@ -5,7 +5,6 @@ import {
   Link, NavLink, ScrollRestoration, useLocation, useMatches, useNavigation, useOutlet
 } from 'react-router';
 import type { Layout } from '../lib/types.ts';
-import { Appearance } from './appearance.tsx';
 import { CalendarIcon, ClockIcon, HomeIcon, ShieldIcon, SlidersIcon, Star, UserIcon } from './icons.tsx';
 
 /** The layout of the page being shown; the last one seen when a page fails to load. */
@@ -55,7 +54,6 @@ function Rail({ layout }: { layout: Layout }) {
           : <span className="avatar" aria-hidden="true">{layout.user?.displayName.slice(0, 1).toUpperCase()}</span>}
         <span className="name">{layout.user?.displayName}</span>
       </div>
-      <Appearance />
       <SignOut />
     </div>
   </aside>;
@@ -95,23 +93,16 @@ export function Shell() {
     <a className="btn skip" href="#main">Skip to content</a>
     {loading && <motion.div className="loading-bar" initial={{ scaleX: 0 }} animate={{ scaleX: .9 }}
       transition={{ duration: 2.2, ease: 'easeOut' }} />}
-    {signed ? <Rail layout={layout!} /> : <header className="visitor-bar">
-      <Brand />
-      <div className="row">
-        <Appearance />
-      </div>
-    </header>}
+    {signed ? <Rail layout={layout!} /> : <header className="visitor-bar"><Brand /></header>}
     <div className="grow">
-      {signed && <header className="topbar">
-        <Brand />
-        <Appearance />
-      </header>}
+      {signed && <header className="topbar"><Brand /></header>}
       <motion.main id="main" ref={main} tabIndex={-1} className="page" key={pathname}
         initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
         transition={{ duration: .32, ease: [.22, .8, .24, 1] }}>
         {outlet}
       </motion.main>
     </div>
+    {!signed && <footer className="visitor-foot"><Link to="/settings">Settings</Link></footer>}
     {signed && <TabBar layout={layout!} />}
     <ScrollRestoration />
   </div>;

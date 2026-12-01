@@ -76,6 +76,37 @@ describe('login routes', () => {
 		});
 	});
 
+	test('remember that the sign-in is in a small window, only when asked', async () => {
+		for (const [query, wanted] of [['?popup=1', true], ['', false], ['?popup=yes', false]] as const) {
+			const cookies = cookieJar({ esports_popup: '1' });
+			await redirected(() => call(login, { cookies, url: new URL(`${ORIGIN}/auth/login${query}`) }));
+			expect(cookies.values.has('esports_popup'), query).toBe(wanted);
+		}
+	});
+
+	test('end a small-window sign-in on a page that tells the window that opened it', async () => {
+		const cookies = cookieJar({ esports_oauth_state: 'expected', esports_popup: '1', esports_invite: 'abcdefghij123456' });
+		const denied = new URL(`${ORIGIN}/auth/callback?error=access_denied&state=expected`);
+		expect((await redirected(() => call(callback, { cookies, url: denied }))).location).toBe(
+			'/signed-in?error=denied&invite=abcdefghij123456'
+		);
+		expect(cookies.values.size).toBe(0);
+
+		const signedIn = cookieJar({ esports_oauth_state: 'expected', esports_popup: '1' });
+		vi.stubGlobal('fetch', async (input: string) =>
+			String(input).endsWith('/oauth2/token')
+				? Response.json({ access_token: 'token' })
+				: Response.json({ id: '100000000000000008', username: 'popup' })
+		);
+		try {
+			const url = new URL(`${ORIGIN}/auth/callback?code=x&state=expected`);
+			expect((await redirected(() => call(callback, { cookies: signedIn, url }))).location).toBe('/signed-in');
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect([...signedIn.values.keys()]).toEqual(['esports_session']);
+	});
+
 	test('carry an invite through the round trip to Discord', async () => {
 		const cookies = cookieJar();
 		const code = 'abcdefghij123456';

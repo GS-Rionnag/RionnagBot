@@ -227,7 +227,7 @@ describe('the HTTP server', () => {
 		await listening(async (port) => {
 			const response = await raw(port, '/auth/login?invite=abcdefghij123456');
 			expect(response.status).toBe(302);
-			expect(response.headers['set-cookie']).toHaveLength(2);
+			expect(response.headers['set-cookie']).toHaveLength(3);
 		});
 	});
 

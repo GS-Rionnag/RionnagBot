@@ -7,6 +7,8 @@
 - The weekly hours are painted on a grid that marks where the team is waiting for you.
 - The backend is a plain JSON API: SvelteKit and its pages are gone. The website, API and Discord bot run as separate processes. The website takes `PORT` and the API `API_PORT` (8103), so the tunnel and settings need no change.
 - New team-only `GET /api/v1/teams/:guild/sky` gives role counts per start without names. The board can filter by the role still needed and by start hour.
+- A team invite link no longer jumps straight to Discord. It explains the three steps and offers a button that signs in in a small window, which closes itself and returns to the page; a blocked window falls back to signing in in the same tab.
+- The light and dark switch moved off the top bar into Settings (also on the Account page; visitors reach it from the page footer).
 - Not deployed: switching the running service is described in [operations](docs/operations.md).
 
 ## 2026-12-01 - React migration in progress
