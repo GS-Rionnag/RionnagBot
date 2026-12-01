@@ -10,6 +10,7 @@ import type { DashboardLoad, TeamTime } from '../loaders.ts';
 import { dayLabel, localDate, range } from '../lib/format.ts';
 import { seats } from '../lib/lineup.ts';
 import type { DashboardPage } from '../lib/types.ts';
+import { TeamIcon } from '../ui/TeamIcon.tsx';
 import { Constellation } from '../ui/Constellation.tsx';
 import { Countdown } from '../ui/countdown.tsx';
 import { AlertIcon, CheckIcon, RoleGlyph } from '../ui/icons.tsx';
@@ -92,7 +93,7 @@ function NextHero({ next: { team, timeZone, booking }, now }: { next: NextScrim;
   return <section className="sky home-hero" aria-labelledby="home-hero">
     <div className="home-hero-text">
       <h2 id="home-hero">Your next scrim</h2>
-      <p className="home-team-name">{team.name}</p>
+      <p className="home-team-name"><TeamIcon name={team.name} url={team.iconUrl} size={28} />{team.name}</p>
       <When start={startsAt} end={endsAt} zone={timeZone} />
       <div className="row">
         <span className="chip chip-gold"><CheckIcon />Confirmed</span>
@@ -162,7 +163,7 @@ function TeamCard({ entry: { team, board }, zoned }: { entry: TeamTime; zoned: Z
         : <span className="home-team-unread" aria-hidden="true"><AlertIcon /></span>}
     </div>
     <div className="home-team-body">
-      <h3>{team.name}</h3>
+      <h3 className="home-team-title"><TeamIcon name={team.name} url={team.iconUrl} size={30} />{team.name}</h3>
       {!board ? <p>This team’s times couldn’t be read just now.</p>
         : !time ? <p>No upcoming time has two mains of each role.</p>
           : <>

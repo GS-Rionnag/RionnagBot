@@ -1,6 +1,7 @@
 /** Who is signed in and which teams the header's switcher offers. */
 import { getServices } from '#lib/server/services.ts';
 import { games } from '#lib/server/forms/games.ts';
+import { cachedIcon } from '#lib/server/web/team-icons.ts';
 import { cookieOptions, RETURNING_COOKIE, RETURNING_SECONDS } from '#lib/server/web/security.ts';
 import type { PageContext } from './types.ts';
 
@@ -11,7 +12,7 @@ export const load = ({ locals, params, cookies }: PageContext<{ guild?: string }
 	const teams = service.store
 		.teamsOf(user.discordId)
 		.filter((team) => team.inactiveSince === null)
-		.map(({ guildId, name }) => ({ guildId, name }));
+		.map(({ guildId, name }) => ({ guildId, name, iconUrl: cachedIcon(guildId) }));
 	if (teams.length) {
 		cookies.set(RETURNING_COOKIE, '1', cookieOptions(config.publicOrigin, RETURNING_SECONDS));
 	}

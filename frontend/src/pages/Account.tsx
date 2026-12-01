@@ -5,6 +5,7 @@ import { Link, useLoaderData } from 'react-router';
 import type { AccountLoad } from '../loaders.ts';
 import type { AccountPage } from '../lib/types.ts';
 import { ActionForm } from '../ui/action.tsx';
+import { TeamIcon } from '../ui/TeamIcon.tsx';
 import { AppearanceChoices } from '../ui/appearance.tsx';
 import { Dialog } from '../ui/dialog.tsx';
 import { AlertIcon, CheckIcon, ShieldIcon, SlidersIcon } from '../ui/icons.tsx';
@@ -42,7 +43,8 @@ export function Component() {
       <h2 id="acct-teams">Your teams</h2>
       {page.teams.length ? <ul className="acct-teams">
         {page.teams.map((team) => <li key={team.guildId}>
-          <div className="acct-team">
+          <TeamIcon name={team.name} url={team.iconUrl} size={48} />
+          <div className="acct-team grow">
             <h3>{team.active ? <Link to={timeLink(team.guildId)}>{team.name}</Link> : team.name}</h3>
             <div className="row">
               <span className="chip">{team.tier}</span>

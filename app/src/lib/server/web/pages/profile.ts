@@ -7,6 +7,7 @@ import { getServices } from '#lib/server/services.ts';
 import { canSearchAccounts } from '#lib/server/rivals/access.ts';
 import { requireMember } from '#lib/server/web/guard.ts';
 import { listTimeZones } from '#lib/time.ts';
+import { cachedIcon } from '#lib/server/web/team-icons.ts';
 import type { Locals, PageActions, PageContext } from './types.ts';
 
 function context(locals: Locals, key: string) {
@@ -28,7 +29,7 @@ function returnTeam(discordId: string, game: string, candidate: string | null) {
 	const team = getServices().teams.store.teamsOf(discordId).find(
 		(team) => team.guildId === candidate && team.game === game && team.inactiveSince === null
 	);
-	return team ? { guildId: team.guildId, name: team.name } : null;
+	return team ? { guildId: team.guildId, name: team.name, iconUrl: cachedIcon(team.guildId) } : null;
 }
 
 export const load = ({ locals, params, url }: PageContext<{ game: string }>) => {

@@ -1,6 +1,7 @@
 /** The start page: what the project is, and where invite links lead. */
 import { redirect } from '#lib/server/web/http.ts';
 import { getServices } from '#lib/server/services.ts';
+import { cachedIcon, warmIcons } from '#lib/server/web/team-icons.ts';
 import { isInviteCode, RETURNING_COOKIE } from '#lib/server/web/security.ts';
 import type { PageContext } from './types.ts';
 
@@ -35,9 +36,11 @@ export const load = async ({ locals, url, cookies }: PageContext) => {
 		return { view: 'unavailable' as const, code };
 	}
 	if (!member) {
+		await warmIcons([team.guildId], teams.discord);
 		return {
 			view: 'join_server' as const,
 			server: team.name,
+			iconUrl: cachedIcon(team.guildId),
 			discordInvite: team.discordInviteUrl,
 			code
 		};

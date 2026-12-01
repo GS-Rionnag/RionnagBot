@@ -100,6 +100,7 @@ describe('an invite link', () => {
 		expect(page).toEqual({
 			view: 'join_server',
 			server: 'Stars',
+			iconUrl: null,
 			discordInvite: site.services.teams.store.get(GUILD)!.discordInviteUrl,
 			code: code()
 		});
@@ -194,7 +195,7 @@ describe('a team’s pages', () => {
 	test('give the team’s name and the viewer’s tier, and no secrets', async () => {
 		await site.services.teams.sync.join(GUILD, ME);
 		expect((await open(teamLayout, signedIn)).value).toEqual({
-			team: { guildId: GUILD, name: 'Stars' },
+			team: { guildId: GUILD, name: 'Stars', iconUrl: null },
 			tier: 'tryout'
 		});
 	});

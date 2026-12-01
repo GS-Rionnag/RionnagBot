@@ -12,6 +12,7 @@ import { missing, totals } from '../lib/sky.ts';
 import type { ActionData, BoardFilters, Choice } from '../lib/types.ts';
 import type { ScrimsLoad } from '../loaders.ts';
 import { useAction } from '../ui/action.tsx';
+import { TeamIcon } from '../ui/TeamIcon.tsx';
 import { Dialog } from '../ui/dialog.tsx';
 import { PlusIcon, SlidersIcon } from '../ui/icons.tsx';
 import { Segmented } from '../ui/segmented.tsx';
@@ -174,8 +175,9 @@ function Board({ team, board, sky }: ScrimsLoad) {
   return <div className="board">
     <header className="page-head">
       <div>
-        <h1>{team.name}</h1>
-        <p>Scrim times in {zoneLabel(zone)}</p>
+        <TeamIcon name={team.name} url={team.iconUrl} size={64} />
+        <div><h1>{team.name}</h1>
+        <p>Scrim times in {zoneLabel(zone)}</p></div>
       </div>
       <div className="row">
         <Segmented label="Which times" value={view.showAll ? 'all' : 'mine'} disabled={pending}

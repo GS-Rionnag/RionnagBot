@@ -20,6 +20,8 @@ export interface RoleState {
 
 export interface GuildState {
 	name: string;
+	/** The server's icon hash, when it has a picture. */
+	icon?: string | null;
 	ownerId: string;
 	/** Includes @everyone, whose ID is the server's. */
 	roles: RoleState[];
@@ -113,12 +115,14 @@ export function restTeamDiscord(rest: Rest, botId: string): TeamDiscord {
 		async guild(guildId) {
 			const found = await find<{
 				name: string;
+				icon?: string | null;
 				owner_id: string;
 				roles: { id: string; name: string; position: number; permissions: string }[];
 			}>(Routes.guild(guildId), RESTJSONErrorCodes.UnknownGuild, RESTJSONErrorCodes.MissingAccess);
 			return (
 				found && {
 					name: found.name,
+					icon: found.icon,
 					ownerId: found.owner_id,
 					roles: found.roles.map(({ id, name, position, permissions }) => ({
 						id,

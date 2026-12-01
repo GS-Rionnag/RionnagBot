@@ -5,7 +5,8 @@ import {
   Link, NavLink, ScrollRestoration, useLocation, useMatches, useNavigation, useOutlet
 } from 'react-router';
 import type { Layout } from '../lib/types.ts';
-import { CalendarIcon, ClockIcon, HomeIcon, ShieldIcon, SlidersIcon, Star, UserIcon } from './icons.tsx';
+import { TeamIcon } from './TeamIcon.tsx';
+import { CalendarIcon, ClockIcon, HomeIcon, RightIcon, ShieldIcon, SlidersIcon, Star, UserIcon } from './icons.tsx';
 
 /** The layout of the page being shown; the last one seen when a page fails to load. */
 function useLayout(): Layout | undefined {
@@ -40,20 +41,23 @@ function Rail({ layout }: { layout: Layout }) {
     <nav aria-label="Main">
       <Item to="/dashboard" icon={<HomeIcon />} group="rail">Home</Item>
       <Item to={profile} icon={<ClockIcon />} group="rail">My hours</Item>
-      <Item to="/account" icon={<UserIcon />} group="rail">Account</Item>
       {layout.owner && <Item to="/owner" icon={<ShieldIcon />} group="rail">Platform</Item>}
       {layout.teams.length > 0 && <p className="rail-heading">Teams</p>}
       {layout.teams.map((team) => <Item key={team.guildId} to={`/team/${team.guildId}/scrims`} group="rail"
-        icon={<span className="team-badge" aria-hidden="true">{team.name.slice(0, 1).toUpperCase()}</span>}>
+        icon={<TeamIcon name={team.name} url={team.iconUrl} size={30} />}>
         {team.name}
       </Item>)}
     </nav>
     <div className="rail-foot">
-      <div className="rail-user">
-        {layout.user?.avatarUrl ? <img src={layout.user.avatarUrl} alt="" width="34" height="34" />
+      <NavLink to="/account" className="rail-user" end>
+        {layout.user?.avatarUrl ? <img src={layout.user.avatarUrl} alt="" width="40" height="40" />
           : <span className="avatar" aria-hidden="true">{layout.user?.displayName.slice(0, 1).toUpperCase()}</span>}
-        <span className="name">{layout.user?.displayName}</span>
-      </div>
+        <span className="rail-user-text">
+          <span className="name">{layout.user?.displayName}</span>
+          <small>Account and settings</small>
+        </span>
+        <RightIcon />
+      </NavLink>
       <SignOut />
     </div>
   </aside>;

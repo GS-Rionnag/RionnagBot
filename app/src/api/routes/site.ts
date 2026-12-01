@@ -1,4 +1,6 @@
 /** Page data and form actions for every screen of the site except the scrim board. */
+import { getServices } from '#lib/server/services.ts';
+import { warmIcons } from '#lib/server/web/team-icons.ts';
 import { missingPage, respond, runAction } from '#lib/server/web/json-api.ts';
 import * as account from '#lib/server/web/pages/account.ts';
 import * as dashboard from '#lib/server/web/pages/dashboard.ts';
@@ -43,5 +45,15 @@ function resolvePage(event: RequestContext) {
 	}
 }
 
-export const get = async (event: RequestContext) => resolvePage(event)?.get() ?? missingPage();
+/** The pictures of the viewer's teams, fetched before the page reads them. */
+async function withIcons(event: RequestContext) {
+	if (!event.locals.user) return;
+	const { teams } = getServices();
+	await warmIcons(teams.store.teamsOf(event.locals.user.discordId).map(({ guildId }) => guildId), teams.discord);
+}
+
+export const get = async (event: RequestContext) => {
+	await withIcons(event);
+	return resolvePage(event)?.get() ?? missingPage();
+};
 export const post = async (event: RequestContext) => resolvePage(event)?.post() ?? missingPage();

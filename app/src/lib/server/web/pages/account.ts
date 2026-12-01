@@ -5,6 +5,7 @@ import { getServices } from '#lib/server/services.ts';
 import { requireMember } from '#lib/server/web/guard.ts';
 import { deleteMember } from '#lib/server/web/members.ts';
 import { cookieOptions, RETURNING_COOKIE, SESSION_COOKIE } from '#lib/server/web/security.ts';
+import { cachedIcon } from '#lib/server/web/team-icons.ts';
 import type { PageActions, PageContext } from './types.ts';
 
 export const load = ({ locals, url }: PageContext) => {
@@ -15,6 +16,7 @@ export const load = ({ locals, url }: PageContext) => {
 		teams: store.teamsOf(user.discordId).map(({ guildId, name, tier, inactiveSince }) => ({
 			guildId,
 			name,
+			iconUrl: cachedIcon(guildId),
 			tier: TIER_LABELS[tier],
 			active: inactiveSince === null,
 			onlyManager:

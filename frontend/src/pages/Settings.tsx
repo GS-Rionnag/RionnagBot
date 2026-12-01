@@ -2,6 +2,7 @@
 import '../styles/pages.css';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { TeamIcon } from '../ui/TeamIcon.tsx';
 import { Link, useLoaderData, useParams, useSearchParams } from 'react-router';
 import type { SettingsLoad } from '../loaders.ts';
 import type { Outcome } from '../lib/api.ts';
@@ -34,9 +35,10 @@ export function Component() {
 
   return <div className="set">
     <header className="page-head">
-      <div>
-        <h1>{team} settings</h1>
-        <p>Invite players, choose opponent ranks and look after the roster.</p>
+      <div className="page-head-title">
+        <TeamIcon name={team} url={layout.team?.iconUrl ?? layout.teams.find((entry) => entry.guildId === guild)?.iconUrl} size={64} />
+        <div><h1>{team} settings</h1>
+        <p>Invite players, choose opponent ranks and look after the roster.</p></div>
       </div>
       <Link className="btn" to={`/team/${encodeURIComponent(guild)}/scrims`}><LeftIcon />Back to scrims</Link>
     </header>

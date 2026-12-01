@@ -43,9 +43,6 @@
 .rail a[aria-current='page'] .team-badge { background: var(--purple); color: #fff; }
 .rail a span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-foot { margin-top: auto; display: grid; gap: .75rem; padding-inline: .35rem; }
-.rail-user { display: flex; align-items: center; gap: .6rem; min-width: 0; font-weight: 650; }
-.rail-user img, .rail-user .avatar { width: 34px; height: 34px; border-radius: 50%; flex: none; }
-.rail-user .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: grid; place-items: center; background: #ffffff2e; font-weight: 750; }
 .rail-foot button { background: transparent; border-color: #ffffff66; color: #fff; }
 .rail-foot button:hover { background: #ffffff24; border-color: #fff; }
@@ -136,3 +133,29 @@ dialog.sheet-dialog[open] { animation: pop .22s var(--ease); }
 [data-choice='light'] .appearance-swatch { background: #f4eeff; }
 [data-choice='dark'] .appearance-swatch { background: #10062a; }
 [data-choice='system'] .appearance-swatch { background: linear-gradient(135deg, #f4eeff 50%, #10062a 50%); }
+
+/* A team's server picture. */
+.team-icon { flex: none; border-radius: 28%; object-fit: cover; background: #ffffff2e; }
+.team-icon-letter { display: grid; place-items: center; font: 750 1em/1 var(--display); color: #fff; background: #ffffff2e; }
+.rail a[aria-current='page'] .team-icon-letter { background: var(--purple); }
+.page-head-title, .page-head > .row:first-child { display: flex; align-items: center; gap: 1rem; }
+.page-head-title .team-icon-letter, .page-head-title .team-icon { background-color: var(--raised); color: var(--accent); }
+.board .page-head > div:first-child { display: flex; align-items: center; gap: 1rem; }
+.board .page-head > div:first-child .team-icon-letter { background: var(--raised); color: var(--accent); }
+.board .page-head p, .page-head-title p { margin-top: .2rem; }
+.home-team-name, .home-team-title { display: flex; align-items: center; gap: .6rem; }
+.acct-teams .team-icon-letter { background: var(--raised); color: var(--accent); }
+
+/* The signed-in person, at the foot of the rail: one button to their account. */
+.rail-user {
+  display: flex; align-items: center; gap: .7rem; min-width: 0;
+  padding: .6rem .7rem; border-radius: 16px; color: #fff; text-decoration: none;
+  background: #ffffff1c; border: 1px solid #ffffff30;
+  transition: background-color .16s var(--ease), border-color .16s var(--ease);
+}
+.rail-user:hover { background: #ffffff30; border-color: #ffffff70; }
+.rail-user[aria-current='page'] { background: #fff; color: #36007a; }
+.rail-user img, .rail-user .avatar { width: 40px; height: 40px; border-radius: 50%; flex: none; object-fit: cover; }
+.rail-user-text { display: grid; min-width: 0; flex: 1; line-height: 1.2; }
+.rail-user small { font-size: .78rem; opacity: .8; font-weight: 500; }
+.rail-user svg.icon { flex: none; opacity: .8; }

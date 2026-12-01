@@ -152,7 +152,7 @@ function Invite({ page }: { page: Exclude<HomePage, { view: 'about' }> }) {
     </Gate>;
   }
   if (page.view === 'join_server') {
-    return <Gate emblem={initial(page.server)} title={`Join ${page.server} on Discord first`}>
+    return <Gate emblem={page.iconUrl ? <img className="team-icon" src={page.iconUrl} alt="" width="64" height="64" /> : initial(page.server)} title={`Join ${page.server} on Discord first`}>
       <p>{page.discordInvite
         ? 'Join the server, then come back here and check your membership.'
         : 'Ask your team manager for the Discord server invite, then come back here and check your membership.'}</p>
