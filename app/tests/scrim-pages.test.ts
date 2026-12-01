@@ -94,14 +94,17 @@ function profile(discordId: string) {
 	);
 }
 
+/** Two mains of every role when combined with Pat's Vanguard profile. */
+function addFiveMains(guildId = GUILD, firstIndex = 13) {
+	return (['vanguard', 'duelist', 'duelist', 'strategist', 'strategist'] as const).map((bestRole, index) =>
+		addPlayer(db, firstIndex + index, { bestRole, guildId })
+	);
+}
+
 /** Pat and five others fill the first time on the first team, and a Manager confirms it. */
 function confirmedWithMe() {
 	profile(ME);
-	const others = [13, 14, 15, 16, 17].map((index) =>
-		addPlayer(db, index, {
-			bestRole: index === 13 ? 'vanguard' : index < 16 ? 'duelist' : 'strategist'
-		})
-	);
+	const others = addFiveMains();
 	for (const id of [ME, ...others]) setVote(db, GUILD, id, START, true, NOW);
 	expect(confirmBooking(db, GUILD, BOSS, START, currentKey(db), NOW)).toBe('ok');
 	return others;
@@ -118,6 +121,7 @@ describe('opening the page', () => {
 
 	test('defaults to the times that fit and attaches opponent adverts', async () => {
 		profile(ME);
+		addFiveMains();
 		addOffer(db, '1');
 		expect(await data()).toMatchObject({
 			canJoin: true,
@@ -150,17 +154,47 @@ describe('opening the page', () => {
 
 	test('renders the page with its times', async () => {
 		profile(ME);
+		addFiveMains();
 		const body = rendered(await data());
 		expect(body).toContain('Join Sat, Nov 28');
 		expect(body).toContain(`id="slot-${START}"`);
+		expect(body).toContain('Main roles available · 2 Vanguard · 2 Duelist · 2 Strategist');
+		expect(body).toContain('0 of 6 lineup spots filled');
+	});
+
+	test('only lists two-hour starts with two eligible mains in each role', async () => {
+		profile(ME);
+		const viewAll = '?view=all';
+		expect(await data(signedIn, GUILD, viewAll)).toMatchObject({ days: [], times: [], matchCount: 0 });
+		for (const [index, bestRole] of (['vanguard', 'duelist', 'duelist', 'strategist'] as const).entries()) {
+			addPlayer(db, 11 + index, { bestRole });
+		}
+		addPlayer(db, 15, { bestRole: 'vanguard', secondRole: 'strategist' });
+		addPlayer(db, 16, { bestRole: 'strategist', guildId: OTHER_GUILD });
+		addPlayer(db, 17, { bestRole: 'strategist', availability: [{ day: 5, start: 19 * 60, end: 20 * 60 }] });
+		expect(await data(signedIn, GUILD, `${viewAll}&at=${START}`)).toMatchObject({ days: [], times: [], matchCount: 0 });
+		expect(await post({ intent: 'browse', view: 'all' })).toMatchObject({
+			value: { board: { times: [], matchCount: 0 } }
+		});
+
+		addPlayer(db, 18, { bestRole: 'strategist', availability: [{ day: 5, start: 19 * 60, end: 21 * 60 }] });
+		const qualifying = START + SLOT_SECONDS;
+		const result = await data(signedIn, GUILD, viewAll);
+		expect(result.times).toMatchObject([{ start: qualifying, mainRoles: { vanguard: 3, duelist: 2, strategist: 2 }, filled: 0 }]);
+		expect(result.matchCount).toBe(2);
+		await post({ intent: 'join', start: String(qualifying) });
+		expect((await data()).times).toMatchObject([{ start: qualifying, filled: 1, mainRoles: { vanguard: 3, duelist: 2, strategist: 2 } }]);
 	});
 
 	test('finds common hours for every selected teammate and restores the full scope when cleared', async () => {
 		profile(ME);
+		addFiveMains();
 		addPlayer(db, 27, { availability: [{ day: 5, start: 19 * 60, end: 21 * 60 }] });
 		addPlayer(db, 28, { availability: [{ day: 5, start: 18 * 60, end: 22 * 60 }] });
 		const page = await data();
-		const [first, second] = page.teammates.map(({ value }: { value: string }) => value);
+		const pick = (label: string) => page.teammates.find((member: { label: string }) => member.label === label)!.value;
+		const first = pick('Player 27');
+		const second = pick('Player 28');
 		expect(await post({ intent: 'browse', teammate: second })).toMatchObject({
 			value: { board: { matchCount: page.matchCount } }
 		});
@@ -169,7 +203,10 @@ describe('opening the page', () => {
 				showAll: false,
 				matchCount: 2,
 				selected: { start: START + SLOT_SECONDS, filled: 0 },
-				details: { available: [{ name: 'Player 27' }, { name: 'Player 28' }] }
+				details: { available: expect.arrayContaining([
+					expect.objectContaining({ name: 'Player 27' }),
+					expect.objectContaining({ name: 'Player 28' })
+				]) }
 			} }
 		});
 		expect(await post({ intent: 'browse', teammate: '', player: 'any' })).toMatchObject({
@@ -223,13 +260,17 @@ describe('opening the page', () => {
 			availability: [{ day: 5, start: 18 * 60, end: 24 * 60 }]
 		}));
 		joinTeam(db, otherTeam[0], 'member', GUILD);
+		for (const [index, bestRole] of (['duelist', 'duelist', 'strategist', 'strategist'] as const).entries()) {
+			addPlayer(db, index + 21, { bestRole, availability: [{ day: 5, start: 18 * 60, end: 24 * 60 }] });
+		}
 		for (const id of otherTeam) setVote(db, OTHER_GUILD, id, START, true, NOW);
 		expect(confirmBooking(db, OTHER_GUILD, BOSS, START, currentKey(db, START, OTHER_GUILD), NOW)).toBe('ok');
-		const overlapping = await data(signedIn, GUILD, `?at=${START + SLOT_SECONDS}`);
-		expect(overlapping.details?.available).toEqual([]);
+		const overlappingStart = START + SLOT_SECONDS;
+		const overlapping = await data(signedIn, GUILD, `?view=all&at=${overlappingStart}`);
+		expect(overlapping.times.some(({ start }: { start: number }) => start === overlappingStart)).toBe(false);
 		expect(JSON.stringify(overlapping)).not.toContain('Player 42');
 		const adjacent = await data(signedIn, GUILD, `?at=${START + SESSION_SECONDS}`);
-		expect(adjacent.details?.available).toEqual([{ name: 'Player 41', self: false }]);
+		expect(adjacent.details?.available).toContainEqual({ name: 'Player 41', self: false });
 		expect(adjacent.outsideHours).toBe(true);
 	});
 });
@@ -237,6 +278,7 @@ describe('opening the page', () => {
 describe('joining a time', () => {
 	test.each(['tryout', 'member', 'manager'] as const)('is open to a %s', async (tier) => {
 		profile(ME);
+		addFiveMains();
 		await site.services.teams.sync.setTier(GUILD, ME, tier, BOSS);
 		expect(await post(join)).toEqual({
 			redirect: `/team/${GUILD}/scrims?at=${START}#slot-${START}`
@@ -255,6 +297,8 @@ describe('joining a time', () => {
 
 	test('keeps a member’s two teams apart', async () => {
 		profile(ME);
+		addFiveMains();
+		addFiveMains(OTHER_GUILD, 31);
 		site.discord.join(OTHER_GUILD, ME, 'Pat');
 		await site.services.teams.sync.join(OTHER_GUILD, ME);
 		await post(join);
@@ -338,11 +382,7 @@ describe('Managers on the page', () => {
 	/** Pat's team full for a later time, with Bo as its Manager. */
 	function full() {
 		profile(ME);
-		const others = [13, 14, 15, 16, 17].map((index) =>
-			addPlayer(db, index, {
-				bestRole: index === 13 ? 'vanguard' : index < 16 ? 'duelist' : 'strategist'
-			})
-		);
+		const others = addFiveMains();
 		for (const id of [ME, ...others]) setVote(db, GUILD, id, start, true, NOW);
 		return others;
 	}

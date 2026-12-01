@@ -191,6 +191,7 @@
 				}}>{all ? 'All times' : 'My hours'}</a>
 		{/each}
 	</nav>
+	<p class="hint match-rule">Every match needs two Vanguard, two Duelist, and two Strategist mains free for the full two hours.</p>
 
 	<form hidden method="POST" bind:this={selection} use:enhance={submit}>
 		<input type="hidden" name="intent" value="browse" />
@@ -311,7 +312,8 @@
 				<p class="status">{time.confirmed ? 'Confirmed' : time.ready ? 'Full team' : time.filled ? 'Lineup forming' : 'Open practice time'}</p>
 				<h2 id="practice-heading" tabindex="-1" bind:this={previewHeading}>{clock(time.start, board.times.some((choice) => choice.start !== time.start && choice.localClock === time.localClock))}</h2>
 				<p class="hint">{scrimTime(time.start, data.timeZone)}</p>
-				<p class="count"><strong>{time.filled} of 6 players</strong>{#if !time.confirmed && time.filled === 5} · Needs a {ROLE_LABELS[SCRIM_ROLES.find((role) => time.counts[role] < 2) ?? 'strategist']}{/if}</p>
+				<p class="hint">Main roles available · {SCRIM_ROLES.map((role) => `${time.mainRoles[role]} ${ROLE_LABELS[role]}`).join(' · ')}</p>
+				<p class="count"><strong>{time.filled} of 6 lineup spots filled</strong>{#if !time.confirmed && time.filled === 5} · Needs a {ROLE_LABELS[SCRIM_ROLES.find((role) => time.counts[role] < 2) ?? 'strategist']}{/if}</p>
 				{#if roster?.seated.length}<p>{nameList(roster.seated)}</p>{/if}
 				{#if form?.message && form.start === time.start}<p class="notice bad" role="alert">{form.message}</p>{/if}
 				{#if !time.confirmed && (data.canJoin || time.joined)}
@@ -382,7 +384,7 @@
 		{/if}
 	{:else}
 		<section class="empty">
-			<h2>{filtered ? 'No times match these filters' : data.hasSchedule ? 'No upcoming two-hour times fit your hours' : 'Choose your usual hours to find a practice'}</h2>
+			<h2>{filtered ? 'No times match these filters' : board.showAll ? 'No full-team times in the next 14 days' : data.hasSchedule ? 'No full-team times fit your hours' : 'Choose your usual hours to find a practice'}</h2>
 			<!-- eslint-disable svelte/no-navigation-without-resolve -->
 			{#if filtered}<a href={href(board.selectedDay ?? undefined)}>Clear filters</a>
 			{:else}
@@ -400,6 +402,7 @@
 	.board { max-width: 64rem; margin-top: 1.5rem; }
 	.scopes, .day-rail, .date, .minutes, .join { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 	.scopes a, .day-rail a { display: grid; place-items: center; min-height: 44px; border: 1px solid var(--border); padding-inline: .875rem; color: var(--text); text-decoration: none; border-radius: var(--radius); font-weight: 700; }
+	.match-rule { margin-block: .75rem; }
 	a[aria-current] { background: var(--selection); color: white; }
 	.filters, .start-picker, .other, .manager { border-top: 1px solid var(--rule); margin-top: .75rem; }
 	summary { min-height: 44px; padding-block: .55rem; font-weight: 700; }

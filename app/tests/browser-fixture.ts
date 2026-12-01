@@ -87,6 +87,12 @@ const sol = addPlayer(db, 55, {
 	availability: [{ day: 5, start: 19 * 60, end: 21 * 60 }]
 });
 db.prepare('UPDATE members SET display_name=? WHERE discord_id=?').run('Sol', sol);
+for (const [index, bestRole] of ([[56, 'vanguard'], [57, 'duelist'], [58, 'strategist']] as const)) {
+	addPlayer(db, index, {
+		bestRole,
+		availability: [{ day: 5, start: 18 * 60, end: 22 * 60 }]
+	});
+}
 services.rivals = async () => ({
 	ok: true,
 	players: [{ uid: '555', name: 'Nightjar' }, { uid: '556', name: 'Nightjaar' }]

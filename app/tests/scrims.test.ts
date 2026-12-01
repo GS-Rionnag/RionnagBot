@@ -316,14 +316,12 @@ describe('team views', () => {
 			start: START, filled: 6, ready: true, confirmed: false, myRole: 'vanguard',
 			opponents: [{ messageId: '1' }]
 		}]);
-		expect(board(first, OTHER_GUILD).times).toMatchObject([{
-			filled: 0, ready: false, joined: false, opponents: [{ messageId: '1' }]
-		}]);
+		expect(board(first, OTHER_GUILD).times).toEqual([]);
 		expect(readyTimes(db, GUILD, NOW)).toMatchObject([{ start: START, lineupKey: currentKey(db) }]);
 		expect(readyTimes(db, OTHER_GUILD, NOW)).toEqual([]);
 		confirm();
 		expect(board(first).times).toMatchObject([{ confirmed: true, filled: 6 }]);
 		expect(readyTimes(db, GUILD, NOW)).toEqual([]);
-		expect(board(first, OTHER_GUILD).times).toMatchObject([{ confirmed: false }]);
+		expect(board(first, OTHER_GUILD).times).toEqual([]);
 	});
 });

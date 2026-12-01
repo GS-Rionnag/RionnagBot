@@ -2,6 +2,7 @@
 
 ## 2026-12-01 - Teammate filter
 
+- Scrim discovery requires two Vanguard, two Duelist, and two Strategist mains available for the full session. Each match shows main-role availability separately from lineup signups.
 - The scrim board supports selecting several teammates to find times that match everyone selected. Removed the Open role, Earliest start and Latest start filters.
 - Choosing a teammate now keeps the selected player status. The default finds times they can play or have joined, and switching back to Any teammate clears the name filter.
 

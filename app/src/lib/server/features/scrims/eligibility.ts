@@ -101,14 +101,15 @@ export function boardMembers(db: Db, guildId: string, now: number) {
 		list.push(block);
 		blocks.set(discordId, list);
 	}
-	const busy = new Map<string, { start: number; end: number }[]>();
+	type Booking = { guildId: string; start: number; end: number };
+	const busy = new Map<string, Booking[]>();
 	for (const { discordId, ...interval } of db.prepare(`
-		SELECT p.discord_id AS discordId, s.starts_at AS start, s.ends_at AS "end"
+		SELECT p.discord_id AS discordId, s.guild_id AS guildId, s.starts_at AS start, s.ends_at AS "end"
 		FROM session_players p JOIN scrim_sessions s ON s.id=p.session_id
 		JOIN team_members t ON t.discord_id=p.discord_id
 		WHERE t.guild_id=? AND p.status='playing' AND s.status='confirmed'
 			AND s.ends_at>? AND s.starts_at<?
-	`).all(guildId, now, now + HORIZON_SECONDS + SESSION_SECONDS) as { discordId: string; start: number; end: number }[]) {
+	`).all(guildId, now, now + HORIZON_SECONDS + SESSION_SECONDS) as (Booking & { discordId: string })[]) {
 		const list = busy.get(discordId) ?? [];
 		list.push(interval);
 		busy.set(discordId, list);
@@ -122,7 +123,8 @@ export function boardMembers(db: Db, guildId: string, now: number) {
 		return [{
 			...member,
 			canPlay: (start: number) => starts.has(start) && !bookings.some(
-				(booking) => booking.start < start + SESSION_SECONDS && start < booking.end
+				(booking) => !(booking.guildId === guildId && booking.start === start) &&
+					booking.start < start + SESSION_SECONDS && start < booking.end
 			)
 		}];
 	});

@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { EMPTY_FILTERS, type BoardFilters } from '../../../board-filters.ts';
-import { candidateStarts, HORIZON_SECONDS, isCandidateStart } from '../../../scrims.ts';
+import { candidateStarts, HORIZON_SECONDS, isCandidateStart, SCRIM_ROLES } from '../../../scrims.ts';
 import { wallTime } from '../../../time.ts';
 import type { Db } from '../../db/index.ts';
 import { lineupKey, publicBookings, votedStarts } from './booking.ts';
@@ -103,16 +103,18 @@ export function scrimBoard(db: Db, options: {
 	const validAt = isCandidateStart(at, now);
 	const showAll = options.showAll || (validAt && !available.has(at));
 	const local = (start: number) => new Date(wallTime(timeZone, start * 1000)).toISOString();
-	const availabilityAt = (start: number) => {
-		if (bookings.has(start)) return [];
-		const voting = votes.get(start);
-		return members.filter((member) => member.canPlay(start) &&
-			!voting?.some((volunteer) => volunteer.discordId === member.discordId));
-	};
+	const playableAt = (start: number) => members.filter((member) => member.canPlay(start));
+	const availableNonJoiners = (start: number, playable: typeof members) =>
+		bookings.has(start) ? [] : playable.filter(({ discordId }) =>
+			!votes.get(start)?.some((volunteer) => volunteer.discordId === discordId));
 	const lineups = new Map([...votes].map(([start, volunteers]) => [start, selectLineup(volunteers)]));
 	const choices = invalidTeammate ? [] : candidateStarts(now).flatMap((start) => {
 		const fits = available.has(start);
 		if (!showAll && !fits) return [];
+		const playable = playableAt(start);
+		if (playable.length < 6) return [];
+		const mainRoles = roleCounts(playable.map(({ bestRole }) => ({ role: bestRole })));
+		if (!SCRIM_ROLES.every((role) => mainRoles[role] >= 2)) return [];
 		const stamp = local(start);
 		const booked = bookings.get(start);
 		const confirmed = booked !== undefined;
@@ -123,12 +125,12 @@ export function scrimBoard(db: Db, options: {
 		const player = filters.player;
 		const matched = (player === 'seated' && matchesPeople(roster)) ||
 			(player === 'joined' && matchesPeople(joined)) ||
-			(player === 'available' && matchesPeople(availabilityAt(start))) ||
-			(player === 'any' && (!selectedIds.length || matchesPeople([...joined, ...availabilityAt(start)])));
+			(player === 'available' && matchesPeople(availableNonJoiners(start, playable))) ||
+			(player === 'any' && (!selectedIds.length || matchesPeople([...joined, ...availableNonJoiners(start, playable)])));
 		if (!matched) return [];
 		return [{
 			start, day: stamp.slice(0, 10), localClock: stamp.slice(11, 16), fits, confirmed,
-			filled: roster.length, counts, ready: fullTeam(roster),
+			filled: roster.length, counts, mainRoles, ready: fullTeam(roster),
 			waiting: confirmed ? 0 : joined.length - roster.length,
 			joined: joined.some((person) => person.discordId === discordId),
 			myRole: roster.find((person) => person.discordId === discordId)?.role ?? null
@@ -152,7 +154,7 @@ export function scrimBoard(db: Db, options: {
 			seated: roster.map((player) => ({ ...person(player), role: player.role })),
 			waiting: confirmed ? [] : (votes.get(start) ?? [])
 				.filter(({ discordId }) => !roster.some((player) => player.discordId === discordId)).map(person),
-			available: availabilityAt(start).filter(({ discordId: id }) => id !== discordId).map(person)
+			available: availableNonJoiners(start, playableAt(start)).filter(({ discordId: id }) => id !== discordId).map(person)
 		};
 	})();
 	return {
