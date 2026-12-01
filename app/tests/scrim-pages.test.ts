@@ -8,6 +8,7 @@ import { actions as profileActions } from '../src/routes/profile/[game]/+page.se
 import { actions as settingsActions } from '../src/routes/team/[guild]/settings/+page.server.ts';
 import { actions, load } from '../src/routes/team/[guild]/scrims/+page.server.ts';
 import ScrimsPage from '../src/routes/team/[guild]/scrims/+page.svelte';
+import { GET as readBoard } from '../src/routes/api/v1/teams/[guild]/scrims/+server.ts';
 import { addOffer, addPlayer, currentKey, joinTeam, NOW, playerId, START } from './scrim-fixtures.ts';
 import {
 	boss, BOSS, call, GUILD, ME, ORIGIN, OTHER_GUILD, outcome, signedIn, signedOut, startSite,
@@ -111,6 +112,29 @@ function confirmedWithMe() {
 }
 
 describe('opening the page', () => {
+	test('serves the same private board to API clients with team-scoped permissions', async () => {
+		profile(ME);
+		addFiveMains();
+		addOffer(db, '1');
+		const read = async (locals: App.Locals, guild = GUILD) => {
+			const response = await call(readBoard, {
+				locals,
+				params: { guild },
+				url: new URL(`${ORIGIN}/api/v1/teams/${guild}/scrims?view=all`)
+			});
+			if (!(response instanceof Response)) throw new Error('Expected an API response');
+			return response;
+		};
+		expect((await read(signedOut)).status).toBe(401);
+		expect((await read(stranger)).status).toBe(404);
+		expect((await read(signedIn, OTHER_GUILD)).status).toBe(404);
+
+		const response = await read(signedIn);
+		expect(response.headers.get('cache-control')).toBe('private, no-store');
+		expect(await response.json()).toEqual(await data(signedIn, GUILD, '?view=all'));
+		expect(await (await read(asBoss)).json()).toMatchObject({ ready: [], sessions: [] });
+	});
+
 	test('is only for the team’s own members', async () => {
 		expect(await open(signedOut)).toEqual({ redirect: '/' });
 		expect(await open(stranger)).toEqual({ error: 404 });

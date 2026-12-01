@@ -1,14 +1,15 @@
 /** A team's scrim times: players say when they are in, and Managers confirm and cancel. */
 import { hasFilters, readFilters, type BoardFilters } from '#lib/board-filters.ts';
 import { fail, redirect } from '@sveltejs/kit';
-import { memberBookings, setVote, teamBookings } from '#lib/server/features/scrims/booking.ts';
-import { availableStarts, eligibleMember, volunteersAt } from '#lib/server/features/scrims/eligibility.ts';
+import { setVote } from '#lib/server/features/scrims/booking.ts';
+import { availableStarts, volunteersAt } from '#lib/server/features/scrims/eligibility.ts';
 import { selectLineup } from '#lib/server/features/scrims/lineup.ts';
-import { readyTimes, scrimBoard } from '#lib/server/features/scrims/views.ts';
+import { scrimBoard } from '#lib/server/features/scrims/views.ts';
 import { getProfile } from '#lib/server/profiles/store.ts';
 import { getServices } from '#lib/server/services.ts';
 import { ROLE_LABELS, scrimTime } from '#lib/scrims.ts';
 import { requireTeam } from '#lib/server/web/guard.ts';
+import { readTeamBoard } from '#lib/server/web/team-board.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -16,60 +17,9 @@ const integer = (input: unknown) =>
 	typeof input === 'string' && /^\d+$/.test(input) ? Number(input) : NaN;
 
 export const load: PageServerLoad = ({ locals, params, url }) => {
-	const { teams, db, scrims } = getServices();
-	const { user, team, tier } = requireTeam(teams.store, locals, params.guild);
-	const { guildId } = team;
-	const { discordId } = user;
-	const now = nowSeconds();
-	const profile = getProfile(db, discordId, team.game);
-	const timeZone = profile?.timeZone ?? 'UTC';
-	const available = availableStarts(profile?.availability ?? [], timeZone, now);
-	const showAll = url.searchParams.get('view') === 'all';
-	return {
-		timeZone,
-		gameKey: team.game,
-		profileSaved: url.searchParams.get('saved') === 'profile',
-		hasSchedule: Boolean(profile?.availability.length),
-		canJoin: Boolean(eligibleMember(db, guildId, discordId)),
-		bookings: memberBookings(db, guildId, discordId, now),
-		ready:
-			tier === 'manager'
-				? readyTimes(db, guildId, now).map(({ start, lineupKey, players }) => ({
-						start,
-						lineupKey,
-						players,
-						paused: team.status === 'blocked',
-						...scrims.search(guildId, start)
-					}))
-				: null,
-		sessions:
-			tier === 'manager'
-				? teamBookings(db, guildId, now)
-						.filter((session) => session.status === 'confirmed')
-						.map(({ id, startsAt, endsAt, players }) => ({
-							id,
-							startsAt,
-							endsAt,
-							short: players.filter((player) => player.status === 'playing').length < 6,
-							players: players.map(({ displayName, role, status }) => ({
-								displayName,
-								role,
-								status
-							}))
-						}))
-				: null,
-		...scrimBoard(db, {
-			guildId,
-			discordId,
-			timeZone,
-			now,
-			available,
-			showAll,
-			day: url.searchParams.get('day'),
-			at: integer(url.searchParams.get('at')),
-			atWasRequested: url.searchParams.has('at')
-		})
-	};
+	const services = getServices();
+	const membership = requireTeam(services.teams.store, locals, params.guild);
+	return readTeamBoard(services, membership, url.searchParams, nowSeconds());
 };
 
 /** Confirming and cancelling are for the team's Managers. */

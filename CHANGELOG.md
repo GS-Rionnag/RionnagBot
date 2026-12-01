@@ -1,5 +1,9 @@
 # Change timeline
 
+## 2026-12-01 - React migration foundation
+
+- Added a private, versioned scrim-board API that shares the current site's board data and team permissions.
+
 ## 2026-12-01 - Teammate filter
 
 - Scrim discovery requires two Vanguard, two Duelist, and two Strategist mains available for the full session. Each match shows main-role availability separately from lineup signups.
