@@ -1,5 +1,5 @@
 /** Leaving a team, and deleting the account. */
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, redirect } from '#lib/server/web/http.ts';
 import { LastManagerError, TIER_LABELS } from '#lib/server/features/teams/store.ts';
 import { getServices } from '#lib/server/services.ts';
 import { requireMember } from '#lib/server/web/guard.ts';

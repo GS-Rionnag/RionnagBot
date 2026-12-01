@@ -1,19 +1,16 @@
 /** The signed-in pages and endpoints as SvelteKit calls them, against temporary services. */
-import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getProfile } from '../src/lib/server/profiles/store.ts';
 import { upsertMember } from '../src/lib/server/web/members.ts';
 import { createSession, readSession } from '../src/lib/server/web/sessions.ts';
-import { actions as accountActions, load as accountPage } from '../src/routes/account/+page.server.ts';
-import { POST as search } from '../src/routes/api/rivals-search/+server.ts';
-import { load as dashboard } from '../src/routes/dashboard/+page.server.ts';
-import { actions, load as profilePage } from '../src/routes/profile/[game]/+page.server.ts';
-import ProfilePage from '../src/routes/profile/[game]/+page.svelte';
+import { actions as accountActions, load as accountPage } from '../src/lib/server/web/pages/account.ts';
+import { post as search } from '../src/api/routes/search.ts';
+import { load as dashboard } from '../src/lib/server/web/pages/dashboard.ts';
+import { actions, load as profilePage } from '../src/lib/server/web/pages/profile.ts';
 import {
 	actions as settingsActions,
 	load as settingsPage
-} from '../src/routes/team/[guild]/settings/+page.server.ts';
-import SettingsPage from '../src/routes/team/[guild]/settings/+page.svelte';
+} from '../src/lib/server/web/pages/team-settings.ts';
 import {
 	boss,
 	BOSS,
@@ -27,6 +24,7 @@ import {
 	signedIn,
 	signedOut,
 	startSite,
+	type Locals,
 	type Site
 } from './site-harness.ts';
 
@@ -44,7 +42,7 @@ beforeEach(async () => {
 afterEach(() => site.stop());
 
 describe('account search endpoint', () => {
-	const post = (locals: App.Locals, body: string) =>
+	const post = (locals: Locals, body: string) =>
 		call(search, {
 			locals,
 			request: new Request('http://localhost:8100/api/rivals-search', {
@@ -53,11 +51,13 @@ describe('account search endpoint', () => {
 				body
 			})
 		}) as Promise<Response>;
+	const answer = async (response: Response) =>
+		(await response.json()) as { message?: string; players: { token: string }[] };
 
 	test('returns results the member can pick', async () => {
 		const response = await post(signedIn, '{"username":"Player"}');
 		expect(response.status).toBe(200);
-		const { players } = await response.json();
+		const { players } = await answer(response);
 		expect(players).toEqual([{ ...account, token: expect.any(String) }]);
 		expect(services.picks.read(ME, players[0].token)).toEqual(account);
 		expect(services.rivals).toHaveBeenCalledWith(ME, 'Player');
@@ -76,7 +76,7 @@ describe('account search endpoint', () => {
 		vi.mocked(services.rivals).mockClear();
 		const response = await post(signedIn, '{"username":"Player"}');
 		expect(response.status).toBe(403);
-		expect((await response.json()).message).toMatch(/invite link/);
+		expect((await answer(response)).message).toMatch(/invite link/);
 		expect(services.rivals).not.toHaveBeenCalled();
 	});
 
@@ -89,7 +89,7 @@ describe('account search endpoint', () => {
 			services.rivals = async () => ({ ok: false, reason });
 			const response = await post(signedIn, '{"username":"Player"}');
 			expect(response.status).toBe(status);
-			expect((await response.json()).message).toEqual(expect.any(String));
+			expect((await answer(response)).message).toEqual(expect.any(String));
 		}
 	});
 
@@ -107,16 +107,16 @@ describe('account search endpoint', () => {
 
 const GAME = 'marvel-rivals';
 
-const openDashboard = async (locals: App.Locals = signedIn, query = '') =>
+const openDashboard = async (locals: Locals = signedIn, query = '') =>
 	outcome(() =>
 		call(dashboard, { locals, url: new URL(`http://localhost:8100/dashboard${query}`) })
 	);
-const openProfile = (locals: App.Locals = signedIn, game = GAME, query = '') =>
+const openProfile = (locals: Locals = signedIn, game = GAME, query = '') =>
 	outcome(() => call(profilePage, { locals, params: { game }, url: new URL(`http://localhost:8100/profile/${game}${query}`) }));
 
 function submit(
 	changes: Record<string, string | string[] | null> = {},
-	locals: App.Locals = signedIn,
+	locals: Locals = signedIn,
 	game = GAME
 ) {
 	const values: Record<string, string | string[] | null> = {
@@ -371,15 +371,7 @@ describe('team settings', () => {
 			['Pat', 'tryout', null]
 		]);
 		expect(JSON.stringify(data)).not.toContain(team().webhookToken);
-		const { body } = render(SettingsPage, {
-			props: {
-				data: { ...data, team: { guildId: GUILD, name: 'Stars' } } as never,
-				form: null,
-				params: { guild: GUILD }
-			}
-		});
-		expect(body).toContain(data.inviteLink);
-		expect(body).toContain('Pat');
+		expect(data.inviteLink).toContain(team().inviteCode);
 	});
 
 	test('never show text from the address bar', async () => {
@@ -527,16 +519,6 @@ describe('deleting an account', () => {
 			.prepare(`SELECT COUNT(*) FROM ${table} WHERE discord_id = ?`)
 			.pluck()
 			.get(ME) as number;
-
-	test('is offered on the profile page', async () => {
-		await submit();
-		const data = (await openProfile()).value;
-		const { body } = render(ProfilePage, {
-			props: { data: data as never, form: null, params: { game: GAME } }
-		});
-		expect(body).toContain('href="/account"');
-		expect(body).toContain('Manage or delete your site account');
-	});
 
 	test('needs the box ticked', async () => {
 		await submit();

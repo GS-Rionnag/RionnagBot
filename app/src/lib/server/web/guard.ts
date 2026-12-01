@@ -1,18 +1,16 @@
-/**
- * Who may open a page. SvelteKit runs a layout's load beside the page's and not at all for form
- * actions, so every load and action calls one of these itself.
- */
-import { error, redirect } from '@sveltejs/kit';
+/** Who may open a page. Every load and action calls one of these itself. */
 import type { Team, TeamStore, Tier } from '../features/teams/store.ts';
+import { error, redirect } from './http.ts';
 import type { Member } from './members.ts';
+import type { Locals } from './pages/types.ts';
 
-export function requireMember(locals: App.Locals): Member {
+export function requireMember(locals: Locals): Member {
 	if (!locals.user) redirect(303, '/');
 	return locals.user;
 }
 
 /** The site's owner. Anyone else signed in gets "not found". */
-export function requireOwner(locals: App.Locals, ownerId: string | null): Member {
+export function requireOwner(locals: Locals, ownerId: string | null): Member {
 	const user = requireMember(locals);
 	if (user.discordId !== ownerId) error(404, 'There is no page here.');
 	return user;
@@ -24,7 +22,7 @@ export function requireOwner(locals: App.Locals, ownerId: string | null): Member
  */
 export function requireTeam(
 	store: TeamStore,
-	locals: App.Locals,
+	locals: Locals,
 	guildId: string,
 	needs: 'member' | 'manager' = 'member'
 ): { user: Member; team: Team; tier: Tier } {

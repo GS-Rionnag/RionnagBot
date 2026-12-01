@@ -1,5 +1,5 @@
 /** The start page: what the project is, and where invite links lead. */
-import { redirect } from '@sveltejs/kit';
+import { redirect } from '#lib/server/web/http.ts';
 import { getServices } from '#lib/server/services.ts';
 import { isInviteCode, RETURNING_COOKIE } from '#lib/server/web/security.ts';
 import type { PageContext } from './types.ts';

@@ -1,7 +1,8 @@
-import { json } from '@sveltejs/kit';
+/** Looking up a player's Marvel Rivals account through the sidecar. */
 import { canSearchAccounts } from '#lib/server/rivals/access.ts';
 import { getServices } from '#lib/server/services.ts';
-import type { RequestHandler } from './$types';
+import { json } from '#lib/server/web/http.ts';
+import type { RequestContext } from '../types.ts';
 
 const PROBLEMS = {
 	invalid: { status: 400, message: 'Type your in-game name (up to 64 characters).' },
@@ -14,7 +15,7 @@ const PROBLEMS = {
 
 const refuse = (status: number, message: string) => json({ message }, { status });
 
-export const POST: RequestHandler = async ({ locals, request }) => {
+export async function post({ locals, request }: RequestContext): Promise<Response> {
 	if (!locals.user) return refuse(401, 'You are logged out. Reload the page and sign in again.');
 	const { discordId } = locals.user;
 	const { rivals, picks } = getServices();
@@ -22,7 +23,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	if (!canSearchAccounts(discordId)) {
 		return refuse(403, 'Join a team with its invite link first, then search for your account.');
 	}
-	const body = await request.json().catch(() => null);
+	const body = (await request.json().catch(() => null)) as { username?: unknown } | null;
 	const username = typeof body?.username === 'string' ? body.username : '';
 	const result = await rivals(discordId, username);
 	if (!result.ok) {
@@ -35,4 +36,4 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			token: picks.sign(discordId, player)
 		}))
 	});
-};
+}

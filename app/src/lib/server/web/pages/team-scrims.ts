@@ -1,6 +1,6 @@
 /** A team's scrim times: players say when they are in, and Managers confirm and cancel. */
 import { hasFilters, readFilters, type BoardFilters } from '#lib/board-filters.ts';
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, redirect } from '#lib/server/web/http.ts';
 import { setVote } from '#lib/server/features/scrims/booking.ts';
 import { availableStarts, volunteersAt } from '#lib/server/features/scrims/eligibility.ts';
 import { selectLineup } from '#lib/server/features/scrims/lineup.ts';

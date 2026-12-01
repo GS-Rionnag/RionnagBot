@@ -66,7 +66,7 @@ export function createRivalsSearch(options: {
 				signal: AbortSignal.timeout(timeoutMs)
 			});
 			if (!response.ok) {
-				const body = await response.json().catch(() => null);
+				const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
 				if (response.status === 503 && body?.error === 'search_busy') {
 					return { ok: false, reason: 'busy' };
 				}

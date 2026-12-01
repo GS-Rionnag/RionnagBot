@@ -27,6 +27,7 @@ const config: Config = {
 	databasePath: '/tmp/x/data/db',
 	botEnabled: true,
 	sidecarEnabled: false,
+	apiPort: 8103,
 	discordToken: new Secret('fake-token'),
 	clientId: '111111111111111111',
 	clientSecret: new Secret('fake-secret'),

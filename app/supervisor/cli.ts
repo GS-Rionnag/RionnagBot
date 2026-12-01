@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ConfigError, loadConfig, resolvePaths } from '../src/lib/server/config.ts';
 import { legacyServiceActive } from '../src/lib/server/instance.ts';
-import { childSpecs, frontendSettings, linkEnv, nodeLinkPort, spawnChild, stopChild } from './children.ts';
+import { childSpecs, linkEnv, nodeLinkPort, spawnChild, stopChild } from './children.ts';
 import { ACTIONS, sendControl, serveControl, type Action } from './control.ts';
 import { startupFolder, startupScript, STARTUP_NAME, writeStartupEntry } from './startup.ts';
 import { Supervisor } from './supervisor.ts';
@@ -36,26 +36,22 @@ const ask = (action: Action) => sendControl(pipe, action, action === 'status' ? 
 
 function checkReady(): void {
 	const config = loadConfig({ envFile, rootDir });
-	const front = frontendSettings(envFile, config, nodeLinkPort(envFile, config));
-	if (!existsSync(join(appDir, 'build', 'index.js'))) {
-		throw new ConfigError('The site is not built yet. Run `npm run build` in app/ first.');
-	}
-	if (front && !existsSync(join(dirname(appDir), 'frontend', 'dist', 'index.html'))) {
-		throw new ConfigError('The React frontend is not built yet. Run `npm run build` in frontend/ first.');
+	nodeLinkPort(envFile, config);
+	if (!existsSync(join(dirname(appDir), 'frontend', 'dist', 'index.html'))) {
+		throw new ConfigError('The website is not built yet. Run `npm run build` in frontend/ first.');
 	}
 }
 
 async function run(): Promise<void> {
 	const config = loadConfig({ envFile, rootDir });
 	const ports = { nodeLinkPort: nodeLinkPort(envFile, config), sidecarPort: config.sidecarPort };
-	const front = frontendSettings(envFile, config, ports.nodeLinkPort);
 	const logs = join(appDir, '.runtime', 'logs');
 	mkdirSync(logs, { recursive: true });
 	const output = openSync(join(logs, 'service.log'), 'a');
 	const log = (message: string) =>
 		writeSync(output, `${new Date().toISOString()} INFO supervisor: ${message}\n`);
 	const supervisor = new Supervisor({
-		specs: () => childSpecs(appDir, envFile, config, front),
+		specs: () => childSpecs(appDir, envFile, config),
 		spawn: (spec) => spawnChild(spec, output),
 		sharedEnv: () => linkEnv(ports),
 		stopChild,

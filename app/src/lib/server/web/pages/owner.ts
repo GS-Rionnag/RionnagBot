@@ -1,8 +1,8 @@
 /** The site owner's list of teams, to block or unblock any of them. */
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, redirect } from '#lib/server/web/http.ts';
 import { getServices } from '#lib/server/services.ts';
 import { requireOwner } from '#lib/server/web/guard.ts';
-import type { PageActions, PageContext } from './types.ts';
+import type { Locals, PageActions, PageContext } from './types.ts';
 
 export const load = ({ locals }: PageContext) => {
 	const { config, teams, scrims } = getServices();
@@ -22,7 +22,7 @@ export const load = ({ locals }: PageContext) => {
 	};
 };
 
-async function setBlocked(locals: App.Locals, request: Request, blocked: boolean) {
+async function setBlocked(locals: Locals, request: Request, blocked: boolean) {
 	const { config, scrims } = getServices();
 	requireOwner(locals, config.ownerDiscordId);
 	const guildId = String((await request.formData()).get('guild') ?? '');

@@ -1,15 +1,16 @@
 /** Temporary services with a stand-in for Discord, for tests that call the site's routes. */
-import { isHttpError, isRedirect } from '@sveltejs/kit';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { vi } from 'vitest';
 import { getServices, startServices } from '../src/lib/server/services.ts';
+import { isHttpError, isRedirect } from '../src/lib/server/web/http.ts';
 import { upsertMember, type Member } from '../src/lib/server/web/members.ts';
 import { silentLogger } from './helpers.ts';
 import { fakeRelayDiscord } from './relay-fake.ts';
 import { fakeTeamDiscord, MANAGEMENT } from './team-discord-fake.ts';
 
+export type { Locals } from '../src/lib/server/web/pages/types.ts';
 export const ORIGIN = 'http://localhost:8100';
 export const GUILD = '200000000000000001';
 export const OTHER_GUILD = '200000000000000002';
@@ -90,7 +91,7 @@ export type Site = Awaited<ReturnType<typeof startSite>>;
 export const call = (handler: unknown, event: object) =>
 	(handler as (event: object) => unknown)(event);
 
-/** Runs a load or action and reports what SvelteKit would do with it. */
+/** Runs a load or action and reports how it answered. */
 export async function outcome(
 	run: () => unknown
 ): Promise<{ value?: unknown; redirect?: string; error?: number }> {

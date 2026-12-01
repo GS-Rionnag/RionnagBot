@@ -1,3 +1,4 @@
+/** Page data and form actions for every screen of the site except the scrim board. */
 import { missingPage, respond, runAction } from '#lib/server/web/json-api.ts';
 import * as account from '#lib/server/web/pages/account.ts';
 import * as dashboard from '#lib/server/web/pages/dashboard.ts';
@@ -8,30 +9,29 @@ import * as profile from '#lib/server/web/pages/profile.ts';
 import * as teamLayout from '#lib/server/web/pages/team-layout.ts';
 import * as teamSettings from '#lib/server/web/pages/team-settings.ts';
 import type { PageActions, PageContext } from '#lib/server/web/pages/types.ts';
-import type { RequestHandler } from './$types';
+import type { RequestContext } from '../types.ts';
 
 const pages = { '': home, dashboard, account, owner };
 
-type Event = Parameters<RequestHandler>[0];
-
 function bindPage<Params extends Record<string, string>>(
-	event: Event,
+	event: RequestContext,
 	params: Params,
 	page: { load: (context: PageContext<Params>) => unknown; actions?: PageActions<Params> },
 	extraLayout: () => object = () => ({})
 ) {
 	const context = { ...event, params };
 	return {
-		get: () => respond(async () => {
-			const data = await page.load(context);
-			return { layout: { ...layout.load(context), ...extraLayout() }, page: data };
-		}),
-		post: () => page.actions ? runAction(page.actions, context) : missingPage()
+		get: () =>
+			respond(async () => {
+				const data = await page.load(context);
+				return { layout: { ...layout.load(context), ...extraLayout() }, page: data };
+			}),
+		post: () => (page.actions ? runAction(page.actions, context) : missingPage())
 	};
 }
 
-function resolvePage(event: Event) {
-	const path = event.params.page ?? '';
+function resolvePage(event: RequestContext) {
+	const path = event.params.rest;
 	if (Object.hasOwn(pages, path)) return bindPage(event, {}, pages[path as keyof typeof pages]);
 	const [section, id, tail, extra] = path.split('/');
 	if (section === 'profile' && id && tail === undefined) {
@@ -43,5 +43,5 @@ function resolvePage(event: Event) {
 	}
 }
 
-export const GET: RequestHandler = (event) => resolvePage(event)?.get() ?? missingPage();
-export const POST: RequestHandler = (event) => resolvePage(event)?.post() ?? missingPage();
+export const get = async (event: RequestContext) => resolvePage(event)?.get() ?? missingPage();
+export const post = async (event: RequestContext) => resolvePage(event)?.post() ?? missingPage();

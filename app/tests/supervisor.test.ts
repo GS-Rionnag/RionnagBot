@@ -4,7 +4,6 @@ import { join, resolve } from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
 	childSpecs,
-	frontendSettings,
 	linkEnv,
 	nodeLinkPort,
 	stopChild,
@@ -257,7 +256,7 @@ describe('link secret', () => {
 		return path;
 	}
 
-	const taken = { port: 8100, sidecarPort: 8101 };
+	const taken = { port: 8100, apiPort: 8103, sidecarPort: 8101 };
 
 	test('reads the app link port from the env file, 8102 by default', () => {
 		expect(nodeLinkPort(envFile('PORT=8100\nNODE_LINK_PORT=   \n'), taken)).toBe(8102);
@@ -316,21 +315,42 @@ describe('stopChild', () => {
 });
 
 describe('service definitions', () => {
-	test('optionally supervises the React frontend on its own loopback port', () => {
-		const appDir = resolve('some app');
-		const specs = childSpecs(appDir, resolve(appDir, 'esports.env'), undefined, { port: 8103, apiPort: 8100 });
-		expect(specs.map((entry) => entry.name)).toEqual(['api', 'frontend']);
-		expect(specs[1]).toMatchObject({ ipc: true, env: { FRONTEND_PORT: '8103', FRONTEND_API_ORIGIN: 'http://127.0.0.1:8100' } });
+	const settings = {
+		botEnabled: false,
+		sidecarEnabled: false,
+		databasePath: resolve('database.sqlite3'),
+		sidecarPort: 8101,
+		port: 8100,
+		apiPort: 8103
+	};
+
+	test('serves the website on the public port, with the API behind it', () => {
+		const appDir = resolve('some root', 'app');
+		const specs = childSpecs(appDir, resolve(appDir, 'esports.env'), settings);
+		expect(specs.map((entry) => entry.name)).toEqual(['api', 'web']);
+		expect(specs[1]).toEqual({
+			name: 'web',
+			command: process.execPath,
+			args: [resolve('some root', 'frontend', 'start.ts')],
+			cwd: resolve('some root', 'frontend'),
+			ipc: true,
+			env: { FRONTEND_PORT: '8100', FRONTEND_API_ORIGIN: 'http://127.0.0.1:8103' }
+		});
 	});
-	test('validates frontend port settings and prevents service port conflicts', () => {
-		const dir = mkdtempSync(join(tmpdir(), 'rionnag-frontend-settings-'));
+
+	test('keeps the wake port apart from the other services', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'rionnag-ports-'));
 		onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
 		const file = join(dir, 'app.env');
-		writeFileSync(file, 'FRONTEND_ENABLED=true\nFRONTEND_PORT=8103\n');
-		expect(frontendSettings(file, { port: 8100, sidecarPort: 8101 }, 8102)).toEqual({ port: 8103, apiPort: 8100 });
-		writeFileSync(file, 'FRONTEND_ENABLED=true\nFRONTEND_PORT=8102\n');
-		expect(() => frontendSettings(file, { port: 8100, sidecarPort: 8101 }, 8102)).toThrow(/FRONTEND_PORT/);
+		const taken = { port: 8100, apiPort: 8103, sidecarPort: 8101 };
+		writeFileSync(file, '');
+		expect(nodeLinkPort(file, taken)).toBe(8102);
+		for (const value of ['8100', '8103', '8101', 'wake']) {
+			writeFileSync(file, `NODE_LINK_PORT=${value}\n`);
+			expect(() => nodeLinkPort(file, taken), value).toThrow(/NODE_LINK_PORT/);
+		}
 	});
+
 	test('runs the app with Node and passes only file paths', () => {
 		const appDir = resolve('some app');
 		const specs = childSpecs(appDir, resolve(appDir, 'esports.env'));
@@ -348,12 +368,7 @@ describe('service definitions', () => {
 	test('runs the gateway in its own Node process when enabled', () => {
 		const appDir = resolve('some app');
 		const envFile = resolve(appDir, 'esports.env');
-		const [api, bot] = childSpecs(appDir, envFile, {
-			botEnabled: true,
-			sidecarEnabled: false,
-			databasePath: resolve('database.sqlite3'),
-			sidecarPort: 8101
-		});
+		const [api, , bot] = childSpecs(appDir, envFile, { ...settings, botEnabled: true });
 		expect(api.name).toBe('api');
 		expect(bot).toEqual({
 			name: 'bot',
@@ -368,11 +383,10 @@ describe('service definitions', () => {
 		const root = resolve('some bot');
 		const appDir = resolve(root, 'app');
 		const databasePath = resolve(root, 'runtime/esports.sqlite3');
-		const [, sidecar] = childSpecs(appDir, resolve(appDir, 'esports.env'), {
-			botEnabled: false,
+		const [, , sidecar] = childSpecs(appDir, resolve(appDir, 'esports.env'), {
+			...settings,
 			sidecarEnabled: true,
-			databasePath,
-			sidecarPort: 8101
+			databasePath
 		});
 		expect(sidecar).toEqual({
 			name: 'sidecar',

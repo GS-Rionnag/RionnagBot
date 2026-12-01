@@ -1,49 +1,44 @@
 /**
- * API entry: `node src/main.ts [--env file]` after `npm run build`.
- * Reads the private config for the listening address, then starts the built server.
+ * API entry: `node src/main.ts [--env file] [--dev]`. Serves the website's data on loopback;
+ * the React app in ../frontend is what people see. The Discord bot is `bot-main.ts`.
  */
-import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { ConfigError, loadConfig, resolvePaths } from './lib/server/config.ts';
-import { describeError } from './lib/server/log.ts';
+import { createApi } from './api/app.ts';
+import { createApiServer } from './api/server.ts';
+import { resolvePaths } from './lib/server/config.ts';
+import { createLogger, describeError } from './lib/server/log.ts';
+import { exitWithServices, getServices, startServices } from './lib/server/services.ts';
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const { values } = parseArgs({ options: { env: { type: 'string' } } });
+const { values } = parseArgs({
+	options: { env: { type: 'string' }, dev: { type: 'boolean', default: false } }
+});
 const { rootDir, envFile } = resolvePaths(appDir, values.env);
 
-function load() {
-	try {
-		return loadConfig({ envFile, rootDir });
-	} catch (error) {
-		if (!(error instanceof ConfigError)) throw error;
-		console.error(error.message);
-		process.exit(1);
-	}
-}
-
-const config = load();
-const entry = resolve(appDir, 'build/index.js');
-if (!existsSync(entry)) {
-	console.error('The site is not built yet. Run `npm run build` in app/ first.');
-	process.exit(1);
-}
-
-delete process.env.SOCKET_PATH;
-Object.assign(process.env, {
-	ESPORTS_ENV_FILE: envFile,
-	ESPORTS_ROOT: rootDir,
-	HOST: config.host,
-	PORT: String(config.port),
-	ORIGIN: config.publicOrigin
-});
-try {
-	await import(pathToFileURL(entry).href);
-} catch (error) {
+function failed(what: string, error: unknown): void {
 	// Node would print every property of the error; keep to its description.
-	console.error(`Startup failed: ${describeError(error)}`);
+	console.error(`${what}: ${describeError(error)}`);
 	process.exitCode = 1;
-	// Exiting at once, mid-way through closing network handles, can crash Node on Windows.
-	setTimeout(() => process.exit(), 500).unref();
+	// The supervisor's IPC channel can keep this failed child alive until it exits.
+	setTimeout(() => process.exit(1), 500).unref();
+}
+
+// Listen for a stop request first, so one during a slow startup is not lost.
+exitWithServices({ signals: true });
+try {
+	await startServices({
+		dev: values.dev,
+		role: 'api',
+		env: { ...process.env, ESPORTS_ROOT: rootDir, ESPORTS_ENV_FILE: envFile }
+	});
+	const { config } = getServices();
+	const server = createApiServer(createApi(), config.publicOrigin);
+	server.once('error', (error) => failed('API could not listen', error));
+	server.listen(config.apiPort, config.host, () => {
+		createLogger('api').info(`API listening on http://${config.host}:${config.apiPort}`);
+	});
+} catch (error) {
+	failed('Startup failed', error);
 }

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { GET, POST } from '../src/routes/api/v1/site/[...page]/+server.ts';
-import { POST as boardPost } from '../src/routes/api/v1/teams/[guild]/scrims/+server.ts';
+import { get as GET, post as POST } from '../src/api/routes/site.ts';
+import { act as boardPost } from '../src/api/routes/teams.ts';
 import {
 	boss, call, cookieJar, GUILD, ME, ORIGIN, OTHER_GUILD,
-	signedIn, signedOut, startSite, type Site
+	signedIn, signedOut, startSite, type Locals, type Site
 } from './site-harness.ts';
 
 let site: Site;
@@ -12,10 +12,10 @@ beforeEach(async () => {
 });
 afterEach(async () => site.stop());
 
-function event(page: string, locals: App.Locals = signedIn, form?: Record<string, string>, query = '') {
+function event(page: string, locals: Locals = signedIn, form?: Record<string, string>, query = '') {
 	const url = new URL(`/api/v1/site/${page}${query}`, ORIGIN);
 	const request = new Request(url, form && { method: 'POST', body: new URLSearchParams(form) });
-	return { locals, params: { page }, url, cookies: cookieJar(), request };
+	return { locals, params: { rest: page }, url, cookies: cookieJar(), request };
 }
 
 describe('site JSON API', () => {

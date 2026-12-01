@@ -30,8 +30,10 @@ export interface Child {
 export function childSpecs(
 	appDir: string,
 	envFile: string,
-	config?: Pick<Config, 'botEnabled' | 'sidecarEnabled' | 'databasePath' | 'sidecarPort'>,
-	frontend?: { port: number; apiPort: number }
+	config?: Pick<
+		Config,
+		'botEnabled' | 'sidecarEnabled' | 'databasePath' | 'sidecarPort' | 'port' | 'apiPort'
+	>
 ): ChildSpec[] {
 	const specs: ChildSpec[] = [
 		{
@@ -42,12 +44,18 @@ export function childSpecs(
 			ipc: true
 		}
 	];
-	if (frontend) {
-		const root = dirname(appDir);
+	if (config) {
+		const frontend = join(dirname(appDir), 'frontend');
 		specs.push({
-			name: 'frontend', command: process.execPath,
-			args: [join(root, 'frontend', 'start.ts')], cwd: join(root, 'frontend'), ipc: true,
-			env: { FRONTEND_PORT: String(frontend.port), FRONTEND_API_ORIGIN: `http://127.0.0.1:${frontend.apiPort}` }
+			name: 'web',
+			command: process.execPath,
+			args: [join(frontend, 'start.ts')],
+			cwd: frontend,
+			ipc: true,
+			env: {
+				FRONTEND_PORT: String(config.port),
+				FRONTEND_API_ORIGIN: `http://127.0.0.1:${config.apiPort}`
+			}
 		});
 	}
 	if (config?.botEnabled) {
@@ -77,24 +85,13 @@ export function childSpecs(
 	return specs;
 }
 
-/** Opt in to the React frontend without changing the current API listener or tunnel. */
-export function frontendSettings(envFile: string, taken: Pick<Config, 'port' | 'sidecarPort'>, linkPort: number) {
-	const values = parseEnv(readFileSync(envFile, 'utf8').replace(/[ \t]+(?=\r?$)/gm, ''));
-	const enabled = (values.FRONTEND_ENABLED ?? 'false').trim().toLowerCase();
-	if (!['true', 'false'].includes(enabled)) throw new ConfigError(`FRONTEND_ENABLED must be true or false (${envFile})`);
-	if (enabled === 'false') return undefined;
-	const text = (values.FRONTEND_PORT ?? '8103').trim();
-	const value = Number(text);
-	if (!/^\d+$/.test(text) || value < 1 || value > 65535 || [taken.port, taken.sidecarPort, linkPort].includes(value)) {
-		throw new ConfigError(`FRONTEND_PORT must be an unused port from 1 to 65535 (${envFile})`);
-	}
-	return { port: value, apiPort: taken.port };
-}
-
 /**
  * The bot's internal wake port, shared with the API and sidecar.
  */
-export function nodeLinkPort(envFile: string, taken: Pick<Config, 'port' | 'sidecarPort'>): number {
+export function nodeLinkPort(
+	envFile: string,
+	taken: Pick<Config, 'port' | 'apiPort' | 'sidecarPort'>
+): number {
 	// The same trailing-blank rule as the app's own settings reader.
 	const values = parseEnv(readFileSync(envFile, 'utf8').replace(/[ \t]+(?=\r?$)/gm, ''));
 	const text = (values.NODE_LINK_PORT ?? '').trim();
@@ -102,8 +99,10 @@ export function nodeLinkPort(envFile: string, taken: Pick<Config, 'port' | 'side
 	if ((text && !/^\d+$/.test(text)) || value < 1 || value > 65535) {
 		throw new ConfigError(`NODE_LINK_PORT must be a port number from 1 to 65535 (${envFile})`);
 	}
-	if (value === taken.port || value === taken.sidecarPort) {
-		throw new ConfigError(`NODE_LINK_PORT must differ from PORT and SIDECAR_PORT (${envFile})`);
+	if ([taken.port, taken.apiPort, taken.sidecarPort].includes(value)) {
+		throw new ConfigError(
+			`NODE_LINK_PORT must differ from PORT, API_PORT and SIDECAR_PORT (${envFile})`
+		);
 	}
 	return value;
 }

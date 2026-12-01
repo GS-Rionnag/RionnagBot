@@ -1,18 +1,16 @@
-/** The team scrims page and its actions, as SvelteKit calls them. */
-import { render } from 'svelte/server';
+/** The team scrim board and its actions. */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SCRIM_GAME, SCRIM_ROLES, SESSION_SECONDS, SLOT_SECONDS } from '../src/lib/scrims.ts';
 import { confirmBooking, setVote } from '../src/lib/server/features/scrims/booking.ts';
 import { saveProfile } from '../src/lib/server/profiles/store.ts';
-import { actions as profileActions } from '../src/routes/profile/[game]/+page.server.ts';
-import { actions as settingsActions } from '../src/routes/team/[guild]/settings/+page.server.ts';
-import { actions, load } from '../src/routes/team/[guild]/scrims/+page.server.ts';
-import ScrimsPage from '../src/routes/team/[guild]/scrims/+page.svelte';
-import { GET as readBoard } from '../src/routes/api/v1/teams/[guild]/scrims/+server.ts';
+import { actions as profileActions } from '../src/lib/server/web/pages/profile.ts';
+import { actions as settingsActions } from '../src/lib/server/web/pages/team-settings.ts';
+import { actions, load } from '../src/lib/server/web/pages/team-scrims.ts';
+import { board as readBoard } from '../src/api/routes/teams.ts';
 import { addOffer, addPlayer, currentKey, joinTeam, NOW, playerId, START } from './scrim-fixtures.ts';
 import {
 	boss, BOSS, call, GUILD, ME, ORIGIN, OTHER_GUILD, outcome, signedIn, signedOut, startSite,
-	type Site
+	type Locals, type Site
 } from './site-harness.ts';
 
 let site: Site;
@@ -33,7 +31,7 @@ afterEach(async () => {
 const asBoss = { user: boss };
 const stranger = { user: { ...boss, discordId: '100000000000000077' } };
 
-const open = (locals: App.Locals = signedIn, guild = GUILD, query = '') =>
+const open = (locals: Locals = signedIn, guild = GUILD, query = '') =>
 	outcome(() =>
 		call(load, {
 			locals,
@@ -41,12 +39,12 @@ const open = (locals: App.Locals = signedIn, guild = GUILD, query = '') =>
 			url: new URL(`${ORIGIN}/team/${guild}/scrims${query}`)
 		})
 	);
-const data = async (locals: App.Locals = signedIn, guild = GUILD, query = '') =>
+const data = async (locals: Locals = signedIn, guild = GUILD, query = '') =>
 	(await open(locals, guild, query)).value as Awaited<ReturnType<typeof load>> & object;
 
 function post(
 	body: Record<string, string | string[]>,
-	locals: App.Locals = signedIn,
+	locals: Locals = signedIn,
 	guild = GUILD,
 	query = ''
 ) {
@@ -58,16 +56,6 @@ function post(
 	const request = new Request(url, { method: 'POST', body: fields });
 	return outcome(() => call(actions.default, { locals, url, request, params: { guild } }));
 }
-
-/** The page's data as SvelteKit hands it over: with the team from the layout. */
-const rendered = (page: object) =>
-	render(ScrimsPage, {
-		props: {
-			data: { ...page, team: { guildId: GUILD, name: 'Stars' } } as never,
-			form: null,
-			params: { guild: GUILD }
-		}
-	}).body;
 
 const join = { intent: 'join', start: String(START) };
 const votes = (guild = GUILD) =>
@@ -116,7 +104,7 @@ describe('opening the page', () => {
 		profile(ME);
 		addFiveMains();
 		addOffer(db, '1');
-		const read = async (locals: App.Locals, guild = GUILD) => {
+		const read = async (locals: Locals, guild = GUILD) => {
 			const response = await call(readBoard, {
 				locals,
 				params: { guild },
@@ -130,7 +118,6 @@ describe('opening the page', () => {
 		expect((await read(signedIn, OTHER_GUILD)).status).toBe(404);
 
 		const response = await read(signedIn);
-		expect(response.headers.get('cache-control')).toBe('private, no-store');
 		expect(await response.json()).toEqual(await data(signedIn, GUILD, '?view=all'));
 		expect(await (await read(asBoss)).json()).toMatchObject({ ready: [], sessions: [] });
 	});
@@ -174,16 +161,6 @@ describe('opening the page', () => {
 		});
 		expect(await post(join)).toMatchObject({ value: { status: 403 } });
 		expect(votes()).toEqual([]);
-	});
-
-	test('renders the page with its times', async () => {
-		profile(ME);
-		addFiveMains();
-		const body = rendered(await data());
-		expect(body).toContain('Join Sat, Nov 28');
-		expect(body).toContain(`id="slot-${START}"`);
-		expect(body).toContain('Main roles available · 2 Vanguard · 2 Duelist · 2 Strategist');
-		expect(body).toContain('0 of 6 lineup spots filled');
 	});
 
 	test('only lists two-hour starts with two eligible mains in each role', async () => {
@@ -373,7 +350,6 @@ describe('a confirmed scrim', () => {
 		expect(await data()).toMatchObject({ bookings: [{ playerStatus: 'withdrawn' }] });
 		const roster = await data(asBoss);
 		expect(roster).toMatchObject({ sessions: [{ short: true }] });
-		expect(rendered(roster)).toContain('short a player');
 	});
 
 	test('loses a player who is removed from the team on the settings page', async () => {
@@ -423,9 +399,6 @@ describe('Managers on the page', () => {
 		addOffer(db, '1', start, start + 7200);
 		await site.services.scrims.advance();
 		expect(await ready()).toMatchObject([{ advertNumber: null, asked: true }]);
-		const body = rendered(await data(asBoss));
-		expect(body).toContain('Confirm scrim');
-		expect(body).toContain('asked an opponent');
 		site.services.scrims.blockTeam(GUILD);
 		expect(await ready()).toMatchObject([{ paused: true, asked: false }]);
 	});
@@ -445,7 +418,6 @@ describe('Managers on the page', () => {
 		expect(await data(asBoss)).toMatchObject({ ready: [], sessions: [{ startsAt: start }] });
 		expect(lines()).toContain(`<@${BOSS}> confirmed the scrim at <t:${start}:F>.`);
 		expect(other).toBeDefined();
-		expect(rendered(await data(asBoss))).toContain('Cancel scrim');
 	});
 
 	test('cancel a confirmed scrim only after ticking the box', async () => {

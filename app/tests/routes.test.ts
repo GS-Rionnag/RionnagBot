@@ -1,16 +1,13 @@
-/** The route handlers as SvelteKit calls them: redirects, cookies and the request guard. */
-import { isRedirect } from '@sveltejs/kit';
+/** The sign-in routes: their redirects and cookies. */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { handle, handleError } from '../src/hooks.server.ts';
+import { callback, login, logout } from '../src/api/routes/auth.ts';
 import { getServices, startServices } from '../src/lib/server/services.ts';
+import { isRedirect } from '../src/lib/server/web/http.ts';
 import { upsertMember } from '../src/lib/server/web/members.ts';
 import { createSession, readSession } from '../src/lib/server/web/sessions.ts';
-import { GET as callback } from '../src/routes/auth/callback/+server.ts';
-import { GET as login } from '../src/routes/auth/login/+server.ts';
-import { POST as logout } from '../src/routes/auth/logout/+server.ts';
 import { silentLogger } from './helpers.ts';
 
 const ORIGIN = 'http://localhost:8100';
@@ -151,59 +148,5 @@ describe('login routes', () => {
 		expect((await redirected(() => call(logout, { cookies }))).location).toBe('/');
 		expect(readSession(db, token, nowS)).toBeNull();
 		expect(cookies.values.size).toBe(0);
-	});
-});
-
-describe('error reporting', () => {
-	test('logs a failed request without dumping what the error carries', async () => {
-		const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
-		const console_ = vi.spyOn(console, 'error').mockImplementation(() => {});
-		try {
-			const error = Object.assign(new Error('lookup failed'), {
-				requestBody: { json: 'private-member-answer' }
-			});
-			await call(handleError, { kind: 'unknown', error, event: {} });
-			await call(handleError, {
-				kind: 'framework',
-				error: { status: 404, message: 'Not Found' },
-				event: {}
-			});
-			const output = [...write.mock.calls, ...console_.mock.calls].join('\n');
-			expect(output).toContain('Request failed | Error');
-			expect(output).not.toContain('private-member-answer');
-			expect(output).not.toContain('Not Found');
-		} finally {
-			write.mockRestore();
-			console_.mockRestore();
-		}
-	});
-});
-
-describe('request guard', () => {
-	const event = (method: string, origin: string | null, cookies = cookieJar()) => ({
-		request: new Request(`${ORIGIN}/`, { method, headers: origin ? { origin } : {} }),
-		cookies,
-		locals: {} as App.Locals
-	});
-	const resolve = vi.fn(async () => new Response('page'));
-
-	test('blocks changes from other origins before the route runs', async () => {
-		resolve.mockClear();
-		const response = (await call(handle, {
-			event: event('POST', 'https://evil.example'),
-			resolve
-		})) as Response;
-		expect(response.status).toBe(403);
-		expect(resolve).not.toHaveBeenCalled();
-	});
-
-	test('clears a dead login cookie and adds protective headers', async () => {
-		const cookies = cookieJar({ esports_session: 'gone' });
-		const value = event('GET', null, cookies);
-		const response = (await call(handle, { event: value, resolve })) as Response;
-		expect(value.locals).toEqual({ user: null });
-		expect(cookies.values.size).toBe(0);
-		expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-		expect(response.headers.get('cache-control')).toBe('private, no-store');
 	});
 });

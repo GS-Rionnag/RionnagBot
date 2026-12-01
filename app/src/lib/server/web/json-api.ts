@@ -1,4 +1,4 @@
-import { isActionFailure, isHttpError, isRedirect, json, type RequestEvent } from '@sveltejs/kit';
+import { isActionFailure, isHttpError, isRedirect, json } from './http.ts';
 import type { PageActions, PageContext } from './pages/types.ts';
 
 export const privateJson = (data: unknown, status = 200): Response =>
@@ -12,14 +12,14 @@ export async function respond(run: () => unknown): Promise<Response> {
 		return isActionFailure(result) ? privateJson({ data: result.data }, result.status) : privateJson(result);
 	} catch (error) {
 		if (isRedirect(error)) return privateJson({ redirect: error.location });
-		if (isHttpError(error)) return privateJson({ error: error.body.message }, error.status);
+		if (isHttpError(error)) return privateJson({ error: error.message }, error.status);
 		throw error;
 	}
 }
 
 export function runAction<Params extends Record<string, string>>(
 	actions: PageActions<Params>,
-	event: PageContext<Params> & Pick<RequestEvent, 'request'>
+	event: PageContext<Params> & { request: Request }
 ): Response | Promise<Response> {
 	const name = event.url.searchParams.get('action') ?? 'default';
 	if (!Object.hasOwn(actions, name)) return missingPage();

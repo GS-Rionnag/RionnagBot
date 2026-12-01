@@ -52,6 +52,10 @@ describe('loadConfig', () => {
 		expect(config.host).toBe('127.0.0.1');
 		expect(config.port).toBe(8100);
 		expect(config.sidecarPort).toBe(8101);
+		// The website takes PORT; the API behind it has its own.
+		expect(config.apiPort).toBe(8103);
+		expect(load({ ...base, API_PORT: '8200' }).apiPort).toBe(8200);
+		expect(failure(() => load({ ...base, PORT: '8103' })).message).toContain('API_PORT');
 		expect(config.commandSync).toBe('upsert');
 		expect(config.ownerDiscordId).toBeNull();
 		expect(config.dataDir).toBe(resolve(root, 'data'));
@@ -127,6 +131,8 @@ describe('loadConfig', () => {
 		['PORT', 'eighty'],
 		['PORT', '70000'],
 		['SIDECAR_PORT', '8100'],
+		['API_PORT', '8100'],
+		['API_PORT', '8101'],
 		['BOT_ENABLED', 'yes-please'],
 		['COMMAND_SYNC', 'wipe'],
 		['SIDECAR_ENABLED', 'maybe'],

@@ -1,4 +1,4 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '#lib/server/web/http.ts';
 import { blocksToSlots } from '#lib/availability.ts';
 import { getGame } from '#lib/server/forms/games.ts';
 import { missingFields, parseSignup, type SignupErrors } from '#lib/server/forms/signup.ts';
@@ -7,9 +7,9 @@ import { getServices } from '#lib/server/services.ts';
 import { canSearchAccounts } from '#lib/server/rivals/access.ts';
 import { requireMember } from '#lib/server/web/guard.ts';
 import { listTimeZones } from '#lib/time.ts';
-import type { PageActions, PageContext } from './types.ts';
+import type { Locals, PageActions, PageContext } from './types.ts';
 
-function context(locals: App.Locals, key: string) {
+function context(locals: Locals, key: string) {
 	const user = requireMember(locals);
 	const game = getGame(key);
 	if (!game) error(404, 'There is no profile for that game.');

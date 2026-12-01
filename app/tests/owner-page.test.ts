@@ -1,12 +1,10 @@
 /** The site owner's page: every team, with blocking and unblocking. */
-import { render } from 'svelte/server';
 import { afterEach, describe, expect, test } from 'vitest';
-import { load as layout } from '../src/routes/+layout.server.ts';
-import { actions, load } from '../src/routes/owner/+page.server.ts';
-import OwnerPage from '../src/routes/owner/+page.svelte';
+import { load as layout } from '../src/lib/server/web/pages/layout.ts';
+import { actions, load } from '../src/lib/server/web/pages/owner.ts';
 import {
 	boss, BOSS, call, cookieJar, GUILD, ORIGIN, OTHER_GUILD, outcome, signedIn, signedOut,
-	startSite, type Site
+	startSite, type Locals, type Site
 } from './site-harness.ts';
 
 let site: Site;
@@ -16,8 +14,8 @@ afterEach(() => site.stop());
 const start = async () => (site = await startSite({ env: [`OWNER_DISCORD_ID=${BOSS}`] }));
 const owner = { user: boss };
 
-const open = (locals: App.Locals) => outcome(() => call(load, { locals }));
-const post = (action: 'block' | 'unblock', guild: string, locals: App.Locals = owner) =>
+const open = (locals: Locals) => outcome(() => call(load, { locals }));
+const post = (action: 'block' | 'unblock', guild: string, locals: Locals = owner) =>
 	outcome(() =>
 		call(actions[action], {
 			locals,
@@ -69,11 +67,6 @@ describe('the owner page', () => {
 				}
 			]
 		});
-		const body = render(OwnerPage, {
-			props: { data: value as never, form: null, params: {} }
-		}).body;
-		expect(body).toContain('Stars');
-		expect(body).toContain('Block');
 		expect(JSON.stringify(value)).not.toContain(site.services.teams.store.get(GUILD)!.inviteCode);
 	});
 
@@ -98,7 +91,7 @@ describe('the owner page', () => {
 
 	test('is linked in the header for the owner only', async () => {
 		await start();
-		const header = (locals: App.Locals) =>
+		const header = (locals: Locals) =>
 			call(layout, { locals, params: {}, cookies: cookieJar() }) as { owner?: boolean };
 		expect(header(owner).owner).toBe(true);
 		expect(header(signedIn).owner).toBeUndefined();

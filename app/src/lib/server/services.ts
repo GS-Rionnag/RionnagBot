@@ -75,7 +75,7 @@ export function startServices(options: StartOptions): Promise<void> {
 
 export async function openServices(options: StartOptions): Promise<Services> {
 	const { dev, role = 'api', env = process.env, startBot = connectBot, log = createLogger(role) } = options;
-	// The launcher sets these; `npm run dev` runs from app/ and uses the defaults.
+	// The entry points set these; the defaults suit a command run from app/.
 	const fallback = resolvePaths(process.cwd());
 	const config = loadConfig({
 		envFile: env.ESPORTS_ENV_FILE ?? fallback.envFile,
@@ -223,7 +223,7 @@ export async function openServices(options: StartOptions): Promise<Services> {
 
 let exiting = false;
 
-/** Stop cleanly when the supervisor asks, disappears, or the web server closes. */
+/** Stop cleanly when the supervisor asks or disappears. */
 export function exitWithServices({ signals = false } = {}): void {
 	const stop = async () => {
 		if (exiting) return;
@@ -245,5 +245,4 @@ export function exitWithServices({ signals = false } = {}): void {
 		process.on('SIGINT', () => void stop());
 		process.on('SIGTERM', () => void stop());
 	}
-	process.on('sveltekit:shutdown' as 'beforeExit', () => void stop());
 }

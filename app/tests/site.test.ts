@@ -1,13 +1,9 @@
 /** The start page, invite links, the team switcher and who may open a team's pages. */
-import { createRawSnippet } from 'svelte';
-import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { load as layout } from '../src/routes/+layout.server.ts';
-import Layout from '../src/routes/+layout.svelte';
-import { load as home } from '../src/routes/+page.server.ts';
-import Home from '../src/routes/+page.svelte';
-import { load as teamLayout } from '../src/routes/team/[guild]/+layout.server.ts';
-import { load as scrimsPage } from '../src/routes/team/[guild]/scrims/+page.server.ts';
+import { load as layout } from '../src/lib/server/web/pages/layout.ts';
+import { load as home } from '../src/lib/server/web/pages/home.ts';
+import { load as teamLayout } from '../src/lib/server/web/pages/team-layout.ts';
+import { load as scrimsPage } from '../src/lib/server/web/pages/team-scrims.ts';
 import {
 	BOSS,
 	boss,
@@ -37,29 +33,21 @@ const tier = (userId = ME, guildId = GUILD) =>
 const openHome = (query = '', locals: object = signedOut, cookies = cookieJar()) =>
 	outcome(() => call(home, { locals, cookies, url: new URL(`${ORIGIN}/${query}`) }));
 
-/** The page as a visitor sees it, as markup and as plain text. */
+/** What the start page tells this visitor. */
 async function seen(query = '', locals: object = signedOut, cookies = cookieJar()) {
 	const result = await openHome(query, locals, cookies);
 	expect(result.redirect).toBeUndefined();
-	const { body } = render(Home, { props: { data: result.value as never, params: {}, form: null } });
-	const html = body.replace(/<!--.*?-->/g, '');
-	return { html, text: html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ') };
+	return result.value as Record<string, unknown>;
 }
 
 describe('the start page', () => {
 	test('tells a visitor about the project, with no way to sign in', async () => {
-		const { html, text } = await seen();
-		expect(text).toMatch(/scrim/i);
-		expect(text).toContain('invite link');
-		expect(html).toContain('https://github.com/GS-Rionnag/RionnagBot');
-		expect(html).not.toContain('/auth/login');
-		expect(text).not.toMatch(/sign in|log in/i);
+		expect(await seen()).toEqual({ view: 'about', problem: null, returning: false });
 	});
 
 	test('offers a returning player a way to sign in', async () => {
-		const { html, text } = await seen('', signedOut, cookieJar({ esports_returning: '1' }));
-		expect(html).toContain('/auth/login');
-		expect(text).toContain('Sign in');
+		const page = await seen('', signedOut, cookieJar({ esports_returning: '1' }));
+		expect(page).toMatchObject({ view: 'about', returning: true });
 	});
 
 	test('sends a signed-in person to their dashboard', async () => {
@@ -67,9 +55,9 @@ describe('the start page', () => {
 	});
 
 	test('explains a failed sign-in in our own words only', async () => {
-		expect((await seen('?error=state')).text).toMatch(/expired/);
-		expect((await seen('?error=<b>x</b>')).html).not.toContain('<b>x</b>');
-		expect((await seen('?error=toString')).html).not.toContain('function');
+		expect((await seen('?error=state')).problem).toMatch(/expired/);
+		expect((await seen('?error=<b>x</b>')).problem).toBeNull();
+		expect((await seen('?error=toString')).problem).toBeNull();
 	});
 });
 
@@ -80,7 +68,7 @@ describe('an invite link', () => {
 		['empty', '?invite=']
 	])('that is %s is refused', async (_name, query) => {
 		for (const locals of [signedOut, signedIn]) {
-			expect((await seen(query, locals)).text).toContain("This invite link isn't valid.");
+			expect(await seen(query, locals)).toEqual({ view: 'bad_invite' });
 		}
 		expect(tier()).toBeNull();
 	});
@@ -88,7 +76,7 @@ describe('an invite link', () => {
 	test('of a team whose server removed the bot is refused', async () => {
 		const invite = code();
 		await site.services.teams.lifecycle.deactivate(GUILD);
-		expect((await seen(`?invite=${invite}`, signedIn)).text).toContain("isn't valid");
+		expect(await seen(`?invite=${invite}`, signedIn)).toEqual({ view: 'bad_invite' });
 		expect(tier()).toBeNull();
 	});
 
@@ -99,18 +87,23 @@ describe('an invite link', () => {
 	});
 
 	test('does not loop when sign-in failed', async () => {
-		const { html, text } = await seen(`?invite=${code()}&error=denied`);
-		expect(text).toMatch(/cancelled/);
-		expect(html).toContain(`/auth/login?invite=${code()}`);
+		expect(await seen(`?invite=${code()}&error=denied`)).toMatchObject({
+			view: 'sign_in',
+			problem: expect.stringMatching(/cancelled/),
+			code: code()
+		});
 	});
 
 	test('asks someone outside the server to join it first, then try again', async () => {
 		site.discord.leave(GUILD, ME);
-		const { html, text } = await seen(`?invite=${code()}`, signedIn);
-		expect(text).toContain('Join Stars on Discord first');
-		expect(html).toContain(`href="${site.services.teams.store.get(GUILD)!.discordInviteUrl}"`);
-		expect(html).toContain(`href="/?invite=${code()}"`);
-		expect(html).not.toContain(site.services.teams.store.get(GUILD)!.webhookToken!);
+		const page = await seen(`?invite=${code()}`, signedIn);
+		expect(page).toEqual({
+			view: 'join_server',
+			server: 'Stars',
+			discordInvite: site.services.teams.store.get(GUILD)!.discordInviteUrl,
+			code: code()
+		});
+		expect(JSON.stringify(page)).not.toContain(site.services.teams.store.get(GUILD)!.webhookToken!);
 		expect(tier()).toBeNull();
 	});
 
@@ -130,9 +123,7 @@ describe('an invite link', () => {
 
 	test('says so when Discord cannot be asked, and joins nobody', async () => {
 		site.discord.member.mockRejectedValueOnce(new Error('offline'));
-		const { html, text } = await seen(`?invite=${code()}`, signedIn);
-		expect(text).toMatch(/Discord/);
-		expect(html).toContain(`href="/?invite=${code()}"`);
+		expect(await seen(`?invite=${code()}`, signedIn)).toEqual({ view: 'unavailable', code: code() });
 		expect(tier()).toBeNull();
 	});
 });
@@ -140,14 +131,6 @@ describe('an invite link', () => {
 describe('the team switcher', () => {
 	const openLayout = (locals: object, params: object = {}, cookies = cookieJar()) =>
 		call(layout, { locals, params, cookies }) as Promise<Record<string, unknown>>;
-	const header = (data: unknown) =>
-		render(Layout, {
-			props: {
-				data: data as never,
-				params: {},
-				children: createRawSnippet(() => ({ render: () => '<p></p>' }))
-			}
-		}).body;
 
 	test('lists the teams a signed-in person is on and marks the open one', async () => {
 		await site.services.teams.sync.join(GUILD, ME);
@@ -160,9 +143,6 @@ describe('the team switcher', () => {
 			],
 			currentTeam: { guildId: GUILD, name: 'Stars' }
 		});
-		const html = header(data);
-		expect(html).toContain(`href="/team/${GUILD}/scrims"`);
-		expect(html).toContain(`href="/team/${OTHER_GUILD}/scrims"`);
 	});
 
 	test('leaves out teams the bot has left', async () => {
@@ -187,7 +167,6 @@ describe('the team switcher', () => {
 	test('shows nobody’s teams to a visitor', async () => {
 		const data = await openLayout(signedOut, { guild: GUILD });
 		expect(data).toEqual({ user: null, teams: [], currentTeam: null });
-		expect(header(data)).not.toContain('/team/');
 	});
 });
 

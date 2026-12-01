@@ -68,7 +68,10 @@ export interface Config {
 	clientSecret: Secret;
 	publicOrigin: string;
 	host: '127.0.0.1';
+	/** Where the website is served: the port the tunnel points at. */
 	port: number;
+	/** The API behind the website, reached only by the website's own server. */
+	apiPort: number;
 	sidecarPort: number;
 	commandSync: CommandSync;
 	/** The owner's Discord account. Owner features stay off without it. */
@@ -290,6 +293,10 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 	const webPort = port('PORT', 8100);
 	const sidecarPort = port('SIDECAR_PORT', 8101);
 	if (sidecarPort === webPort) fail('SIDECAR_PORT must differ from PORT');
+	const apiPort = port('API_PORT', 8103);
+	if (apiPort === webPort || apiPort === sidecarPort) {
+		fail('API_PORT must differ from PORT and SIDECAR_PORT');
+	}
 	const ownerDiscordId = get('OWNER_DISCORD_ID') ? snowflake('OWNER_DISCORD_ID') : null;
 	const dataDir = resolve(rootDir, get('DATA_DIR') || 'data');
 
@@ -305,6 +312,7 @@ export function loadConfig({ envFile, rootDir }: { envFile: string; rootDir: str
 		publicOrigin: publicOrigin(),
 		host: '127.0.0.1',
 		port: webPort,
+		apiPort,
 		sidecarPort,
 		commandSync: oneOf('COMMAND_SYNC', ['upsert', 'replace', 'off'], 'upsert'),
 		ownerDiscordId,

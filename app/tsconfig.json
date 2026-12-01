@@ -1,12 +1,17 @@
 {
-	"extends": "$app/tsconfig",
 	"compilerOptions": {
+		"target": "ES2024",
+		"lib": ["ES2024"],
+		"module": "NodeNext",
+		"moduleResolution": "NodeNext",
 		"strict": true,
 		"noEmit": true,
+		"skipLibCheck": true,
+		"resolveJsonModule": true,
 		"allowImportingTsExtensions": true,
 		"erasableSyntaxOnly": true,
 		"verbatimModuleSyntax": true,
-		"types": ["node", "$app/types"]
+		"types": ["node"]
 	},
-	"include": ["src", "supervisor", "tools", "tests", "vite.config.ts"]
+	"include": ["src", "supervisor", "tools", "tests", "vitest.config.ts"]
 }

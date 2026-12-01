@@ -1,12 +1,12 @@
 /** A team's rank range, invite link and roster, for its Managers. */
-import { fail, redirect } from '@sveltejs/kit';
+import { fail, redirect } from '#lib/server/web/http.ts';
 import { isRankRange, RANKS } from '#lib/ranks.ts';
 import { inviteLink } from '#lib/server/features/teams/index.ts';
 import { LastManagerError, TIER_LABELS, TIERS } from '#lib/server/features/teams/store.ts';
 import { getProfile } from '#lib/server/profiles/store.ts';
 import { getServices } from '#lib/server/services.ts';
 import { requireTeam } from '#lib/server/web/guard.ts';
-import type { PageActions, PageContext } from './types.ts';
+import type { Locals, PageActions, PageContext } from './types.ts';
 
 /** Only our own wording is ever shown, never text from the address bar. */
 const NOTICES: Record<string, string> = {
@@ -17,7 +17,7 @@ const NOTICES: Record<string, string> = {
 	roles: 'Saved, but their Discord roles could not be changed. See #team-log in your server.'
 };
 
-function context(locals: App.Locals, guildId: string) {
+function context(locals: Locals, guildId: string) {
 	const { teams, db, config } = getServices();
 	const { user, team } = requireTeam(teams.store, locals, guildId, 'manager');
 	return { user, team, teams, db, config };
