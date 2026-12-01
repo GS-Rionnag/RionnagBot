@@ -1,4 +1,6 @@
 /** One team's scrim data. Everyone else gets "not found". */
+import { teamSky } from '#lib/server/features/scrims/views.ts';
+import { getProfile } from '#lib/server/profiles/store.ts';
 import { getServices } from '#lib/server/services.ts';
 import { requireTeam } from '#lib/server/web/guard.ts';
 import { isHttpError, json } from '#lib/server/web/http.ts';
@@ -25,6 +27,18 @@ const teamRead = (read: TeamRead) => (context: RequestContext): Response => {
 export const board = teamRead((membership, { url }) =>
 	readTeamBoard(getServices(), membership, url.searchParams, Math.floor(Date.now() / 1000))
 );
+
+/** The two weeks ahead as role counts, for the map and the hour painter. */
+export const sky = teamRead(({ user, team }) => {
+	const { db } = getServices();
+	const now = Math.floor(Date.now() / 1000);
+	return {
+		now,
+		// Null until the viewer saves a profile; the browser then uses its own zone.
+		timeZone: getProfile(db, user.discordId, team.game)?.timeZone ?? null,
+		...teamSky(db, { guildId: team.guildId, discordId: user.discordId, now })
+	};
+});
 
 export const act = async (context: RequestContext) =>
 	runAction(actions, { ...context, params: { guild: context.params.guild } });

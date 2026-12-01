@@ -49,6 +49,12 @@ function boardVotes(db: Db, guildId: string, now: number, members: ReturnType<ty
 	return votes;
 }
 
+/** Whether a start hour is inside the chosen window, which may run over midnight. */
+function withinHours(hour: number, { from, until }: BoardFilters) {
+	if (from !== null && until !== null && from > until) return hour >= from || hour < until;
+	return (from === null || hour >= from) && (until === null || hour < until);
+}
+
 function teammateOptions(rosters: Named[], self: string, guildId: string) {
 	const people = [...new Map(rosters.filter((person) => person.discordId !== self)
 		.map((person) => [person.discordId, person])).values()]
@@ -121,6 +127,8 @@ export function scrimBoard(db: Db, options: {
 		const roster = booked ?? lineups.get(start) ?? [];
 		const counts = roster.length ? roleCounts(roster) : emptyCounts;
 		if (!matchesLineup(filters.lineup, confirmed, roster.length)) return [];
+		if (filters.vacancy && (confirmed || counts[filters.vacancy] >= 2)) return [];
+		if (!withinHours(Number(stamp.slice(11, 13)), filters)) return [];
 		const joined = booked ?? votes.get(start) ?? [];
 		const player = filters.player;
 		const matched = (player === 'seated' && matchesPeople(roster)) ||
@@ -164,6 +172,39 @@ export function scrimBoard(db: Db, options: {
 		outsideHours: validAt && !available.has(at) && !options.showAll,
 		invalidStart: (options.atWasRequested ?? Number.isFinite(at)) && !validAt
 	};
+}
+
+/**
+ * Every upcoming start somebody on the team could play, as counts by main role: the viewer's
+ * teammates apart from the viewer. It carries no names, so it can describe times that cannot
+ * yet field a full team.
+ */
+export function teamSky(db: Db, options: { guildId: string; discordId: string; now: number }) {
+	const { guildId, discordId, now } = options;
+	const members = boardMembers(db, guildId, now);
+	const votes = boardVotes(db, guildId, now, members);
+	const bookings = confirmedRosters(db, guildId, now);
+	const self = members.find((member) => member.discordId === discordId);
+	const others = members.filter((member) => member !== self);
+	const slots = candidateStarts(now).flatMap((start) => {
+		const counts = roleCounts(
+			others.filter((member) => member.canPlay(start)).map(({ bestRole }) => ({ role: bestRole }))
+		);
+		const booked = bookings.get(start);
+		const volunteers = votes.get(start) ?? [];
+		const filled = booked ? booked.length : volunteers.length ? selectLineup(volunteers).length : 0;
+		const slot = {
+			start,
+			others: SCRIM_ROLES.map((role) => counts[role]),
+			me: self?.canPlay(start) ?? false,
+			filled,
+			confirmed: booked !== undefined,
+			joined: (booked ?? volunteers).some((person) => person.discordId === discordId)
+		};
+		return slot.me || slot.filled || slot.confirmed || slot.others.some(Boolean) ? [slot] : [];
+	});
+	const roster = roleCounts(members.map(({ bestRole }) => ({ role: bestRole })));
+	return { viewer: self?.bestRole ?? null, roster, slots };
 }
 
 /** The team's full but unconfirmed times. */

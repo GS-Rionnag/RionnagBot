@@ -19,6 +19,7 @@ const ROUTES: Route[] = [
 	{ path: '/api/rivals-search', POST: search.post },
 	{ path: '/api/v1/site/**', GET: site.get, POST: site.post },
 	{ path: '/api/v1/teams/:guild/scrims', GET: teams.board, POST: teams.act },
+	{ path: '/api/v1/teams/:guild/sky', GET: teams.sky },
 	{ path: '/auth/login', GET: auth.login },
 	{ path: '/auth/callback', GET: auth.callback },
 	{ path: '/auth/logout', POST: auth.logout }
