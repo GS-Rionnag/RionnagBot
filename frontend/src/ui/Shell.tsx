@@ -28,7 +28,7 @@ function Item({ to, icon, children, group }: { to: string; icon: React.ReactNode
   </NavLink>;
 }
 
-const Brand = () => <Link className="brand" to="/"><Star />rionnag</Link>;
+const Brand = () => <Link className="brand" to="/"><Star /><span>RIONNAG <em>Esports</em></span></Link>;
 
 const SignOut = () => <form method="post" action="/auth/logout">
   <button className="btn-small btn-wide">Sign out</button>

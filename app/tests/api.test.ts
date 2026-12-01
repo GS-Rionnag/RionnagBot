@@ -238,10 +238,11 @@ describe('the HTTP server', () => {
 		});
 	});
 
-	test('refuses a body that is too large', async () => {
+	test('refuses a body that is too large, as soon as its size is declared', async () => {
 		await listening(async (port) => {
+			// Only the declared size is sent: the server must not wait for what it will refuse.
 			const response = await raw(port, '/api/rivals-search', {
-				method: 'POST', headers: { origin: ORIGIN }, body: 'x'.repeat(600_000)
+				method: 'POST', headers: { origin: ORIGIN, 'content-length': '600000' }, body: 'x'
 			});
 			expect(response.status).toBe(413);
 		});

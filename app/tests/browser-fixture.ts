@@ -19,12 +19,13 @@ import { parseArgs } from 'node:util';
 import { createFrontendServer } from '../../frontend/server.ts';
 import { createApi } from '../src/api/app.ts';
 import { createApiServer } from '../src/api/server.ts';
-import { candidateStarts } from '../src/lib/scrims.ts';
+import { candidateStarts, SCRIM_GAME } from '../src/lib/scrims.ts';
 import { confirmBooking, lineupKey, setVote } from '../src/lib/server/features/scrims/booking.ts';
 import { volunteersAt } from '../src/lib/server/features/scrims/eligibility.ts';
 import { selectLineup } from '../src/lib/server/features/scrims/lineup.ts';
 import { teamSky } from '../src/lib/server/features/scrims/views.ts';
 import type { TeamDiscord } from '../src/lib/server/features/teams/discord.ts';
+import { saveProfile } from '../src/lib/server/profiles/store.ts';
 import { getServices, startServices } from '../src/lib/server/services.ts';
 import { upsertMember } from '../src/lib/server/web/members.ts';
 import { createSession } from '../src/lib/server/web/sessions.ts';
@@ -144,11 +145,19 @@ function synthetic() {
 		db.prepare('UPDATE members SET display_name = ? WHERE discord_id = ?').run(name, id);
 		return id;
 	});
-	db.prepare(`INSERT INTO profiles(discord_id, game, account_uid, account_name, time_zone, best_role, second_role, answers, created_at, updated_at)
-		SELECT ?, game, 'uid-rowan', 'Rowan', 'America/New_York', 'strategist', 'vanguard', answers, created_at, updated_at
-		FROM profiles WHERE discord_id = ?`).run(MANAGER, ids[0]);
-	db.prepare(`INSERT INTO availability(discord_id, game, day, start_minute, end_minute)
-		SELECT ?, game, day, start_minute, end_minute FROM availability WHERE discord_id = ?`).run(MANAGER, ids[0]);
+	saveProfile(db, {
+		discordId: MANAGER,
+		game: SCRIM_GAME,
+		input: {
+			account: { uid: 'uid-rowan', name: 'Rowan' },
+			timeZone: 'America/New_York',
+			bestRole: 'strategist',
+			secondRole: 'vanguard',
+			availability: evenings([0, 1, 2, 3, 4, 5, 6], 18, 24),
+			answers: {}
+		}
+	}, now());
+	// The roster's hours are written as Eastern evenings.
 	db.prepare('UPDATE profiles SET time_zone = ?').run('America/New_York');
 	return { guildId: GUILD, ids };
 }

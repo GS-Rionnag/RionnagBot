@@ -68,7 +68,7 @@ export function NightMap({ sky, zone, selected, matching, onSelect }: {
   return <div className="night-map">
     <div className="night-scroll">
       <div className="night-grid" role="grid" aria-label="Nights over the next two weeks"
-        ref={body} style={{ gridTemplateColumns: `3.4rem repeat(${grid.nights.length}, minmax(var(--cell, 26px), 1fr))` }}>
+        ref={body} style={{ gridTemplateColumns: `3rem repeat(${grid.nights.length}, minmax(var(--cell, 22px), 1fr))` }}>
         <div role="row" className="night-row">
           <span role="columnheader" className="night-corner"><span className="visually-hidden">Hour</span></span>
           {grid.nights.map((night) => <span key={night} role="columnheader" className={`night-head${matching && !matching.has(night) ? ' dimmed' : ''}`}>
